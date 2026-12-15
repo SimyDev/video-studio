@@ -52,6 +52,9 @@ say = lambda **k: print(json.dumps(k), flush=True)
 mode = (here / 'mode').read_text()
 if '--resume' in a and mode == 'lost': sys.exit('No conversation found with session ID: x')
 say(type='system', subtype='init', session_id='s-' + mode)
+if mode == 'logout':
+    say(type='assistant', error='authentication_failed', message={})
+    say(type='result', subtype='success', is_error=True, result='Not logged in', num_turns=1, duration_ms=1); sys.exit(1)
 if mode == 'limit':
     say(type='result', subtype='success', is_error=True, result='Usage limit reached, resets 5pm', num_turns=1, duration_ms=1); sys.exit(1)
 if mode != 'lazy':
@@ -60,6 +63,8 @@ if mode != 'lazy':
     film = pathlib.Path('videos') / slug
     if not film.exists(): subprocess.run([sys.executable, 'bot/python/start_film.py', slug, '--take', take], check=True, stdout=2)
     (film / 'notes.md').write_text('made')
+    try: pathlib.Path('videos/_house/film.py').write_text('changed')
+    except OSError as e: (here / 'house').write_text(str(e))
 say(type='result', subtype='success', is_error=False, result='A film about ' + mode, num_turns=3, duration_ms=60000, permission_denials=[])
 `;
 
@@ -170,6 +175,7 @@ test("start, fix a name, confirm, build, preview", async () => {
   assert.equal(version.git_commit, git("log", "-1", "--format=%h"));
   assert.equal(git("log", "-1", "--format=%s"), "2026-12-15_drivers v1: first build");
   assert.equal(git("status", "--porcelain"), "");
+  assert.match(readFileSync(join(root, "house"), "utf8"), /Read-only/, "not even a script can change the house film");
   assert.match(job(id).preview_message_ids, /^\[\d+\]$/);
   assert.equal(job(other).status, "awaiting_transcript");
 });
@@ -192,6 +198,24 @@ test("a usage limit is reported, and Retry continues the same session", async (t
   const { args } = runs().at(-1)!;
   assert.equal(args[args.indexOf("--resume") + 1], "s-limit");
   assert.match(args[1]!, /^You were stopped/);
+});
+
+test("a login problem has its own message with the fix, and Retry works after it", async (t) => {
+  t.mock.method(console, "error", () => {});
+  writeFileSync(join(root, "mode"), "logout");
+  const id = add("locked-out");
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript");
+  await tap(`transcript-ok:${id}`);
+  const problem = () => calls.findLast((c) => c.body.text?.startsWith("🔑"))?.body;
+  await until(problem);
+  assert.match(problem().text, /isn't logged in, so 2026-12-15_locked-out is on hold[^]*run this on the server:\nclaude auth login\n/);
+  assert.ok(!/limit|failed/.test(problem().text));
+
+  t.after(() => void (process.env.CLAUDE_CODE_OAUTH_TOKEN = ""));
+  process.env.CLAUDE_CODE_OAUTH_TOKEN = "expired";
+  await tap(problem().reply_markup.inline_keyboard[0][0].callback_data);
+  await until(() => /claude setup-token[^]*\.env[^]*Restart/.test(problem().text));
 });
 
 test("a lost session starts over, and finishing without a film is a failure", async (t) => {
@@ -229,6 +253,7 @@ test("headless runs are limited to the film's files and tools", () => {
   assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
   const allowed = args.slice(args.indexOf("--allowedTools") + 1, args.indexOf("--disallowedTools"));
   assert.ok(allowed.includes("Edit(//repo/videos/**)"));
+  assert.ok(args.slice(args.indexOf("--disallowedTools")).includes("Edit(//repo/videos/_house*/**)"));
   assert.ok(!allowed.some((rule) => /^(Bash|Edit|Write)$|sudo|push|git \*/.test(rule)));
   assert.equal(claudeEnv().CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1");
 });

@@ -1,11 +1,12 @@
 import { mkdir, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join, parse } from "node:path";
-import { Bot, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
+import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
 import type { Config } from "./config.ts";
 import { CANCELLABLE, type Job, type JobStatus, type JobStore, RUNNING, STARTABLE } from "./jobs.ts";
-import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
+import { LoginError } from "./engine.ts";
 import { commitPaths } from "./git.ts";
 import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
+import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
 import { NotAudioError, probeAudio } from "./probe.ts";
 import { formatReport } from "./report.ts";
@@ -14,16 +15,15 @@ import { currentText, findJobs, label, queueText, statusText } from "./status.ts
 import { STATUS_AFTER_STEPS, type Step } from "./steps.ts";
 import { correctWords, readWords, transcriptText, writeWords } from "./transcript.ts";
 
-const HELP = `Send me a voiceover as a file, with the topic as the caption.
-
-/queue: everything waiting or saved
-/status: what's running now
-/go <slug>: start a saved one, or see its transcript again
-/cancel: cancel what's running
-/cancel <slug>: cancel any other one
-/disk: free space
-
-Part of the slug is enough, like /go doordash.`;
+/** Everything the bot can be told. /help and Telegram's command menu are both made from this list. */
+interface Command {
+  name: string;
+  /** What can follow it, for /help. */
+  args?: string;
+  /** One line. */
+  does: string;
+  run(ctx: CommandContext<Context>): unknown;
+}
 
 interface IncomingFile {
   file_id: string;
@@ -50,9 +50,13 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     onWaiting: (job) => void sendTranscript(job).catch((error) => logError(config, error)),
     onFailed: (job, step, error) => {
       logError(config, error);
-      const excerpt = describe(config, error).slice(0, 500);
+      const reason = describe(config, error).slice(0, 500);
+      const text =
+        error instanceof LoginError
+          ? `🔑 Claude isn't logged in, so ${job.slug} is on hold.\n\n${reason}`
+          : `❌ ${job.slug} failed while ${label(step).toLowerCase()}:\n\n${reason}`;
       bot.api
-        .sendMessage(chatId, `❌ ${job.slug} failed while ${label(step).toLowerCase()}:\n\n${excerpt}`, {
+        .sendMessage(chatId, text, {
           reply_markup: new InlineKeyboard().text("Retry", `start:${job.id}`),
         })
         .catch((e) => logError(config, e));
@@ -81,26 +85,52 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     await next();
   });
 
-  bot.command(["start", "help"], (ctx) => ctx.reply(HELP));
-  bot.command("queue", (ctx) => ctx.reply(queueText(store)));
-  bot.command("status", (ctx) => ctx.reply(currentText(store)));
+  const commands: Command[] = [
+    { name: "queue", does: "Show everything that's running, waiting or saved", run: (ctx) => ctx.reply(queueText(store)) },
+    { name: "status", does: "Show what's running now and for how long", run: (ctx) => ctx.reply(currentText(store)) },
+    { name: "go", args: "<video>", does: "Start a saved video, or show its transcript again", run: go },
+    { name: "cancel", args: "[video]", does: "Cancel the running video, or the one you name", run: cancel },
+    { name: "disk", does: "Show the server's free space", run: disk },
+    { name: "help", does: "List the commands", run: (ctx) => ctx.reply(help) },
+  ];
+  const help = [
+    "Send me a voiceover as a file, with the topic as the caption.",
+    "",
+    ...commands.map(({ name, args, does }) => `/${name}${args ? ` ${args}` : ""}: ${does}`),
+    "",
+    "For <video>, part of the name is enough, like /go doordash.",
+  ].join("\n");
+  for (const { name, run } of commands) bot.command(name, async (ctx) => void (await run(ctx)));
+  bot.command("start", (ctx) => ctx.reply(help)); // Telegram sends this when a chat is opened
 
-  bot.command("disk", async (ctx) => {
+  /** Fills Telegram's command menu, only in the owner's chat. */
+  async function publishCommands(): Promise<void> {
+    try {
+      await bot.api.setMyCommands(
+        commands.map(({ name, does }) => ({ command: name, description: does })),
+        { scope: { type: "chat", chat_id: chatId } },
+      );
+    } catch (error) {
+      logError(config, error);
+    }
+  }
+
+  async function disk(ctx: Context): Promise<void> {
     await mkdir(config.mediaDir, { recursive: true });
     const { bavail, blocks, bsize } = await statfs(config.mediaDir);
     const gb = (count: number) => ((count * bsize) / 1e9).toFixed(1);
     const percent = Math.round((bavail / blocks) * 100);
     await ctx.reply(`Free: ${gb(bavail)} GB of ${gb(blocks)} GB (${percent}%)`);
-  });
+  }
 
-  bot.command("go", async (ctx) => {
+  async function go(ctx: Context): Promise<void> {
     const job = await pickJob(ctx, "go", [...STARTABLE, "awaiting_transcript"]);
     if (!job) return;
     if (job.status === "awaiting_transcript") await sendTranscript(job);
     else if (!queueJob(job.id)) await ctx.reply(`${job.slug} is already started.`);
-  });
+  }
 
-  bot.command("cancel", async (ctx) => {
+  async function cancel(ctx: CommandContext<Context>): Promise<void> {
     // Only one job ever runs, so a plain /cancel can only mean that one.
     const running = ctx.match.trim() ? undefined : store.withStatus(...RUNNING)[0];
     const job = running ?? (await pickJob(ctx, "cancel", CANCELLABLE));
@@ -113,7 +143,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     runner.abort(job.id);
     if (job.status_message_id !== null) publishStatus(job.id);
     await ctx.reply(`Cancelled ${job.slug}. The recording is kept, so /go can start it again.`);
-  });
+  }
 
   bot.callbackQuery(/^start:(\d+)$/, async (ctx) => {
     const started = queueJob(Number(ctx.match[1]));
@@ -181,7 +211,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     await correctTranscript(ctx, job, ctx.message.text);
   });
 
-  bot.on("message", (ctx) => ctx.reply(HELP));
+  bot.on("message", (ctx) => ctx.reply(help));
 
   function queueJob(id: number): boolean {
     if (!store.transition(id, STARTABLE, "queued")) return false;
@@ -342,7 +372,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
 
   bot.catch(({ error }) => logError(config, error));
 
-  return { bot, runner };
+  return { bot, runner, publishCommands };
 }
 
 /** The Bot API server's file paths contain the bot token, so strip it from errors. */

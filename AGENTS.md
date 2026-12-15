@@ -21,7 +21,7 @@ These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`
 - Start each video from the chosen house film (shown here with the default):
   `.venv/bin/python bot/python/start_film.py <slug> --take <recording> --from videos/_house`
   It runs the skill's `new_film.py`, copies the recording and its confirmed word times into `voice/`, and starts empty `README.md` and `notes.md` files.
-- Work only inside `videos/<slug>/`. The one exception is improving the house film it started from (a prop used for a second time moves there). Say so when you do it.
+- Work only inside `videos/<slug>/`. **Never change a house film while building a video.** If you think one should change (a prop used for a second time, for example), say so in your summary. The owner decides.
 - Never edit an approved film's folder to make the next one.
 - Run every kit command with the repo's `.venv/bin/python`, never the system `python3`. From inside a film folder that is `../../.venv/bin/python`.
 - No sudo, no installs and no pushing without asking. Never set `ANTHROPIC_API_KEY`. Never commit secrets or media.

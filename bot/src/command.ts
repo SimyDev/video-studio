@@ -56,17 +56,17 @@ export function runCommand(
     child.stderr.on("data", keep);
 
     let timer: NodeJS.Timeout | undefined;
-    const killAll = () => {
+    const signalAll = (name: NodeJS.Signals) => {
       try {
-        if (child.pid) process.kill(-child.pid, "SIGKILL");
+        if (child.pid) process.kill(-child.pid, name);
       } catch {
         // Already gone.
       }
     };
     const kill = () => {
-      if (!options.graceMs) return killAll();
-      child.kill("SIGTERM");
-      timer = setTimeout(killAll, options.graceMs);
+      if (!options.graceMs) return signalAll("SIGKILL");
+      signalAll("SIGTERM");
+      timer = setTimeout(() => signalAll("SIGKILL"), options.graceMs);
     };
     options.signal.addEventListener("abort", kill, { once: true });
 

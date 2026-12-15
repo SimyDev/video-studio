@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { kitEnv, runCommand } from "./command.ts";
 import { log } from "./log.ts";
 
@@ -21,6 +23,17 @@ export interface Engine {
 /** The session to continue no longer exists. */
 export class SessionLostError extends Error {}
 
+/** The AI can't log in. The message says what to run. */
+export class LoginError extends Error {}
+
+function loginError(): LoginError {
+  return new LoginError(
+    process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
+      ? "The CLAUDE_CODE_OAUTH_TOKEN in .env was rejected. It has probably expired.\n\nTo fix it, on the server:\n1. Run: claude setup-token\n2. Put the new token in .env\n3. Restart the bot\n\nThen tap Retry."
+      : "The server's Claude login has expired, or it was logged out.\n\nTo fix it, run this on the server:\nclaude auth login\n\nThen tap Retry. The bot doesn't need a restart.",
+  );
+}
+
 const TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
 
 /** What a headless run may do without asking. Everything else is refused. */
@@ -40,8 +53,19 @@ export function claudeArgs(repo: string, run: Pick<EngineRun, "prompt" | "model"
     `Bash(${python} *)`, `Bash(../../${python} *)`, `Bash(${repo}/${python} *)`,
     "Bash(ffmpeg *)", "Bash(ffprobe *)", `Bash(git -C ${repo} add *)`, `Bash(git -C ${repo} commit *)`,
     "Skill", "WebSearch",
-    "--disallowedTools", `Read(/${repo}/.env)`,
+    "--disallowedTools", `Read(/${repo}/.env)`, `Edit(/${repo}/videos/_house*/**)`,
   ];
+}
+
+/**
+ * Wraps a command so the house films are read-only for it and everything it
+ * starts. Only the owner decides what changes there, and permission rules
+ * alone can't stop a Python script from writing.
+ */
+export function withHouseFilmsLocked(repo: string, command: string, args: string[]): [string, string[]] {
+  const videos = join(repo, "videos");
+  const houses = readdirSync(videos).filter((name) => name.startsWith("_house")).map((name) => join(videos, name));
+  return ["bwrap", ["--dev-bind", "/", "/", ...houses.flatMap((path) => ["--ro-bind", path, path]), "--", command, ...args]];
 }
 
 /** The bot's secrets stay with the bot. An API key would bill credits instead of the subscription. */
@@ -83,6 +107,7 @@ export class ClaudeEngine implements Engine {
 
   async run(run: EngineRun): Promise<string> {
     let result: ResultMessage | undefined;
+    let loggedOut = false;
     const limit = AbortSignal.timeout(TIME_LIMIT_MS);
     const onLine = (line: string) => {
       if (!line.startsWith("{")) return;
@@ -93,11 +118,13 @@ export class ClaudeEngine implements Engine {
         return;
       }
       if (message.type === "system" && message.subtype === "init") run.onSession(message.session_id);
+      if (message.type === "assistant" && message.error === "authentication_failed") loggedOut = true;
       if (message.type === "result") result = message;
     };
     let failure: unknown;
     try {
-      await runCommand(this.#command, claudeArgs(this.#repo, run), {
+      const [command, args] = withHouseFilmsLocked(this.#repo, this.#command, claudeArgs(this.#repo, run));
+      await runCommand(command, args, {
         cwd: this.#repo,
         env: claudeEnv(),
         signal: AbortSignal.any([run.signal, limit]),
@@ -118,7 +145,8 @@ export class ClaudeEngine implements Engine {
       log(`  AI finished: ${result.num_turns} turns, ${Math.round(result.duration_ms / 60_000)} min`);
       return result.result?.trim() ?? "";
     }
-    // The result says what happened (usage limit, not logged in, ...) better than the exit code does.
+    if (loggedOut) throw loginError();
+    // The result says what happened (a usage limit, for example) better than the exit code does.
     throw new Error(result?.result || (failure instanceof Error ? failure.message : `the AI stopped early (${result?.subtype ?? "no result"})`));
   }
 }

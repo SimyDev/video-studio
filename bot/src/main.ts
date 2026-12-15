@@ -14,7 +14,7 @@ try {
 
 const store = new JobStore(config.dbPath);
 const steps = createSteps(store, new ClaudeEngine(config.repoDir), config.repoDir);
-const { bot, runner } = createBot(config, store, steps);
+const { bot, runner, publishCommands } = createBot(config, store, steps);
 
 function shutDown(): void {
   runner.stop();
@@ -28,6 +28,7 @@ try {
     allowed_updates: ["message", "callback_query"],
     onStart: (me) => {
       console.log(`@${me.username} is running. Ctrl+C stops it.`);
+      void publishCommands();
       runner.start();
     },
   });

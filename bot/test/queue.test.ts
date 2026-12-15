@@ -21,6 +21,7 @@ let dbPath = "";
 let store: JobStore;
 let bot: Bot;
 let runner: Runner;
+let publishCommands: () => Promise<void>;
 let nextId = 0;
 let calls: { method: string; body: any }[] = [];
 /** Text of every chat message by ID, after edits. */
@@ -73,7 +74,7 @@ const gated = (status: JobStatus): Step => ({
 async function boot() {
   store = new JobStore(dbPath);
   const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir: root, dbPath, repoDir: root };
-  ({ bot, runner } = createBot(config, store, [gated("aligning"), gated("building"), gated("rendering_preview")]));
+  ({ bot, runner, publishCommands } = createBot(config, store, [gated("aligning"), gated("building"), gated("rendering_preview")]));
   await bot.init();
 }
 
@@ -275,6 +276,20 @@ test("/queue, /status and slug matching", async () => {
   assert.match(await text("/cancel DoorDash drivers"), /^Cancelled 2026-12-15_doordash-drivers\./);
   assert.match(await text("/go nothing"), /Nothing to start/);
   assert.match(await text("/go"), /Which one/);
+});
+
+test("/help and the command menu list the same commands, and each one works", async () => {
+  await publishCommands();
+  const { commands, scope } = calls.find((c) => c.method === "setMyCommands")!.body;
+  assert.deepEqual(scope, { type: "chat", chat_id: ME });
+  const help = await text("/help");
+  const listed = [...help.matchAll(/^\/(\w+).*: (.+)$/gm)].map(([, command, description]) => ({ command, description }));
+  assert.deepEqual(listed, commands);
+  assert.ok(commands.length >= 6);
+  for (const { command } of commands) {
+    const reply = await text(`/${command}`);
+    assert.ok(reply && (command === "help") === (reply === help), command);
+  }
 });
 
 test("log lines stay on one line", () => {

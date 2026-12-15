@@ -91,8 +91,8 @@ Telegram bot.
   If my caption, script or feedback asks for a different look, host or setting, that wins. I may add
   other house films later (`videos/_house-<name>`, for example a blueprint one) and pick one per video.
   Never edit an approved film's folder to make the next one.
-- When a prop or the host gets used twice, move it into `_house` (its `props.hpp`), so
-  every later film starts with it.
+- When a prop gets used twice, the AI suggests moving it into `_house` in its summary, and I decide.
+  The builder never changes a house film itself: they're read-only while it runs.
 - `.gitignore` must cover each film's `voice/`, `out/`, `review/` and the compiled engine
   files. Film folders themselves are small; only media gets big.
 
@@ -132,7 +132,7 @@ Create these in phase 4, together with me. They must tell the AI to:
   review sheets it renders before sending me anything.
 - Read `memory/preferences.md` and `memory/channel.md` on every run.
 - Check `videos/index.md` for similar past videos, and reuse props from `videos/_house` first.
-- Work only inside `videos/<slug>/`, unless improving `_house` (and say so when it does).
+- Work only inside `videos/<slug>/`, and never change `_house`. Suggest changes to it in the summary.
 - Put my take in `videos/<slug>/voice/take.<ext>` and never type a time: hang every
   movement on a spoken word (`V.said`, `V.start`), as the skill says.
 - Output 1080×1920, 24 fps. The video length matches the voiceover length.

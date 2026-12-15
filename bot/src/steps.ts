@@ -61,7 +61,7 @@ export function createSteps(store: JobStore, engine: Engine, repo: string): Step
         });
       let summary: string;
       try {
-        summary = await ask(job.session_id ? continuePrompt(job) : first, job.session_id);
+        summary = await ask(job.session_id ? continuePrompt(job, repo) : first, job.session_id);
       } catch (error) {
         if (!(error instanceof SessionLostError)) throw error;
         summary = await ask(first, null);
