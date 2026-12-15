@@ -51,7 +51,9 @@ interface Work {
   check(): Promise<void>;
 }
 
-export function createSteps(store: JobStore, engine: Engine, repo: string, nasPath: string): Step[] {
+export function createSteps(
+  store: JobStore, engine: Engine, repo: string, nasPath: string, nasTypes = ["cifs", "smb3"],
+): Step[] {
   const filmDir = (job: Job) => join(repo, "videos", job.slug);
   const versionMade = (job: Job) => !job.request && store.version(job.id, job.current_version) !== undefined;
 
@@ -216,14 +218,24 @@ export function createSteps(store: JobStore, engine: Engine, repo: string, nasPa
     },
   };
 
+  /** Runs archive.py, which refuses to work with anything but the real share. */
+  async function nas(args: string[], signal: AbortSignal): Promise<void> {
+    try {
+      await runCommand(PYTHON, [join(repo, "bot/python/archive.py"), nasTypes.join(","), nasPath, ...args], { signal });
+    } catch (error) {
+      if (error instanceof CommandError && error.code === 75) throw new NasError(error.message);
+      throw error;
+    }
+  }
+
   const archiving: Step = {
     status: "archiving",
     approved: true,
     waitAs: "archived",
     async run(job, signal) {
       const film = filmDir(job);
+      const folder = join(job.slug.slice(0, 7), job.slug);
       if (job.approved !== "clean") {
-        const folder = join(job.slug.slice(0, 7), job.slug);
         const voice = join(film, "voice");
         const takes = new Set([`take${parse(job.voiceover_path).ext}`, "take.words.json"]);
         // Retakes of single shots and the like. The film can't be rebuilt without them.
@@ -237,19 +249,11 @@ export function createSteps(store: JobStore, engine: Engine, repo: string, nasPa
           ["words.json", join(voice, "take.words.json")],
           ...extras.map((f) => [`voice/${f.name}`, join(voice, f.name)]),
         ];
-        try {
-          await runCommand(
-            PYTHON,
-            [join(repo, "bot/python/archive.py"), nasPath, folder, ...files.map(([name, path]) => `${name}=${path}`)],
-            { signal },
-          );
-        } catch (error) {
-          if (error instanceof CommandError && error.code === 75) throw new NasError(error.message);
-          throw error;
-        }
+        await nas([folder, ...files.map(([name, path]) => `${name}=${path}`)], signal);
         store.setArchived(job.id, join(nasPath, folder));
       }
-      // Everything above is proven to be on the NAS.
+      // The copies were compared. This asks once more, right before deleting: after a restart the share may be gone.
+      await nas([folder, "--check", "final.mp4", `voiceover${parse(job.voiceover_path).ext}`, "words.json"], signal);
       for (const name of ["voice", "out", "review"]) await rm(join(film, name), { recursive: true, force: true });
       const media = dirname(job.voiceover_path);
       if (basename(media) === job.slug) await rm(media, { recursive: true, force: true });

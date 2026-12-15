@@ -15,7 +15,7 @@ import { claudeArgs, claudeEnv, ClaudeEngine } from "../src/engine.ts";
 import { JobStore } from "../src/jobs.ts";
 import { shortName } from "../src/names.ts";
 import type { Runner } from "../src/runner.ts";
-import { createSteps } from "../src/steps.ts";
+import { createSteps, NasError } from "../src/steps.ts";
 
 const ME = 42;
 const root = mkdtempSync(join(tmpdir(), "build-test-"));
@@ -24,6 +24,8 @@ const media = join(root, "media");
 // On another filesystem, like a real share.
 const nasRoot = mkdtempSync("/dev/shm/build-test-");
 const nas = join(nasRoot, "video-archive");
+/** Changed in place by a test. */
+const nasTypes = ["tmpfs"];
 const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 const put = (path: string, text: string, mode?: number) => {
   mkdirSync(join(path, ".."), { recursive: true });
@@ -158,7 +160,7 @@ before(async () => {
   const dbPath = join(root, "jobs.db");
   store = new JobStore(dbPath);
   const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, mediaDir: media, dbPath, repoDir: repo, nasPath: nas };
-  ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas)));
+  ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas, nasTypes)));
   await bot.init();
 });
 
@@ -439,15 +441,6 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   const aiRuns = runs().length;
   const told = () => sent().filter((text) => text.includes("can't save it to the NAS")).length;
 
-  // An unmounted share leaves an empty folder on this machine's own disk.
-  const empty = join(root, "unmounted");
-  mkdirSync(empty);
-  assert.throws(
-    () => execFileSync(PYTHON, [inRepo("bot/python/archive.py"), empty, "x", `a=${take}`], { stdio: "pipe" }),
-    (error: any) => error.status === 75 && /not mounted/.test(String(error.stderr)),
-  );
-  assert.deepEqual(readdirSync(empty), []);
-
   runner.retryNas();
   await until(() => job(id).status === "waiting_for_nas");
   assert.equal(told(), 1, "it says so once, not on every try");
@@ -455,6 +448,13 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   const sound = readFileSync(take);
   const final = readFileSync(join(film, "out/final.mp4"));
   mkdirSync(nas);
+  // It's mounted, but it isn't an SMB share.
+  nasTypes[0] = "cifs";
+  runner.retryNas();
+  await until(() => job(id).status === "waiting_for_nas" && /not the NAS: it is on a tmpfs/.test(job(id).error!));
+  assert.deepEqual(readdirSync(nas), []);
+  assert.ok(existsSync(take) && existsSync(join(film, "voice/take.wav")));
+  nasTypes[0] = "tmpfs";
   runner.retryNas();
   await until(() => sent().at(-1)!.startsWith("# Title"));
   assert.equal(job(id).status, "archived");
@@ -477,6 +477,25 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   assert.match(sent().at(-1)!, /already archived/);
   await tap(`approve:${id}:2`);
   assert.equal(answer(), "It's already approved");
+});
+
+test("a plain folder where the share should be gets nothing, and nothing is deleted", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const plain = join(root, "mnt");
+  mkdirSync(plain);
+  const id = await finished("plain");
+  const film = inRepo("videos/2026-12-15_plain");
+  for (const stage of ["copy", "clean"] as const) {
+    // Even if an earlier run had already got as far as deleting.
+    if (stage === "clean") for (const f of ["final.mp4", "voiceover.wav", "words.json"]) put(join(plain, "2026-12/2026-12-15_plain", f), "x");
+    put(join(film, "out/final.mp4"), "final");
+    for (const f of ["out/thumbnail.jpg", "out/check.jpg", "post.md"]) put(join(film, f), "x");
+    const archiving = createSteps(store, new ClaudeEngine(repo), repo, plain).find((step) => step.status === "archiving")!;
+    const run = archiving.run({ ...job(id), approved: stage }, new AbortController().signal, {} as any);
+    await assert.rejects(run, (error: Error) => error instanceof NasError && /is not the NAS/.test(error.message));
+    if (stage === "copy") assert.deepEqual(readdirSync(plain), []);
+    assert.ok(existsSync(job(id).voiceover_path) && existsSync(join(film, "voice/take.wav")) && existsSync(join(film, "out/final.mp4")));
+  }
 });
 
 test("a final that fails its checks can be fixed with a change, and then approved", async (t) => {

@@ -174,6 +174,8 @@ permission and session-resume flags.
     check.jpg (contact sheet), post.md   ← caption + hashtags for upload automation later
     voice/   ← retakes of single shots, if any. The film can't be rebuilt without them
   ```
+- Before copying and again before deleting, check that the share is really mounted (its filesystem is
+  `cifs`). Never archive to a plain folder at that path.
 - Copy, verify (size + checksum), then delete the film's `voice/`, `out/` and `review/`
   and the job's `~/video-media/<slug>/`. If the NAS can't be reached, keep the files,
   retry every 30 minutes, and tell me.
