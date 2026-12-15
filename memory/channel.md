@@ -42,7 +42,7 @@ Name not chosen yet.
 
 ## Platform rules
 - Avoid "AI slop." My own voice, edited scripts and a consistent look are the human layer.
-- Label AI content where required: `preferences.md` says when. Labeling doesn't hurt reach.
+- Label AI content where required. Labeling doesn't hurt reach.
 - Use TikTok/Instagram paid partnership labels on every sponsored video.
 - Fact-check every video.
 

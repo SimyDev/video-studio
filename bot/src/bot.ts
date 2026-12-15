@@ -359,7 +359,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         caption: `${name}, full quality`,
         disable_content_type_detection: true,
       });
-      const { title, text, aiLabel, notes } = parsePost(await readFile(join(config.repoDir, "videos", job.slug, "post.md"), "utf8"));
+      const { title, text, notes } = parsePost(await readFile(join(config.repoDir, "videos", job.slug, "post.md"), "utf8"));
       // Tapping text marked as code copies it: the title on its own, and the caption with its hashtags.
       await bot.api.sendMessage(chatId, `${title}\n\n${text}`, {
         entities: [
@@ -367,8 +367,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
           { type: "code", offset: title.length + 2, length: text.length },
         ],
       });
-      const checks = [`AI label: ${aiLabel || "not decided"}`, notes].filter(Boolean).join("\n\n");
-      for (const part of splitText(`Before posting\n\n${checks}`)) await bot.api.sendMessage(chatId, part);
+      if (notes) for (const part of splitText(`Before posting\n\n${notes}`)) await bot.api.sendMessage(chatId, part);
     } catch (error) {
       logError(config, error);
       await bot.api

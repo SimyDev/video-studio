@@ -67,7 +67,7 @@ if mode != 'lazy':
     p = a[1]; script = re.search(r'videos/_scripts/[\\w-]+\\.md', p)
     if 'post.md' in p:
         slug = re.search(r'2026-12-15_[\\w-]+', p)[0]
-        (pathlib.Path('videos') / slug / 'post.md').write_text('# Title\\n\\n## Caption\\nWatch this.\\n\\n## Hashtags\\n#a\\n' + ('' if mode == 'unlabelled' else '\\n## AI label\\nOff: clay and a real voice.\\n'))
+        (pathlib.Path('videos') / slug / 'post.md').write_text('# Title\\n\\n## Caption\\nWatch this.\\n\\n## Hashtags\\n#a\\n')
         with open('videos/index.md', 'a') as f: f.write('- 2026-12-15 · ' + slug + '\\n')
     elif script:
         out = pathlib.Path(script[0]); out.parent.mkdir(exist_ok=True)
@@ -445,7 +445,6 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   assert.match(document!.body.raw, /disable_content_type_detection/);
   assert.equal(post!.body.text, "Title\n\nWatch this.\n\n#a");
   assert.deepEqual(post!.body.entities.map((e: any) => post!.body.text.substr(e.offset, e.length)), ["Title", "Watch this.\n\n#a"]);
-  assert.ok(sent().includes("Before posting\n\nAI label: Off: clay and a real voice."));
   const aiRuns = runs().length;
   const told = () => sent().filter((text) => text.includes("can't save it to the NAS")).length;
 
@@ -526,18 +525,6 @@ test("a final that fails its checks can be fixed with a change, and then approve
   await until(() => job(id).status === "awaiting_review" && job(id).current_version === 3);
   assert.equal(job(id).approved, null);
   await tap(`approve:${id}:3`);
-  await until(() => job(id).status === "archived");
-});
-
-test("a post without an AI label decision isn't accepted", async (t) => {
-  t.mock.method(console, "error", () => {});
-  const id = await finished("unlabelled");
-  writeFileSync(join(root, "mode"), "unlabelled");
-  await tap(`approve:${id}:1`);
-  await until(() => job(id).status === "failed");
-  assert.match(job(id).error!, /whether the AI label is on or off/);
-  writeFileSync(join(root, "mode"), "ok");
-  await tap(`start:${id}`);
   await until(() => job(id).status === "archived");
 });
 

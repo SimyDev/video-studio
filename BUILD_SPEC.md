@@ -172,7 +172,7 @@ permission and session-resume flags.
   ```
   video-archive/YYYY-MM/YYYY-MM-DD_<slug>/
     final.mp4, voiceover.<ext>, words.json (timings), thumbnail.jpg (first frame),
-    check.jpg (contact sheet), post.md   ← caption, hashtags + AI label on/off, for upload automation later
+    check.jpg (contact sheet), post.md   ← caption + hashtags for upload automation later
     voice/   ← retakes of single shots, if any. The film can't be rebuilt without them
   ```
 - Before copying and again before deleting, check that the share is really mounted (its filesystem is

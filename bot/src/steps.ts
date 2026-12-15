@@ -9,7 +9,7 @@ import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type Job
 import {
   changePrompt, continuePrompt, firstBuildPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
 } from "./prompts.ts";
-import { parsePost, parseScript } from "./script.ts";
+import { parseScript } from "./script.ts";
 import { readWords, transcriptText } from "./transcript.ts";
 
 /** Lets a step send something to the chat while it runs. */
@@ -186,9 +186,7 @@ export function createSteps(
         onSession() {},
       });
       const text = (path: string) => readFile(join(repo, path), "utf8").catch(() => "");
-      const post = parsePost(await text(`${film}/post.md`));
-      if (!post.title || !post.text) throw new Error(`the AI finished without writing ${film}/post.md`);
-      if (!post.aiLabel) throw new Error(`the AI didn't say in ${film}/post.md whether the AI label is on or off`);
+      if (!(await text(`${film}/post.md`)).includes("## Caption")) throw new Error(`the AI finished without writing ${film}/post.md`);
       if (!(await text(index)).includes(job.slug)) throw new Error(`the AI finished without adding the video to ${index}`);
       await commitPaths(repo, [film, index], `${job.slug}: v${version} approved`);
       store.setStage(job.id, "render");

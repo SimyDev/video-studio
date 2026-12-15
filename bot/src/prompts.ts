@@ -143,7 +143,7 @@ ${prompt}`;
 /** Asks for the text to post with an approved video, and its line in the list of past videos. */
 export function postPrompt({ job, version }: Pick<Task, "job" | "version">): string {
   const film = `videos/${job.slug}`;
-  return `I approved version ${version} of the video \`${job.slug}\`. Write what goes with it. Read \`${film}/README.md\`, \`${film}/notes.md\`, the words in \`${film}/film.py\`, \`memory/channel.md\` and \`memory/preferences.md\` first.
+  return `I approved version ${version} of the video \`${job.slug}\`. Write what goes with it. Read \`${film}/README.md\`, \`${film}/notes.md\`, the words in \`${film}/film.py\`, and \`memory/channel.md\` first.
 
 1. \`${film}/post.md\`, the text I'll post with it on TikTok and Instagram, with exactly these parts:
 
@@ -155,11 +155,8 @@ One to three short sentences. The first one makes people curious and names the t
 ## Hashtags
 Three to six on one line, specific ones first.
 
-## AI label
-One line that starts with "On:" or "Off:", then the reason. Decide by the AI label rule in \`memory/preferences.md\`, and nothing else.
-
 ## Before posting
-Short bullets: claims \`notes.md\` says aren't backed up.
+Short bullets: whether to turn on the AI-content label, and claims \`notes.md\` says aren't backed up.
 
 2. One line at the end of \`videos/index.md\`, in the style of the lines there: date, \`${job.slug}\`, topic, and what in the film is worth reusing. If it already has a line for this video, correct that one.
 

@@ -48,5 +48,5 @@ These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`
 - A time in feedback ("at 0:32") is a time in the film. Find the shot and cue there.
 - **Changes:** change what was asked and leave the rest alone.
 - **Redo:** start a new session, and start the folder over with `start_film.py <slug> --take <recording> --redo`. Keep the transcript and voiceover, and read `notes.md` for what wasn't liked.
-- **Approved:** add one line to `videos/index.md` and write `videos/<slug>/post.md` (title, caption, hashtags, and whether the AI label is on or off, by the rule in `memory/preferences.md`). The bot renders the final and archives it.
+- **Approved:** add one line to `videos/index.md` and write `videos/<slug>/post.md` (title, caption, hashtags). The bot renders the final and archives it.
 - A change for one video is not a rule. Add to `memory/preferences.md` only after the owner confirms it.

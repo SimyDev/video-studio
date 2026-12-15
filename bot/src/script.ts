@@ -13,8 +13,6 @@ export interface Post {
   title: string;
   /** Caption and hashtags, as they get posted. */
   text: string;
-  /** "On: …" or "Off: …", or empty if it isn't decided. */
-  aiLabel: string;
   /** What to check before posting. */
   notes: string;
 }
@@ -24,7 +22,6 @@ export function parsePost(markdown: string): Post {
   return {
     title: titleOf(markdown),
     text: [sectionOf(markdown, "Caption"), sectionOf(markdown, "Hashtags")].filter(Boolean).join("\n\n"),
-    aiLabel: /^(On|Off): .+/.exec(sectionOf(markdown, "AI label"))?.[0] ?? "",
     notes: sectionOf(markdown, "Before posting"),
   };
 }
