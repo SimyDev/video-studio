@@ -43,15 +43,15 @@ def speech(x, rate=16000):
         else: out.append([t, t + hop / rate])
     return [tuple(s) for s in out if s[1] - s[0] > .06]
 
-def transcribe(path):
+def transcribe(path, hint=None):
     """Words with times from faster-whisper. Stops the program if that fails, because a recording timed by
     guesswork looks fine and plays out of sync. voice/<name>.words.json is used first when present: a list
-    of {"word", "start", "end"} from any tool."""
+    of {"word", "start", "end"} from any tool. hint is names to listen for, most important first: a long one is cut off."""
     ready = path.with_suffix('.words.json')
     if ready.exists():
         words = [(w.get('word', w.get('text', '')), w['start'], w['end']) for w in json.loads(ready.read_text())]
         return words or sys.exit(f'voice: {ready.name} has no words in it.')
-    s = path.stat(); memo = path.parent / '.heard' / f'{path.stem}-{s.st_size}-{s.st_mtime_ns}.json'
+    s = path.stat(); memo = path.parent / '.heard' / (f'{path.stem}-{s.st_size}-{s.st_mtime_ns}' + (f'-{hashlib.sha1(hint.encode()).hexdigest()[:10]}' if hint else '') + '.json')
     if memo.exists(): return [tuple(w) for w in json.loads(memo.read_text())]
     try: from faster_whisper import WhisperModel
     except ImportError as e:
@@ -61,7 +61,7 @@ def transcribe(path):
     try:
         try: model = WhisperModel('small', device='cpu', compute_type='int8', local_files_only=True)
         except Exception: model = WhisperModel('small', device='cpu', compute_type='int8')   # first use downloads about 480 MB
-        got, _ = model.transcribe(str(path), word_timestamps=True, vad_filter=False)
+        got, _ = model.transcribe(str(path), word_timestamps=True, vad_filter=False, hotwords=hint or None)
         words = [(w.word, w.start, w.end) for s in got for w in s.words]
     except Exception as e: sys.exit(f'voice: faster-whisper failed on {path.name} ({type(e).__name__}: {e}).')
     if not words: sys.exit(f'voice: faster-whisper heard no words in {path.name}. Is it the right recording?')

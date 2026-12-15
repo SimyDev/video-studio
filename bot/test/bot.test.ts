@@ -9,7 +9,6 @@ import { after, before, beforeEach, test } from "node:test";
 import type { Bot } from "grammy";
 import { createBot } from "../src/bot.ts";
 import { JobStore } from "../src/jobs.ts";
-import { steps } from "../src/steps.ts";
 
 const TOKEN = "1:secret";
 const ME = 42;
@@ -66,8 +65,8 @@ before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   const dbPath = join(root, "jobs.db");
-  const config = { botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir, dbPath };
-  ({ bot } = createBot(config, new JobStore(dbPath), steps));
+  const config = { botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir, dbPath, repoDir: root };
+  ({ bot } = createBot(config, new JobStore(dbPath), []));
   await bot.init();
 });
 

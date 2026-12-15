@@ -1,4 +1,4 @@
-import { type Job, type JobStatus, type JobStore, RUNNING } from "./jobs.ts";
+import { type Job, type JobStatus, type JobStore, RUNNING, WAITING } from "./jobs.ts";
 import { slugify } from "./media.ts";
 import { formatDuration } from "./report.ts";
 
@@ -6,6 +6,8 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   aligning: "Aligning",
   building: "Building",
   rendering_preview: "Rendering preview",
+  awaiting_transcript: "check the transcript",
+  awaiting_review: "watch the preview",
 };
 
 export const label = (status: JobStatus): string => LABELS[status] ?? status.replaceAll("_", " ");
@@ -27,9 +29,10 @@ export function statusText(job: Job): string {
       return `${job.slug}\n\n❌ Failed`;
     case "cancelled":
       return `${job.slug}\n\n🚫 Cancelled`;
-    case "received":
-      // Only reached after the placeholder steps. Goes away in phase 5.
-      return `${job.slug}\n\n✅ Test run finished. No video about your topic was made: that comes in phase 5. The recording is saved for later.`;
+    case "awaiting_transcript":
+      return `${job.slug}\n\n📝 Waiting for you to check the transcript`;
+    case "awaiting_review":
+      return `${job.slug}\n\n👀 Preview v${job.current_version} is ready`;
     default:
       return `${job.slug}\n\n${label(job.status)}`;
   }
@@ -44,6 +47,7 @@ export function queueText(store: JobStore): string {
   };
   add("Running", store.withStatus(...RUNNING).map((j) => `${j.slug} (${label(j.status)})`));
   add("Waiting", store.withStatus("queued").map((j, i) => `${i + 1}. ${j.slug}`));
+  add("Waiting for you", store.withStatus(...WAITING).map((j) => `${j.slug} (${label(j.status)})`));
   add("Saved for later", store.withStatus("received").map((j) => j.slug));
   add("Failed", store.withStatus("failed").map((j) => j.slug));
   return sections.join("\n\n") || "The queue is empty.";

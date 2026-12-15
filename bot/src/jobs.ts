@@ -2,17 +2,21 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import Database from "better-sqlite3";
 
-/** The spec's job states, plus `cancelled` for /cancel. */
+/** The spec's job states, plus `awaiting_transcript` (the transcript check) and `cancelled`. */
 export type JobStatus =
-  | "received" | "queued" | "aligning" | "building" | "rendering_preview" | "awaiting_review"
+  | "received" | "queued" | "aligning" | "awaiting_transcript" | "building" | "rendering_preview" | "awaiting_review"
   | "changes_requested" | "approved" | "rendering_final" | "archiving" | "archived"
   | "failed" | "cancelled" | "abandoned";
 
 /** A worker is busy with the job. Only one job is ever in one of these. */
 export const RUNNING: JobStatus[] = ["aligning", "building", "rendering_preview"];
+/** Waiting for the owner, not for the queue. */
+export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_review"];
 /** Start, Retry and /go work from these. */
 export const STARTABLE: JobStatus[] = ["received", "failed", "cancelled"];
-export const CANCELLABLE: JobStatus[] = ["received", "queued", ...RUNNING, "awaiting_review", "failed"];
+export const CANCELLABLE: JobStatus[] = [
+  "received", "queued", ...RUNNING, "awaiting_transcript", "awaiting_review", "failed",
+];
 
 export interface Job {
   id: number;
@@ -33,6 +37,22 @@ export interface Job {
   status_message_id: number | null;
   nas_path: string | null;
   error: string | null;
+  /** 1 once the owner has confirmed the transcript. */
+  transcript_ok: 0 | 1;
+  /** 1 while the next text message is this job's corrected transcript. */
+  editing: 0 | 1;
+}
+
+export interface Version {
+  job_id: number;
+  version: number;
+  kind: "initial" | "change" | "redo";
+  feedback_text: string | null;
+  git_commit: string | null;
+  preview_path: string | null;
+  /** What the AI said about this version. */
+  summary: string | null;
+  created_at: string;
 }
 
 const SCHEMA = `
@@ -68,6 +88,13 @@ const SCHEMA = `
   PRAGMA user_version = 1;
 `;
 
+const MIGRATION_2 = `
+  ALTER TABLE jobs ADD COLUMN transcript_ok INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE jobs ADD COLUMN editing INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE versions ADD COLUMN summary TEXT;
+  PRAGMA user_version = 2;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -79,9 +106,10 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    if (this.#db.pragma("user_version", { simple: true }) === 0) {
-      this.#db.transaction(() => this.#db.exec(SCHEMA))();
-    }
+    [SCHEMA, MIGRATION_2].forEach((sql, i) => {
+      if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
+      this.#db.transaction(() => this.#db.exec(sql))();
+    });
   }
 
   create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s">): Job {
@@ -137,6 +165,58 @@ export class JobStore {
 
   setStatusMessage(id: number, messageId: number | null): void {
     this.#db.prepare("UPDATE jobs SET status_message_id = ? WHERE id = ?").run(messageId, id);
+  }
+
+  /** The owner says the transcript is right, so the job goes back in the queue to be built. */
+  confirmTranscript(id: number): boolean {
+    return this.#db.transaction(() => {
+      if (!this.transition(id, ["awaiting_transcript"], "queued")) return false;
+      this.#db.prepare("UPDATE jobs SET transcript_ok = 1, editing = 0 WHERE id = ?").run(id);
+      return true;
+    })();
+  }
+
+  /** Makes the next text message this job's corrected transcript, or no job's with null. */
+  setEditing(id: number | null): void {
+    this.#db.prepare("UPDATE jobs SET editing = (id IS ?)").run(id);
+  }
+
+  editing(): Job | undefined {
+    return this.#db
+      .prepare("SELECT * FROM jobs WHERE editing = 1 AND status = 'awaiting_transcript'")
+      .get() as Job | undefined;
+  }
+
+  setSession(id: number, engine: string, sessionId: string): void {
+    this.#db.prepare("UPDATE jobs SET engine = ?, session_id = ? WHERE id = ?").run(engine, sessionId, id);
+  }
+
+  version(jobId: number, version: number): Version | undefined {
+    return this.#db.prepare("SELECT * FROM versions WHERE job_id = ? AND version = ?").get(jobId, version) as
+      | Version
+      | undefined;
+  }
+
+  /** Records a finished build and makes it the job's current version. */
+  addVersion(jobId: number, v: Pick<Version, "version" | "kind" | "git_commit" | "summary">): void {
+    this.#db.transaction(() => {
+      this.#db
+        .prepare(
+          `INSERT INTO versions (job_id, version, kind, git_commit, summary, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run(jobId, v.version, v.kind, v.git_commit, v.summary, now());
+      this.#db.prepare("UPDATE jobs SET current_version = ? WHERE id = ?").run(v.version, jobId);
+    })();
+  }
+
+  /** The preview was sent: remembers the file, and the message so that replies to it can find the job. */
+  setPreview(jobId: number, version: number, path: string, messageId: number): void {
+    this.#db.transaction(() => {
+      this.#db.prepare("UPDATE versions SET preview_path = ? WHERE job_id = ? AND version = ?").run(path, jobId, version);
+      this.#db
+        .prepare("UPDATE jobs SET preview_message_ids = json_insert(preview_message_ids, '$[#]', CAST(? AS INTEGER)) WHERE id = ?")
+        .run(messageId, jobId);
+    })();
   }
 
   close(): void {

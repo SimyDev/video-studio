@@ -4,18 +4,21 @@ import { Bot, type Context, GrammyError, InlineKeyboard, InputFile } from "gramm
 import type { Config } from "./config.ts";
 import { CANCELLABLE, type Job, type JobStatus, type JobStore, RUNNING, STARTABLE } from "./jobs.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
+import { commitPaths } from "./git.ts";
+import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
 import { NotAudioError, probeAudio } from "./probe.ts";
 import { formatReport } from "./report.ts";
 import { Runner } from "./runner.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
 import { STATUS_AFTER_STEPS, type Step } from "./steps.ts";
+import { correctWords, readWords, transcriptText, writeWords } from "./transcript.ts";
 
 const HELP = `Send me a voiceover as a file, with the topic as the caption.
 
 /queue: everything waiting or saved
 /status: what's running now
-/go <slug>: start a saved one
+/go <slug>: start a saved one, or see its transcript again
 /cancel: cancel what's running
 /cancel <slug>: cancel any other one
 /disk: free space
@@ -28,6 +31,15 @@ interface IncomingFile {
   mime_type?: string;
 }
 
+/** Telegram's limit for one message is 4096 characters. */
+const MAX_EDIT = 4000;
+/** Below this share of matching words, a text can't be a correction of the transcript. */
+const MIN_KEPT = 0.5;
+
+function splitText(text: string): string[] {
+  return text.match(/[^]{1,4000}(?=\s|$)/g)?.map((part) => part.trim()) ?? [text];
+}
+
 export function createBot(config: Config, store: JobStore, steps: Step[]) {
   const bot = new Bot(config.botToken, { client: { apiRoot: config.apiRoot } });
   const chatId = config.allowedChatId;
@@ -35,6 +47,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
 
   const runner = new Runner(store, steps, STATUS_AFTER_STEPS, {
     onChange: publishStatus,
+    onWaiting: (job) => void sendTranscript(job).catch((error) => logError(config, error)),
     onFailed: (job, step, error) => {
       logError(config, error);
       const excerpt = describe(config, error).slice(0, 500);
@@ -46,8 +59,16 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     },
     onCrash: (error) => logError(config, error),
   }, {
-    text: async (text) => void (await bot.api.sendMessage(chatId, text)),
-    image: async (path, caption) => void (await bot.api.sendPhoto(chatId, new InputFile(path), { caption })),
+    video: async (path, info, caption) => {
+      const sent = await bot.api.sendVideo(chatId, new InputFile(path), {
+        caption,
+        width: info.width,
+        height: info.height,
+        duration: Math.round(info.durationS),
+        supports_streaming: true,
+      });
+      return sent.message_id;
+    },
   });
 
   // Everything below this only runs for the allowed chat.
@@ -73,8 +94,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
   });
 
   bot.command("go", async (ctx) => {
-    const job = await pickJob(ctx, "go", STARTABLE);
-    if (job && !queueJob(job.id)) await ctx.reply(`${job.slug} is already started.`);
+    const job = await pickJob(ctx, "go", [...STARTABLE, "awaiting_transcript"]);
+    if (!job) return;
+    if (job.status === "awaiting_transcript") await sendTranscript(job);
+    else if (!queueJob(job.id)) await ctx.reply(`${job.slug} is already started.`);
   });
 
   bot.command("cancel", async (ctx) => {
@@ -86,6 +109,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
       await ctx.reply(`${job.slug} can't be cancelled any more.`);
       return;
     }
+    if (job.editing) store.setEditing(null);
     runner.abort(job.id);
     if (job.status_message_id !== null) publishStatus(job.id);
     await ctx.reply(`Cancelled ${job.slug}. The recording is kept, so /go can start it again.`);
@@ -101,6 +125,36 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
   bot.callbackQuery(/^later:(\d+)$/, async (ctx) => {
     await setButtons(ctx, new InlineKeyboard().text("Start", `start:${ctx.match[1]}`));
     await ctx.answerCallbackQuery({ text: "Saved for later" });
+  });
+
+  bot.callbackQuery(/^transcript-ok:(\d+)$/, async (ctx) => {
+    const id = Number(ctx.match[1]);
+    const confirmed = store.confirmTranscript(id);
+    if (confirmed) enqueued(id);
+    await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: confirmed ? "Building it next" : "Already confirmed" });
+  });
+
+  bot.callbackQuery(/^transcript-edit:(\d+)$/, async (ctx) => {
+    const job = store.get(Number(ctx.match[1]));
+    await setButtons(ctx, undefined);
+    if (job?.status !== "awaiting_transcript") {
+      await ctx.answerCallbackQuery({ text: "Already confirmed" });
+      return;
+    }
+    await ctx.answerCallbackQuery();
+    const text = transcriptText(await readWords(job.voiceover_path));
+    if (text.length > MAX_EDIT) {
+      await ctx.reply("This transcript is too long to correct in one Telegram message. Tell me on the server instead.");
+      return;
+    }
+    store.setEditing(job.id);
+    await ctx.reply("Tap the text to copy it, fix it, and send me the whole thing:");
+    // Tapping text marked as code copies it.
+    await ctx.reply(text, {
+      entities: [{ type: "code", offset: 0, length: text.length }],
+      reply_markup: new InlineKeyboard().text("It's right after all", `transcript-ok:${job.id}`),
+    });
   });
 
   bot.on("callback_query", (ctx) => ctx.answerCallbackQuery({ text: "That button is out of date" }));
@@ -121,15 +175,62 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     }
   });
 
+  bot.on("message:text", async (ctx, next) => {
+    const job = store.editing();
+    if (!job || ctx.message.text.startsWith("/")) return next();
+    await correctTranscript(ctx, job, ctx.message.text);
+  });
+
   bot.on("message", (ctx) => ctx.reply(HELP));
 
   function queueJob(id: number): boolean {
     if (!store.transition(id, STARTABLE, "queued")) return false;
+    enqueued(id);
+    return true;
+  }
+
+  function enqueued(id: number): void {
     // Each start gets a fresh message at the bottom of the chat.
     store.setStatusMessage(id, null);
     publishStatus(id);
     runner.kick();
-    return true;
+  }
+
+  async function sendTranscript(job: Job): Promise<void> {
+    const parts = splitText(`Transcript: ${job.slug}\n\n${transcriptText(await readWords(job.voiceover_path))}`);
+    for (const [i, part] of parts.entries()) {
+      const isLast = i === parts.length - 1;
+      await bot.api.sendMessage(chatId, part, {
+        reply_markup: isLast
+          ? new InlineKeyboard().text("Looks right", `transcript-ok:${job.id}`).text("Edit", `transcript-edit:${job.id}`)
+          : undefined,
+      });
+    }
+  }
+
+  /** Puts the corrected text on the recording's word times, and learns any names that were fixed. */
+  async function correctTranscript(ctx: Context, job: Job, text: string): Promise<void> {
+    try {
+      const { words, changed, kept } = correctWords(await readWords(job.voiceover_path), text);
+      if (kept < MIN_KEPT) {
+        await ctx.reply(
+          `That doesn't look like this recording: only ${Math.round(kept * 100)}% of the words match, so I changed nothing. Send the whole corrected transcript of ${job.slug}.`,
+        );
+        return;
+      }
+      await writeWords(job.voiceover_path, words);
+      store.setEditing(null);
+      const saved = await addToGlossary(config.repoDir, findNames(words, changed));
+      if (saved.length > 0) {
+        const names = saved.join(", ");
+        await ctx.reply(`Saved to the glossary: ${names}`);
+        await commitPaths(config.repoDir, [GLOSSARY], `Glossary: ${names}`);
+      }
+    } catch (error) {
+      logError(config, error);
+      await ctx.reply(`Something went wrong: ${describe(config, error)}`);
+    }
+    await sendTranscript(job);
   }
 
   /** Finds the one job a command means, or replies with what went wrong. */

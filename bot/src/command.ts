@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { delimiter, join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
-export const REPO = fileURLToPath(new URL("../..", import.meta.url));
+export const REPO = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
 const VENV = join(REPO, ".venv");
 export const PYTHON = join(VENV, "bin/python");
 
@@ -18,6 +19,17 @@ export function kitEnv(): NodeJS.ProcessEnv {
 
 const KEEP = 4000;
 
+export interface CommandOptions {
+  signal: AbortSignal;
+  cwd?: string;
+  /** Defaults to kitEnv(). */
+  env?: NodeJS.ProcessEnv;
+  /** Gets each line of stdout, which then isn't part of error messages. */
+  onLine?(line: string): void;
+  /** On abort, ask the command to stop and give it this long before killing it. */
+  graceMs?: number;
+}
+
 /**
  * Runs a command and resolves when it succeeds. Aborting kills the command and
  * everything it started (compiler, ffmpeg, ...), and waits until it's gone.
@@ -25,28 +37,36 @@ const KEEP = 4000;
 export function runCommand(
   command: string,
   args: string[],
-  options: { signal: AbortSignal; cwd?: string },
+  options: CommandOptions,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     options.signal.throwIfAborted();
     // detached makes it the leader of its own process group, so the group can be killed.
     const child = spawn(command, args, {
       cwd: options.cwd,
-      env: kitEnv(),
+      env: options.env ?? kitEnv(),
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";
     const keep = (chunk: Buffer) => (output = (output + chunk).slice(-KEEP));
-    child.stdout.on("data", keep);
+    const { onLine } = options;
+    if (onLine) createInterface({ input: child.stdout }).on("line", onLine);
+    else child.stdout.on("data", keep);
     child.stderr.on("data", keep);
 
-    const kill = () => {
+    let timer: NodeJS.Timeout | undefined;
+    const killAll = () => {
       try {
         if (child.pid) process.kill(-child.pid, "SIGKILL");
       } catch {
         // Already gone.
       }
+    };
+    const kill = () => {
+      if (!options.graceMs) return killAll();
+      child.kill("SIGTERM");
+      timer = setTimeout(killAll, options.graceMs);
     };
     options.signal.addEventListener("abort", kill, { once: true });
 
@@ -55,6 +75,7 @@ export function runCommand(
       reject(error);
     });
     child.on("close", (code, killedBy) => {
+      clearTimeout(timer);
       options.signal.removeEventListener("abort", kill);
       if (options.signal.aborted) reject(options.signal.reason);
       else if (code === 0) resolve();

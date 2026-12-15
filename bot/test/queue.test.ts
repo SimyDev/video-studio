@@ -72,7 +72,7 @@ const gated = (status: JobStatus): Step => ({
 
 async function boot() {
   store = new JobStore(dbPath);
-  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir: root, dbPath };
+  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir: root, dbPath, repoDir: root };
   ({ bot, runner } = createBot(config, store, [gated("aligning"), gated("building"), gated("rendering_preview")]));
   await bot.init();
 }
@@ -147,8 +147,8 @@ test("runs one job at a time, in order, editing one status message each", async 
       running[0]!.finish();
     }
   }
-  await until(() => statusMessage(b).includes("Test run finished"));
-  assert.equal(status(a), "received");
+  await until(() => statusMessage(b).includes("is ready"));
+  assert.equal(status(a), "awaiting_review");
   assert.equal(calls.filter((c) => c.method === "sendMessage").length, 2);
 });
 

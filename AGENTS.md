@@ -19,8 +19,8 @@ These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`
 
 ## Where things go
 - Start each video from the chosen house film (shown here with the default):
-  `.venv/bin/python .claude/skills/3d-animated-video/scripts/new_film.py videos/<slug> --from videos/_house --no-render`
-  This also copies the house `README.md` and `notes.md`. Replace both with the new video's own before doing anything else.
+  `.venv/bin/python bot/python/start_film.py <slug> --take <recording> --from videos/_house`
+  It runs the skill's `new_film.py`, copies the recording and its confirmed word times into `voice/`, and starts empty `README.md` and `notes.md` files.
 - Work only inside `videos/<slug>/`. The one exception is improving the house film it started from (a prop used for a second time moves there). Say so when you do it.
 - Never edit an approved film's folder to make the next one.
 - Run every kit command with the repo's `.venv/bin/python`, never the system `python3`. From inside a film folder that is `../../.venv/bin/python`.
@@ -28,7 +28,7 @@ These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`
 
 ## Voice and timing
 - The voice is always the owner's own recording, at `videos/<slug>/voice/take.<ext>`. Never generate a voice. Copy the original there and leave it where it was.
-- Put the corrected transcript's words in `film.py` exactly as spoken.
+- Put the confirmed transcript's words in `film.py` exactly as written. Names are already spelled right there.
 - Never type a time. Hang every movement, caption and sound on a word with `V.said` or `V.start`.
 - If `voice.py` stops with an error, fix the cause. Never ship estimated timing for a recorded take.
 - If the take has a stumble or a repeated phrase, say what you cut.
@@ -40,7 +40,7 @@ These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`
 
 ## Before sending a version
 1. Render the review sheets (`review.py stills`, `cuts`, and `strip` for the busy shots), open them, and look at every one. Fix what is wrong, then look again.
-2. Run `export.py`, then `validate.py`, and look at the sheet it saves.
+2. Run `export.py`, then `validate.py`, and look at the sheet it saves. (When the bot starts you, skip this: the bot renders.)
 3. Add an entry to `videos/<slug>/notes.md` (what changed and why) and to `memory/feedback-log.md` (what was asked, what changed).
 4. `git commit -m "<slug> vN: <summary>"`
 

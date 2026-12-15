@@ -3,6 +3,8 @@ import type { Outbox, Step } from "./steps.ts";
 
 export interface RunnerEvents {
   onChange(jobId: number): void;
+  /** The job has left the queue and needs an answer. */
+  onWaiting(job: Job): void;
   onFailed(job: Job, step: JobStatus, error: unknown): void;
   onCrash(error: unknown): void;
 }
@@ -66,12 +68,15 @@ export class Runner {
     let status: JobStatus = "queued";
 
     for (const step of this.#steps) {
+      // Read it again: the steps before this one may have changed it.
+      const current = this.#store.get(job.id)!;
+      if (step.done?.(current)) continue;
       // False means the job was cancelled in the meantime.
       if (!this.#store.transition(job.id, [status], step.status)) return;
       status = step.status;
       this.#events.onChange(job.id);
       try {
-        await step.run(job, abort.signal, this.#outbox);
+        await step.run(current, abort.signal, this.#outbox);
       } catch (error) {
         if (abort.signal.aborted) return;
         const message = error instanceof Error ? error.message : String(error);
@@ -82,6 +87,12 @@ export class Runner {
         return;
       }
       if (abort.signal.aborted) return;
+      if (step.waitAs) {
+        if (!this.#store.transition(job.id, [status], step.waitAs)) return;
+        this.#events.onChange(job.id);
+        this.#events.onWaiting(this.#store.get(job.id)!);
+        return;
+      }
     }
 
     if (this.#store.transition(job.id, [status], this.#statusAfter)) this.#events.onChange(job.id);

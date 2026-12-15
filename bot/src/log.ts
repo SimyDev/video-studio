@@ -42,7 +42,7 @@ export const isNotModified = (description: string): boolean =>
 /** Logs one line for everything the bot sends. */
 export const logReplies: Transformer = async (prev, method, payload, signal) => {
   const result = await prev(method, payload, signal);
-  const kind = { sendMessage: "→", sendPhoto: "→ [photo]", editMessageText: "→ [edit]", answerCallbackQuery: "→ [popup]" }[
+  const kind = { sendMessage: "→", sendVideo: "→ [video]", editMessageText: "→ [edit]", answerCallbackQuery: "→ [popup]" }[
     method as string
   ];
   if (kind && (result.ok || !isNotModified(result.description))) {

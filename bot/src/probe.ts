@@ -63,3 +63,19 @@ export async function probeAudio(path: string): Promise<AudioInfo> {
   }
   return parseProbe(stdout);
 }
+
+export interface VideoInfo {
+  width: number;
+  height: number;
+  durationS: number;
+}
+
+export async function probeVideo(path: string): Promise<VideoInfo> {
+  const { stdout } = await run(
+    "ffprobe",
+    ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", path],
+    { timeout: 60_000 },
+  );
+  const { streams, format } = JSON.parse(stdout);
+  return { width: streams[0].width, height: streams[0].height, durationS: Number(format.duration) };
+}

@@ -1,7 +1,8 @@
 import { createBot, describe } from "./bot.ts";
 import { loadConfig } from "./config.ts";
+import { ClaudeEngine } from "./engine.ts";
 import { JobStore } from "./jobs.ts";
-import { steps } from "./steps.ts";
+import { createSteps } from "./steps.ts";
 
 let config;
 try {
@@ -11,7 +12,9 @@ try {
   process.exit(1);
 }
 
-const { bot, runner } = createBot(config, new JobStore(config.dbPath), steps);
+const store = new JobStore(config.dbPath);
+const steps = createSteps(store, new ClaudeEngine(config.repoDir), config.repoDir);
+const { bot, runner } = createBot(config, store, steps);
 
 function shutDown(): void {
   runner.stop();

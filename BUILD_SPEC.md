@@ -97,7 +97,7 @@ Telegram bot.
   files. Film folders themselves are small; only media gets big.
 
 ## Job states
-`received → queued → aligning → building → rendering_preview → awaiting_review`
+`received → queued → aligning → awaiting_transcript → queued → building → rendering_preview → awaiting_review`
 `→ (changes_requested → building → …) → approved → rendering_final → archiving → archived`
 
 - Any step can go to `failed`: the bot sends me the step, a short error excerpt and **[Retry]**.
