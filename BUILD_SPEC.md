@@ -70,6 +70,7 @@ Telegram bot.
 ├── memory/
 │   ├── channel.md              ← what the channel is
 │   ├── preferences.md          ← my confirmed taste rules (read every run)
+│   ├── glossary.md             ← names Whisper gets wrong, spelled right (from phase 5)
 │   └── feedback-log.md         ← every request + what changed (history)
 ├── videos/
 │   ├── index.md                ← one line per past video
@@ -214,12 +215,17 @@ permission and session-resume flags.
    AGENTS.md here. **Don't automate building until I like this film.**
 5. **Headless build + preview:** engine interface, Claude Code headless, draft render,
    send to Telegram. Before building:
-   - **Name hint:** pass the Telegram caption to Whisper (`hotwords` or `initial_prompt`; test
-     which works better) so it spells names right.
+   - **Name hint:** pass the Telegram caption and everything in `memory/glossary.md` to Whisper
+     on every transcription (`hotwords` or `initial_prompt`; test which works better) so it
+     spells names right. Whisper cuts long hints off, so put the caption first, then the newest
+     glossary names.
    - **Transcript check:** after aligning, send me the full transcript with **[Looks right]
      [Edit]**, and don't start building until I confirm. **Edit**: I send the corrected text. It
      replaces the words and keeps the recording's timings, then I get the buttons again. Waiting
      for my answer must not block other jobs in the queue.
+   - **Glossary:** when I fix a name in **[Edit]**, save the correct spelling to
+     `memory/glossary.md` (one per line, no duplicates), commit it, and tell me what was saved.
+     Only names and product terms go in, not ordinary wording fixes.
    *Test: a take that says "DeepRed" (phase 3 heard "deep red"), and one edited transcript.*
 6. **Iteration:** Changes / Redo / replies, session resume, version numbers, git commits,
    and `/script <topic>`.
