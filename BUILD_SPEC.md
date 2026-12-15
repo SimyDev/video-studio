@@ -35,7 +35,8 @@ Telegram bot.
 5. I reply to a preview with feedback (e.g. "add a smooth pan at 0:32", "change the
    character to a woman with a hat"). The AI resumes the same session and makes v2.
    Repeat as needed.
-6. **Approve** → full-quality render → copy the final files to the NAS → verify the copy →
+6. **Approve** → full-quality render → send me the final as an uncompressed file, with the post
+   text under it → copy the final files to the NAS → verify the copy →
    delete the local media → the bot confirms with the NAS path.
 7. The bot suggests 0–3 preference "lessons" from this video's feedback. I confirm or
    skip each one. Only confirmed ones go into `memory/preferences.md`.

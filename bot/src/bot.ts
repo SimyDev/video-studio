@@ -14,7 +14,7 @@ import { NotAudioError, probeAudio, probeVideo } from "./probe.ts";
 import { scriptPath } from "./prompts.ts";
 import { formatDuration, formatReport } from "./report.ts";
 import { Runner } from "./runner.ts";
-import { parseScript } from "./script.ts";
+import { parsePost, parseScript } from "./script.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
 import { STATUS_AFTER_STEPS, type Step } from "./steps.ts";
 import { correctWords, readWords, transcriptText, writeWords } from "./transcript.ts";
@@ -84,12 +84,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     onCrash: (error) => logError(config, error),
   }, {
     preview: (jobId, path) => sendPreview(store.get(jobId)!, path),
-    finalSheet: async (jobId, path) => {
-      const job = store.get(jobId)!;
-      await bot.api
-        .sendPhoto(chatId, new InputFile(path), { caption: `${job.slug} v${job.current_version}: the final render passed its checks. These frames are from the finished file.` })
-        .catch((error) => logError(config, error));
-    },
+    final: (jobId, video, sheet) => sendFinal(store.get(jobId)!, video, sheet),
   });
 
   // Everything below this only runs for the allowed chat.
@@ -349,14 +344,44 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await bot.api.sendMessage(chatId, `The preview of ${job.slug} isn't on the server any more.`);
   }
 
+  /** The final as a file, so Telegram doesn't compress it, with the text to post right under it. */
+  async function sendFinal(job: Job, video: string, sheet: string): Promise<void> {
+    const name = `${job.slug} v${job.current_version}`;
+    try {
+      await bot.api.sendPhoto(chatId, new InputFile(sheet), {
+        caption: `${name}: the final render passed its checks. These frames are from the finished file.`,
+      });
+    } catch (error) {
+      logError(config, error); // only a picture, so carry on with the video
+    }
+    try {
+      await bot.api.sendDocument(chatId, new InputFile(video, `${job.slug}.mp4`), {
+        caption: `${name}, full quality`,
+        disable_content_type_detection: true,
+      });
+      const { title, text, notes } = parsePost(await readFile(join(config.repoDir, "videos", job.slug, "post.md"), "utf8"));
+      // Tapping text marked as code copies it: the title on its own, and the caption with its hashtags.
+      await bot.api.sendMessage(chatId, `${title}\n\n${text}`, {
+        entities: [
+          { type: "code", offset: 0, length: title.length },
+          { type: "code", offset: title.length + 2, length: text.length },
+        ],
+      });
+      if (notes) for (const part of splitText(`Before posting\n\n${notes}`)) await bot.api.sendMessage(chatId, part);
+    } catch (error) {
+      logError(config, error);
+      await bot.api
+        .sendMessage(chatId, `I couldn't send everything for ${name}: ${describe(config, error)}. The video and its post text will be on the NAS.`)
+        .catch((e) => logError(config, e));
+    }
+  }
+
   async function sendArchived(job: Job): Promise<void> {
     toldAboutNas.delete(job.id);
     await bot.api.sendMessage(
       chatId,
       `📦 ${job.slug} v${job.current_version} is on the NAS, and every file was read back and matches:\n${job.nas_path}\n\nI deleted the recording, the renders and the previews from the server. The film's code and notes are kept.`,
     );
-    const post = await readFile(join(config.repoDir, "videos", job.slug, "post.md"), "utf8");
-    for (const part of splitText(post)) await bot.api.sendMessage(chatId, part);
   }
 
   async function sendPreview(job: Job, path: string): Promise<void> {

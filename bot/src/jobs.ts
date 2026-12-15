@@ -37,7 +37,7 @@ export interface Request {
 }
 
 /** What's left to do for an approved video, in order. */
-export const APPROVED_STAGES = ["post", "render", "copy", "clean"] as const;
+export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean"] as const;
 export type ApprovedStage = (typeof APPROVED_STAGES)[number];
 
 /** What the owner's next text message is for. */

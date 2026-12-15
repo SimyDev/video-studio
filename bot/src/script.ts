@@ -5,12 +5,32 @@ export interface Script {
   factCheck: string;
 }
 
+const titleOf = (markdown: string) => /^# (.+)$/m.exec(markdown)?.[1]?.trim() ?? "";
+const sectionOf = (markdown: string, name: string) =>
+  markdown.split(/^## /m).find((part) => part.startsWith(`${name}\n`))?.slice(name.length).trim() ?? "";
+
+export interface Post {
+  title: string;
+  /** Caption and hashtags, as they get posted. */
+  text: string;
+  /** What to check before posting. */
+  notes: string;
+}
+
+/** Reads a video's post.md. The format is described in prompts.ts. */
+export function parsePost(markdown: string): Post {
+  return {
+    title: titleOf(markdown),
+    text: [sectionOf(markdown, "Caption"), sectionOf(markdown, "Hashtags")].filter(Boolean).join("\n\n"),
+    notes: sectionOf(markdown, "Before posting"),
+  };
+}
+
 /** Reads the parts of a script file that go into Telegram. The format is described in prompts.ts. */
 export function parseScript(markdown: string): Script {
-  const section = (name: string) =>
-    markdown.split(/^## /m).find((part) => part.startsWith(`${name}\n`))?.slice(name.length).trim() ?? "";
+  const section = (name: string) => sectionOf(markdown, name);
   return {
-    title: /^# (.+)$/m.exec(markdown)?.[1]?.trim() ?? "",
+    title: titleOf(markdown),
     lines: [...section("Script").matchAll(/^\*\*[^*]+\*\*:?[ \t]+(.+)$/gm)].map((match) => match[1]!.trim()),
     factCheck: section("Fact check").replaceAll("**", ""),
   };

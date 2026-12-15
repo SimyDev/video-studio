@@ -437,7 +437,14 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   await until(() => job(id).status === "waiting_for_nas");
   await until(() => sent().some((text) => /can't save it to the NAS[^]*Nothing has been deleted/.test(text)));
   assert.ok(existsSync(take) && existsSync(join(film, "out/final.mp4")) && existsSync(join(film, "voice/take.wav")));
-  assert.ok(calls.some((c) => c.method === "sendPhoto"));
+  // The video and its text have already arrived, in this order.
+  const since = calls.slice(calls.findLastIndex((c) => c.method === "sendPhoto"));
+  const [photo, document, post] = since.filter((c) => c.method.startsWith("send"));
+  assert.deepEqual([photo!.method, document!.method], ["sendPhoto", "sendDocument"]);
+  assert.match(document!.body.raw, /filename="?2026-12-15_approved\.mp4[^]*ftyp|ftyp[^]*2026-12-15_approved\.mp4/);
+  assert.match(document!.body.raw, /disable_content_type_detection/);
+  assert.equal(post!.body.text, "Title\n\nWatch this.\n\n#a");
+  assert.deepEqual(post!.body.entities.map((e: any) => post!.body.text.substr(e.offset, e.length)), ["Title", "Watch this.\n\n#a"]);
   const aiRuns = runs().length;
   const told = () => sent().filter((text) => text.includes("can't save it to the NAS")).length;
 
@@ -456,8 +463,9 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   assert.ok(existsSync(take) && existsSync(join(film, "voice/take.wav")));
   nasTypes[0] = "tmpfs";
   runner.retryNas();
-  await until(() => sent().at(-1)!.startsWith("# Title"));
+  await until(() => job(id).status === "archived" && sent().at(-1)!.startsWith("📦"));
   assert.equal(job(id).status, "archived");
+  assert.equal(calls.filter((c) => c.method === "sendDocument").length, 1, "trying the NAS again doesn't send the video again");
   assert.equal(runs().length, aiRuns, "trying again doesn't write the post or render again");
   const folder = join(nas, "2026-12/2026-12-15_approved");
   assert.equal(job(id).nas_path, folder);

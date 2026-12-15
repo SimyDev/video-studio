@@ -16,8 +16,8 @@ import { readWords, transcriptText } from "./transcript.ts";
 export interface Outbox {
   /** Sends the job's current version. */
   preview(jobId: number, path: string): Promise<void>;
-  /** Shows frames from the finished final render. Never fails: the picture is only a courtesy. */
-  finalSheet(jobId: number, path: string): Promise<void>;
+  /** Sends the final video with its post text. Never fails: the NAS gets the video either way. */
+  final(jobId: number, video: string, sheet: string): Promise<void>;
 }
 
 /** Nothing is wrong with the job, but the NAS can't take it now. It's tried again later. */
@@ -198,25 +198,32 @@ export function createSteps(
   const renderingFinal: Step = {
     status: "rendering_final",
     approved: true,
-    done: (job) => past(job, "copy") || (past(job, "render") && existsSync(finalFile(job))),
+    done: (job) => past(job, "copy") || (past(job, "send") && existsSync(finalFile(job))),
     async run(job, signal, outbox) {
-      const film = filmDir(job);
-      const out = join(film, "out");
-      const finals = async () =>
-        (await readdir(out).catch(() => [])).filter((f) => f.endsWith(".mp4") && !f.startsWith("preview-") && !f.endsWith("-draft.mp4"));
-      for (const old of await finals()) await rm(join(out, old));
-      await runCommand(PYTHON, ["export.py"], { cwd: film, signal });
-      await runCommand(PYTHON, ["validate.py"], { cwd: film, signal });
-      const [video] = await finals();
-      if (!video) throw new Error("the render finished without writing a video");
-      const sheet = join(out, "check.jpg");
-      await copyFile(join(film, "review", `check-${parse(video).name}.jpg`), sheet);
-      await runCommand("ffmpeg", ["-v", "error", "-y", "-i", join(out, video), "-frames:v", "1", "-q:v", "2", join(out, "thumbnail.jpg")], { signal });
-      await rename(join(out, video), finalFile(job));
+      const sheet = join(filmDir(job), "out", "check.jpg");
+      // After a restart the render may be done and only the sending left.
+      if (!past(job, "render") || !existsSync(finalFile(job))) await renderFinal(job, sheet, signal);
+      await outbox.final(job.id, finalFile(job), sheet);
+      signal.throwIfAborted();
       store.setStage(job.id, "copy");
-      await outbox.finalSheet(job.id, sheet);
     },
   };
+
+  async function renderFinal(job: Job, sheet: string, signal: AbortSignal): Promise<void> {
+    const film = filmDir(job);
+    const out = join(film, "out");
+    const finals = async () =>
+      (await readdir(out).catch(() => [])).filter((f) => f.endsWith(".mp4") && !f.startsWith("preview-") && !f.endsWith("-draft.mp4"));
+    for (const old of await finals()) await rm(join(out, old));
+    await runCommand(PYTHON, ["export.py"], { cwd: film, signal });
+    await runCommand(PYTHON, ["validate.py"], { cwd: film, signal });
+    const [video] = await finals();
+    if (!video) throw new Error("the render finished without writing a video");
+    await copyFile(join(film, "review", `check-${parse(video).name}.jpg`), sheet);
+    await runCommand("ffmpeg", ["-v", "error", "-y", "-i", join(out, video), "-frames:v", "1", "-q:v", "2", join(out, "thumbnail.jpg")], { signal });
+    await rename(join(out, video), finalFile(job));
+    store.setStage(job.id, "send");
+  }
 
   /** Runs archive.py, which refuses to work with anything but the real share. */
   async function nas(args: string[], signal: AbortSignal): Promise<void> {
