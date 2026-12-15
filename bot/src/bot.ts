@@ -3,7 +3,10 @@ import { access, mkdir, readFile, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join, parse } from "node:path";
 import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
 import type { Config } from "./config.ts";
-import { CANCELLABLE, type Job, type JobStatus, type JobStore, type Request, RUNNING, STARTABLE, WAITING } from "./jobs.ts";
+import {
+  clean, cleanTake, describePlan, listeningCopies, markedTranscript, type Plan, quote, readPlan, replaceWords, saveWords, splitMarked, spokenWords, writePlan,
+} from "./cleaned.ts";
+import { CANCELLABLE, type Job, type JobStatus, type JobStore, type Request, RUNNING, STARTABLE, takeOf, WAITING } from "./jobs.ts";
 import { LoginError } from "./engine.ts";
 import { commitPaths } from "./git.ts";
 import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
@@ -38,6 +41,9 @@ interface IncomingFile {
 }
 
 const DISK_CHECK_MS = 3600_000;
+const RENDER_LIMIT_MS = 5 * 60_000;
+/** Telegram allows 100 buttons under a message. */
+const MAX_CUT_BUTTONS = 80;
 
 /** In GB. */
 async function diskSpace(dir: string): Promise<{ free: number; total: number }> {
@@ -94,6 +100,12 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     },
     onCrash: (error) => logError(config, error),
   }, {
+    notCleaned: async (jobId, error) => {
+      logError(config, error);
+      await bot.api
+        .sendMessage(chatId, `⚠️ I couldn't clean up ${store.get(jobId)!.slug}, so it stays as you sent it.\n\n${describe(config, error).slice(0, 500)}`)
+        .catch((e) => logError(config, e));
+    },
     preview: (jobId, path) => sendPreview(store.get(jobId)!, path),
     final: (jobId, video, sheet) => sendFinal(store.get(jobId)!, video, sheet),
     archived: (jobId) => sendArchived(store.get(jobId)!).catch((error) => logError(config, error)),
@@ -251,10 +263,76 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   bot.callbackQuery(/^transcript-ok:(\d+)$/, async (ctx) => {
     const id = Number(ctx.match[1]);
+    const job = store.get(id);
+    const plan = job?.status === "awaiting_transcript" ? await readPlan(job) : null;
+    if (job?.take_path && plan?.stale) {
+      await ctx.answerCallbackQuery({ text: "Making your changes to the cuts first" });
+      if (!(await renderCuts(ctx, job))) return;
+    }
     const confirmed = store.confirmTranscript(id);
     if (confirmed) enqueued(id);
     await setButtons(ctx, undefined);
-    await ctx.answerCallbackQuery({ text: confirmed ? "Building it next" : "Already confirmed" });
+    if (!plan?.stale) await ctx.answerCallbackQuery({ text: confirmed ? "Building it next" : "Already confirmed" });
+    if (confirmed && job?.take_path && !cleanupIsDefault()) {
+      await ctx.reply("Should every recording be cleaned up like this from now on? You'd still see every cut, and could still use your original each time.", {
+        reply_markup: new InlineKeyboard().text("Yes, always", "cleanup:on").text("Keep comparing", "cleanup:ask"),
+      });
+    }
+  });
+
+  bot.callbackQuery(/^cleanup:(on|ask)$/, async (ctx) => {
+    const on = ctx.match[1] === "on";
+    store.set("cleanup", on ? "on" : "ask");
+    await ctx
+      .editMessageText(on ? "✅ Every recording is cleaned up from now on." : "OK. I'll send a before and after of the next recording too.")
+      .catch((error) => logError(config, error));
+    await ctx.answerCallbackQuery();
+  });
+
+  /** The job and its plan while its cuts can still be changed. Otherwise it says why not. */
+  async function openPlan(ctx: Context, id: number): Promise<{ job: Job; plan: Plan } | null> {
+    const job = store.get(id);
+    const plan = job?.status === "awaiting_transcript" ? await readPlan(job) : null;
+    if (job && plan) return { job, plan };
+    await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: "Already confirmed" });
+    return null;
+  }
+
+  bot.callbackQuery(/^(cut|pauses):(\d+)(?::(\d+))?$/, async (ctx) => {
+    const open = await openPlan(ctx, Number(ctx.match[2]));
+    if (!open) return;
+    const { job, plan } = open;
+    const cut = plan.cuts.find((c) => c.id === Number(ctx.match[3]));
+    if (cut) cut.cut = !cut.cut;
+    else plan.shorten_pauses = !plan.shorten_pauses;
+    plan.stale = true;
+    await writePlan(job, plan);
+    await ctx
+      .editMessageText(describePlan(plan), { reply_markup: cutButtons(job, plan) })
+      .catch((error) => logError(config, error));
+    await ctx.answerCallbackQuery({ text: cut ? `${cut.cut ? "Cut" : "Kept"}: ${quote(cut)}` : plan.shorten_pauses ? "Shortened" : "Kept" });
+  });
+
+  bot.callbackQuery(/^hear:(\d+)$/, async (ctx) => {
+    const open = await openPlan(ctx, Number(ctx.match[1]));
+    if (!open) return;
+    await ctx.answerCallbackQuery({ text: "One moment" });
+    if (!(await renderCuts(ctx, open.job))) return;
+    await setButtons(ctx, undefined);
+    await sendTranscript(open.job, "after");
+  });
+
+  bot.callbackQuery(/^take:(original|clean):(\d+)$/, async (ctx) => {
+    const open = await openPlan(ctx, Number(ctx.match[2]));
+    if (!open) return;
+    store.setTake(open.job.id, ctx.match[1] === "clean" ? cleanTake(open.job) : null);
+    store.expectNothing();
+    const job = store.get(open.job.id)!;
+    await saveWords(job, open.plan);
+    await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: job.take_path ? "Using the cleaned-up one" : "Using your original" });
+    await sendTranscript(job);
   });
 
   bot.callbackQuery(/^transcript-edit:(\d+)$/, async (ctx) => {
@@ -265,7 +343,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       return;
     }
     await ctx.answerCallbackQuery();
-    const text = transcriptText(await readWords(job.voiceover_path));
+    const plan = await readPlan(job);
+    const text = transcriptText(plan ? spokenWords(job, plan) : await readWords(takeOf(job)));
     if (text.length > MAX_EDIT) {
       await ctx.reply("This transcript is too long to correct in one Telegram message. Tell me on the server instead.");
       return;
@@ -468,7 +547,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   /** Sends what the job is waiting for an answer to. */
   async function sendResult(job: Job): Promise<void> {
-    if (job.status === "awaiting_transcript") return sendTranscript(job);
+    if (job.status === "awaiting_transcript") return sendTranscript(job, cleanupIsDefault() ? "after" : "both");
     if (job.status === "script_ready") return sendScript(job);
     if (job.status === "archived") return; // it has already said so
     const path = store.version(job.id, job.current_version)?.preview_path;
@@ -582,29 +661,103 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     }
   }
 
-  async function sendTranscript(job: Job): Promise<void> {
-    const parts = splitText(`Transcript: ${job.slug}\n\n${transcriptText(await readWords(job.voiceover_path))}`);
+  const cleanupIsDefault = () => store.setting("cleanup") === "on";
+
+  function cutButtons(job: Job, plan: Plan): InlineKeyboard {
+    const keyboard = new InlineKeyboard();
+    plan.cuts.slice(0, MAX_CUT_BUTTONS).forEach((cut, i) => {
+      if (i > 0 && i % 4 === 0) keyboard.row();
+      keyboard.text(`${cut.cut ? "Keep" : "Cut"} ${cut.id}`, `cut:${job.id}:${cut.id}`);
+    });
+    if (plan.pauses.length > 0) keyboard.row().text(plan.shorten_pauses ? "Keep the pauses" : "Shorten the pauses", `pauses:${job.id}`);
+    if (plan.stale) keyboard.row().text("Hear it again", `hear:${job.id}`);
+    return keyboard
+      .row().text(cleanupIsDefault() ? "Looks right" : "Use the cleaned-up one", `transcript-ok:${job.id}`).text("Edit the words", `transcript-edit:${job.id}`)
+      .row().text("Use my original", `take:original:${job.id}`);
+  }
+
+  /** Makes the take again after its cuts were changed. Returns false if that failed, after saying so. */
+  async function renderCuts(ctx: Context, job: Job): Promise<boolean> {
+    try {
+      await clean(config.repoDir, AbortSignal.timeout(RENDER_LIMIT_MS), "render", job.voiceover_path);
+      const plan = (await readPlan(job))!;
+      delete plan.stale;
+      await writePlan(job, plan);
+      await saveWords(job, plan);
+      return true;
+    } catch (error) {
+      logError(config, error);
+      await ctx.reply(`I couldn't change the cuts: ${describe(config, error).slice(0, 500)}`);
+      return false;
+    }
+  }
+
+  async function sendAudio(job: Job, which: "both" | "after"): Promise<void> {
+    try {
+      const copies = await listeningCopies(job, AbortSignal.timeout(RENDER_LIMIT_MS));
+      for (const name of which === "both" ? (["before", "after"] as const) : (["after"] as const)) {
+        await bot.api.sendAudio(chatId, new InputFile(copies[name], `${job.slug}-${name}.m4a`), {
+          title: name === "before" ? "Before" : "After",
+          performer: job.slug,
+          caption: name === "before" ? "Before: your recording as you sent it." : "After: what the video would use.",
+        });
+      }
+    } catch (error) {
+      logError(config, error); // the transcript below still shows every cut
+      await bot.api.sendMessage(chatId, `I couldn't send the audio of ${job.slug}: ${describe(config, error).slice(0, 300)}`);
+    }
+  }
+
+  async function sendTranscript(job: Job, audio?: "both" | "after"): Promise<void> {
+    const plan = await readPlan(job);
+    if (plan && job.take_path) {
+      if (audio) await sendAudio(job, audio);
+      const heading = `Transcript: ${job.slug}\n\n`;
+      const { text, entities } = markedTranscript(job, plan);
+      for (const part of splitMarked(heading + text, entities.map((e) => ({ ...e, offset: e.offset + heading.length })))) {
+        await bot.api.sendMessage(chatId, part.text, { entities: part.entities });
+      }
+      const about = splitText(describePlan(plan));
+      for (const [i, part] of about.entries()) {
+        await bot.api.sendMessage(chatId, part, { reply_markup: i === about.length - 1 ? cutButtons(job, plan) : undefined });
+      }
+      return;
+    }
+    const words = plan ? spokenWords(job, plan) : await readWords(takeOf(job));
+    const parts = splitText(`Transcript${plan ? " of your original, with nothing cut" : ""}: ${job.slug}\n\n${transcriptText(words)}`);
     for (const [i, part] of parts.entries()) {
       const isLast = i === parts.length - 1;
       await bot.api.sendMessage(chatId, part, {
         reply_markup: isLast
-          ? new InlineKeyboard().text("Looks right", `transcript-ok:${job.id}`).text("Edit", `transcript-edit:${job.id}`)
+          ? confirmButtons(job, plan !== null)
           : undefined,
       });
     }
   }
 
+  function confirmButtons(job: Job, canBeClean: boolean): InlineKeyboard {
+    const keyboard = new InlineKeyboard().text("Looks right", `transcript-ok:${job.id}`).text("Edit", `transcript-edit:${job.id}`);
+    return canBeClean ? keyboard.row().text("Use the cleaned-up one", `take:clean:${job.id}`) : keyboard;
+  }
+
   /** Puts the corrected text on the recording's word times, and learns any names that were fixed. */
   async function correctTranscript(ctx: Context, job: Job, text: string): Promise<void> {
     try {
-      const { words, changed, kept } = correctWords(await readWords(job.voiceover_path), text);
+      const plan = await readPlan(job);
+      const { words, changed, kept } = correctWords(plan ? spokenWords(job, plan) : await readWords(takeOf(job)), text);
       if (kept < MIN_KEPT) {
         await ctx.reply(
           `That doesn't look like this recording: only ${Math.round(kept * 100)}% of the words match, so I changed nothing. Send the whole corrected transcript of ${job.slug}.`,
         );
         return;
       }
-      await writeWords(job.voiceover_path, words);
+      if (plan) {
+        replaceWords(job, plan, words);
+        await writePlan(job, plan);
+        await saveWords(job, plan);
+      } else {
+        await writeWords(takeOf(job), words);
+      }
       store.expectNothing();
       const saved = await addToGlossary(config.repoDir, findNames(words, changed));
       if (saved.length > 0) {

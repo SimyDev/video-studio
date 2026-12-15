@@ -1,4 +1,4 @@
-import type { Job, Request } from "./jobs.ts";
+import { type Job, type Request, takeOf } from "./jobs.ts";
 
 /** What a run is for. `text` is what I asked for after an earlier version. */
 export interface Task {
@@ -33,10 +33,12 @@ ${job.title}
 What I say in the recording. I have confirmed this text, so these are the film's words:
 <transcript>
 ${transcript}
-</transcript>`;
+</transcript>${
+  job.take_path ? "\n\nThis recording was already cleaned up: the noise, stumbles and long pauses are gone, and I checked every cut. Use all of it and cut nothing more." : ""
+}`;
 
 const startCommand = (job: Job, extra = "") =>
-  `\`.venv/bin/python bot/python/start_film.py ${job.slug} --take ${job.voiceover_path}${extra}\``;
+  `\`.venv/bin/python bot/python/start_film.py ${job.slug} --take ${takeOf(job)}${extra}\``;
 const OTHER_LOOK = "Add `--from videos/_house-<name>` or `--looks <name>` if I asked for another look";
 
 /** Asks for a video's first version. AGENTS.md has the rules; this only adds what's specific to this run. */

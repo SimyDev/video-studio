@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
 import { copyFile, readdir, readFile, rename, rm, stat } from "node:fs/promises";
-import { join, parse } from "node:path";
+import { dirname, join, parse } from "node:path";
+import { clean, cleanTake, readPlan, saveWords } from "./cleaned.ts";
 import { deleteMedia } from "./cleanup.ts";
 import { CommandError, PYTHON, runCommand } from "./command.ts";
 import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
-import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf } from "./jobs.ts";
+import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf, takeOf } from "./jobs.ts";
 import { parseLessons, PREFERENCES, readRules } from "./lessons.ts";
 import {
   changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
@@ -16,6 +17,8 @@ import { readWords, transcriptText } from "./transcript.ts";
 
 /** Lets a step send something to the chat while it runs. */
 export interface Outbox {
+  /** Says that the recording couldn't be cleaned up, so it's used as it is. Never fails. */
+  notCleaned(jobId: number, error: unknown): Promise<void>;
   /** Sends the job's current version. */
   preview(jobId: number, path: string): Promise<void>;
   /** Sends the final video with its post text. Never fails: the NAS gets the video either way. */
@@ -71,9 +74,21 @@ export function createSteps(
     status: "aligning",
     waitAs: "awaiting_transcript",
     done: (job) => job.transcript_ok === 1,
-    async run(job, signal) {
+    async run(job, signal, outbox) {
       const kit = join(repo, ".claude/skills/3d-animated-video/assets/starter");
       const hint = nameHint(job.title, await readGlossary(repo));
+      try {
+        await clean(repo, signal, "find", kit, job.voiceover_path, hint);
+        store.setTake(job.id, cleanTake(job));
+        await saveWords(store.get(job.id)!, (await readPlan(job))!);
+        return;
+      } catch (error) {
+        signal.throwIfAborted();
+        // A recording as it was sent is better than no video.
+        await rm(dirname(cleanTake(job)), { recursive: true, force: true });
+        store.setTake(job.id, null);
+        await outbox.notCleaned(job.id, error);
+      }
       await runCommand(PYTHON, [join(repo, "bot/python/align.py"), kit, job.voiceover_path, hint], { signal });
     },
   };
@@ -132,7 +147,7 @@ export function createSteps(
         path: `videos/${job.slug}`,
         async prompt(task) {
           if (task.request?.kind === "change") return changePrompt(task);
-          const transcript = transcriptText(await readWords(job.voiceover_path));
+          const transcript = transcriptText(await readWords(takeOf(job)));
           return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
         },
         check: () => checkFilm(job, signal),
@@ -146,8 +161,8 @@ export function createSteps(
     if ((await size(join(film, "film.py"))) === undefined) {
       throw new Error(`the AI finished without making videos/${job.slug}/film.py`);
     }
-    const take = join(film, "voice", `take${parse(job.voiceover_path).ext}`);
-    if ((await size(take)) !== (await size(job.voiceover_path)) || (await size(join(film, "voice", "take.words.json"))) === undefined) {
+    const take = join(film, "voice", `take${parse(takeOf(job)).ext}`);
+    if ((await size(take)) !== (await size(takeOf(job))) || (await size(join(film, "voice", "take.words.json"))) === undefined) {
       throw new Error("the film isn't using your recording and its word times");
     }
     await runCommand(PYTHON, ["kit.py"], { cwd: film, signal });
@@ -254,8 +269,8 @@ export function createSteps(
       const folder = join(job.slug.slice(0, 7), job.slug);
       if (job.approved !== "clean") {
         const voice = join(film, "voice");
-        const takes = new Set([`take${parse(job.voiceover_path).ext}`, "take.words.json"]);
-        // Retakes of single shots and the like. The film can't be rebuilt without them.
+        const takes = new Set(["take.words.json", ...(job.take_path ? [] : [`take${parse(job.voiceover_path).ext}`])]);
+        // The cleaned-up take, retakes of single shots and the like. The film can't be rebuilt without them.
         const extras = (await readdir(voice, { withFileTypes: true })).filter((f) => f.isFile() && !takes.has(f.name));
         const files = [
           ["final.mp4", finalFile(job)],
@@ -265,6 +280,7 @@ export function createSteps(
           [`voiceover${parse(job.voiceover_path).ext}`, job.voiceover_path],
           ["words.json", join(voice, "take.words.json")],
           ...extras.map((f) => [`voice/${f.name}`, join(voice, f.name)]),
+          ...(job.take_path ? [["voice/cuts.json", join(dirname(job.take_path), "plan.json")]] : []),
         ];
         await nas([folder, ...files.map(([name, path]) => `${name}=${path}`)], signal);
         store.setArchived(job.id, join(nasPath, folder));

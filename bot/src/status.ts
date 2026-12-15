@@ -3,7 +3,7 @@ import { slugify } from "./media.ts";
 import { formatDuration } from "./report.ts";
 
 const LABELS: Partial<Record<JobStatus, string>> = {
-  aligning: "Aligning",
+  aligning: "Cleaning up and transcribing",
   building: "Building",
   rendering_preview: "Rendering preview",
   writing: "Writing the script",

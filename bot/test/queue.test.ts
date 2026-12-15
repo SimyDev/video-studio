@@ -207,8 +207,8 @@ test("a failed step reports the error, offers Retry and frees the queue", async 
   await until(() => running.length === 1);
   running[0]!.fail(new Error("no 1:secret here"));
   await until(() => running[0]?.slug === "2026-12-15_b");
-  await until(() => calls.some((c) => c.body.text?.includes("failed while aligning")));
-  const alert = calls.find((c) => c.body.text?.includes("failed while aligning"))!;
+  await until(() => calls.some((c) => c.body.text?.includes("failed while cleaning up and transcribing")));
+  const alert = calls.find((c) => c.body.text?.includes("failed while cleaning up and transcribing"))!;
   assert.ok(!alert.body.text.includes("1:secret"));
   assert.equal(alert.body.reply_markup.inline_keyboard[0][0].text, "Retry");
   assert.equal(await tap(alert.body.reply_markup.inline_keyboard[0][0].callback_data), "Added to the queue");
@@ -234,7 +234,7 @@ test("a restart resumes the interrupted job first", async () => {
 test("a deleted status message is replaced", async () => {
   const id = add("a");
   await tap(`start:${id}`);
-  await until(() => statusMessage(id).includes("⏳ Aligning"));
+  await until(() => statusMessage(id).includes("⏳ Cleaning up and transcribing"));
   chat.clear();
   running[0]!.finish();
   await until(() => statusMessage(id).includes("⏳ Building"));
@@ -246,7 +246,7 @@ test("unchanged status text isn't edited, and Telegram's complaint is harmless",
   const edits = () => calls.filter((c) => c.method === "editMessageText").length;
   const id = add("a");
   await tap(`start:${id}`);
-  await until(() => statusMessage(id).includes("⏳ Aligning"));
+  await until(() => statusMessage(id).includes("⏳ Cleaning up and transcribing"));
   await until(() => running.length === 1);
   await new Promise((r) => setTimeout(r, 50));
   // Queued and aligning were both published, but the text only appeared once.
@@ -272,8 +272,8 @@ test("/queue, /status and slug matching", async () => {
   add("plumbers");
   await tap(`start:${a}`);
   await until(() => running.length === 1);
-  assert.match(await text("/queue"), /Running\n2026-12-15_doordash-drivers \(Aligning\)\n\nSaved for later\n.*-2\n.*plumbers/);
-  assert.match(await text("/status"), /Aligning, 0:\d\d so far\n\nWaiting: 0/);
+  assert.match(await text("/queue"), /Running\n2026-12-15_doordash-drivers \(Cleaning up and transcribing\)\n\nSaved for later\n.*-2\n.*plumbers/);
+  assert.match(await text("/status"), /Cleaning up and transcribing, 0:\d\d so far\n\nWaiting: 0/);
   assert.match(await text("/cancel doordash"), /More than one/);
   assert.match(await text("/cancel DoorDash drivers"), /^Cancelled 2026-12-15_doordash-drivers\./);
   assert.match(await text("/go nothing"), /Nothing to start/);

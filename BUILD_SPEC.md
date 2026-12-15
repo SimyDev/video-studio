@@ -56,6 +56,7 @@ Telegram bot.
 | Local Bot API server | Docker, `--local` mode | Removes the 20 MB bot download limit and allows uploads up to 2000 MB. Needs `api_id` + `api_hash` from my.telegram.org. Follow Telegram's steps for moving a bot from the cloud API to a local server. |
 | Video | `3d-animated-video` skill | C++17 software renderer + Python (NumPy, Pillow) + FFmpeg with libx264. CPU only. Each video is a film folder made by the skill's `new_film.py`. |
 | Voice alignment | the skill's `voice.py` | Uses `faster-whisper` ("small" model, CPU, int8, ~480 MB download on first use) for word timings. Subtitles are rendered by the kit. |
+| Audio clean-up | DeepFilterNet's `deep-filter` 0.5.6 + FFmpeg `loudnorm` | One program in `bot/tools/` (not in git). `bot/scripts/get-deep-filter.sh` downloads it and checks its checksum. Fillers and stutters are found with the same Whisper model, prompted to write down every sound. |
 | Caption fonts | fontconfig fallbacks | The kit looks for macOS fonts first, then `fc-match` fallbacks listed in `fonts.py`. Install the fallback fonts for the house look on the USAB so captions match my Mac renders. |
 | AI engine | Claude Code, headless (`claude -p`) | Behind an `Engine` interface so Codex (`codex exec`, GPT-6.3 Astra) can be added later. Save the session ID per job and resume it for feedback. Model: Opus 5.5 for first builds and redos, Sonnet 5.5 for small changes. |
 | Job tracking | SQLite (better-sqlite3) | `~/video-data/jobs.db` |
@@ -246,5 +247,18 @@ permission and session-resume flags.
 7. **Approve + archive:** final render, NAS copy, verify, delete local media, confirm.
 8. **Learning memory:** suggest → confirm → update preferences.
 9. **Housekeeping:** backups, cleanup, disk guard, systemd. Survives a reboot.
-10. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
+10. **Audio clean-up:** before the transcript check, remove background noise (DeepFilterNet), find
+    what should be cut, and even out the loudness (FFmpeg `loudnorm`). `bot/python/clean.py`.
+    - **What it finds:** filler sounds (um, uh), stutters, repeated words, false starts and
+      repeated sentences (the last take stays). Pauses over 0.5 s are shortened to 0.35 s. What it
+      isn't sure about is offered, not cut.
+    - **Transcript check:** shows every cut struck through and every shortened pause. Each one can
+      be kept, and I can always use my original instead.
+    - **My original recording is never changed**, and it's what goes to the NAS as `voiceover.<ext>`.
+      The cleaned-up one goes to `voice/take.wav`, with `voice/cuts.json`.
+    - **Not the default until I say so:** until then I get a before and after of every recording.
+    - **Licenses (the videos are monetized):** CrisperWhisper's weights are non-commercial, so it's
+      not used. DeepFilterNet (MIT/Apache-2.0) and Whisper small (MIT) are fine.
+    *Test: a take with an "um", a repeated sentence and a long pause.*
+11. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
     `astra-3d-custom` Codex skills are the starting point for its instructions.

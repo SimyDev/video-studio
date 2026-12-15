@@ -635,6 +635,104 @@ test("headless runs are limited to the film's files and tools", () => {
   assert.equal(claudeEnv().CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1");
 });
 
+// Stands in for clean.py: cuts "called", offers "deep", and shortens one pause.
+const CLEANER = `import json, pathlib, sys
+mode, take = sys.argv[1], pathlib.Path(sys.argv[-1] if sys.argv[1] == 'render' else sys.argv[3]); out = take.parent / 'clean'; out.mkdir(exist_ok=True)
+if take.read_text().startswith('broken'): sys.exit('clean: no speech was recognized')
+if mode == 'find':
+    words = [dict(word=w, start=i / 2, end=i / 2 + .4) for i, w in enumerate('A system called deep red jumps in.'.split())]
+    words[2]['cut'] = 1; words[3]['cut'] = 2
+    plan = dict(length=3.5, shorten_pauses=True, words=words, pauses=[dict(at=1.95, seconds=.85)], cuts=[
+        dict(id=1, kind='repeat', start=1.0, end=1.4, text='called', cut=True), dict(id=2, kind='repeat', start=1.5, end=1.9, text='deep', cut=False)])
+else: plan = json.loads((out / 'plan.json').read_text())
+on = [c['id'] for c in plan['cuts'] if c['cut']]
+plan['kept'] = ([[0, 1.0]] if 1 in on else [[0, 1.45]]) + ([[1.45, 1.5], [1.95, 3.5]] if 2 in on else [[1.45, 3.5]])
+(out / 'plan.json').write_text(json.dumps(plan)); (out / 'take.wav').write_text('cleaned ' + str(on))
+`;
+
+test("a cleaned-up recording: every cut is shown, can be undone, and the original stays as it was", async (t) => {
+  t.mock.method(console, "error", () => {}); // the stand-in recordings aren't sound, so there's nothing to listen to
+  writeFileSync(join(root, "mode"), "ok");
+  const cleaner = inRepo("bot/python/clean.py");
+  put(cleaner, CLEANER);
+  t.after(() => rmSync(cleaner));
+  const id = add("cleaned");
+  const original = readFileSync(job(id).voiceover_path);
+  const words = (path: string) => (JSON.parse(readFileSync(path, "utf8")) as { word: string; start: number }[]).map((w) => `${w.word} ${w.start}`);
+  const clean = join(media, "2026-12-15_cleaned/clean");
+  const last = (n: number) => calls.filter((c) => c.method === "sendMessage").at(-n)!.body;
+  const buttons = (body: any) => body.reply_markup.inline_keyboard.flat().map((b: any) => b.text) as string[];
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript" && /became/.test(sent().at(-1)!));
+
+  assert.equal(last(2).text, "Transcript: 2026-12-15_cleaned\n\nA system called [1] deep [2] ⏸ red jumps in.");
+  assert.deepEqual(last(2).entities.map((e: any) => [e.type, last(2).text.substr(e.offset, e.length)]), [["strikethrough", "called"]]);
+  assert.match(last(1).text, /0:04 became 0:03[^]*struck through above:\n1\. "called" at 0:01 \(said twice\)[^]*Not cut, unless you tap it:\n2\. "deep" at 0:02[^]*1 pause over half a second is shortened, 0\.5 s/);
+  assert.deepEqual(buttons(last(1)), ["Keep 1", "Cut 2", "Keep the pauses", "Use the cleaned-up one", "Edit the words", "Use my original"]);
+  assert.deepEqual(words(join(clean, "take.words.json")), ["A 0", "system 0.5", "deep 1.05", "red 1.55", "jumps 2.05", "in. 2.55"]);
+
+  // Fixing a word leaves the cut words alone.
+  await tap(`transcript-edit:${id}`);
+  assert.equal(last(1).text, "A system deep red jumps in.");
+  await say("A system Deep red jumps in.");
+  assert.match(last(2).text, /A system called \[1\] Deep \[2\]/);
+
+  // Swap both cuts.
+  await tap(`cut:${id}:1`);
+  await tap(`cut:${id}:2`);
+  const edited = calls.findLast((c) => c.method === "editMessageText")!.body;
+  assert.match(edited.text, /You changed the cuts[^]*struck through above:\n2\. "deep"[^]*Not cut, unless you tap it:\n1\. "called"/);
+  assert.ok(buttons(edited).includes("Hear it again") && buttons(edited).includes("Cut 1"));
+  await tap(`hear:${id}`);
+  assert.match(last(2).text, /A system called \[1\] Deep \[2\]/);
+  assert.equal(last(2).text.substr(last(2).entities[0].offset, 4), "Deep");
+  assert.equal(readFileSync(join(clean, "take.wav"), "utf8"), "cleaned [2]");
+  assert.deepEqual(words(join(clean, "take.words.json")).slice(2, 4), ["called 1", "red 1.55"]);
+
+  // There and back to the original.
+  await tap(`take:original:${id}`);
+  assert.match(last(1).text, /your original, with nothing cut: .*\n\nA system called Deep red jumps in\.$/);
+  assert.deepEqual(words(join(clean, "../voiceover.words.json")).slice(2, 5), ["called 1", "Deep 1.5", "red 2"]);
+  assert.equal(job(id).take_path, null);
+  await tap(`take:clean:${id}`);
+
+  // A change that wasn't listened to is still made.
+  await tap(`cut:${id}:1`);
+  await tap(`transcript-ok:${id}`);
+  assert.equal(readFileSync(join(clean, "take.wav"), "utf8"), "cleaned [1, 2]");
+  assert.match(last(1).text, /Should every recording be cleaned up/);
+  await until(() => job(id).status === "awaiting_review");
+  const prompt = runs().at(-1)!.args[1]!;
+  assert.match(prompt, /A system red jumps in\.\n<\/transcript>\n\nThis recording was already cleaned up/);
+  assert.equal(readFileSync(inRepo("videos/2026-12-15_cleaned/voice/take.wav"), "utf8"), "cleaned [1, 2]");
+  assert.deepEqual(readFileSync(job(id).voiceover_path), original);
+  await tap(`cut:${id}:1`);
+  assert.equal(calls.findLast((c) => c.method === "answerCallbackQuery")!.body.text, "Already confirmed");
+
+  // The NAS gets the original, the version that was used, and what was cut.
+  mkdirSync(nas, { recursive: true });
+  await tap(`approve:${id}:1`);
+  await until(() => job(id).status === "archived");
+  const folder = job(id).nas_path!;
+  assert.deepEqual(readFileSync(join(folder, "voiceover.wav")), original);
+  assert.equal(readFileSync(join(folder, "voice/take.wav"), "utf8"), "cleaned [1, 2]");
+  assert.equal(JSON.parse(readFileSync(join(folder, "voice/cuts.json"), "utf8")).cuts.length, 2);
+
+  // Once it's the default, it stops asking. A recording it can't handle is used as it is.
+  await tap("cleanup:on");
+  const next = add("next");
+  await tap(`start:${next}`);
+  await until(() => job(next).status === "awaiting_transcript" && /became/.test(sent().at(-1)!));
+  assert.ok(buttons(last(1)).includes("Looks right"));
+  await tap(`cancel:${next}`);
+  const broken = add("broken");
+  writeFileSync(job(broken).voiceover_path, "broken");
+  await tap(`start:${broken}`);
+  await until(() => job(broken).status === "awaiting_transcript" && /^Transcript: 2026-12-15_broken/.test(sent().at(-1)!));
+  assert.match(last(2).text, /couldn't clean up 2026-12-15_broken[^]*no speech was recognized/);
+  assert.equal(job(broken).take_path, null);
+});
+
 test("an older jobs database is brought up to date", async () => {
   const path = join(root, "old.db");
   const { default: Database } = await import("better-sqlite3");
@@ -642,7 +740,7 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
   const { transcript_ok, expects, request, kind } = upgraded.get(1)!;

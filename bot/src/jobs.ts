@@ -65,6 +65,8 @@ export interface Job {
   updated_at: string;
   queued_at: string | null;
   voiceover_path: string;
+  /** The cleaned-up recording, if that's what the film uses. Use takeOf() to get the right one. */
+  take_path: string | null;
   duration_s: number | null;
   engine: string | null;
   session_id: string | null;
@@ -170,8 +172,16 @@ const MIGRATION_6 = `
   PRAGMA user_version = 6;
 `;
 
+const MIGRATION_7 = `
+  ALTER TABLE jobs ADD COLUMN take_path TEXT;
+  PRAGMA user_version = 7;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
+
+/** The recording that the film is made from. */
+export const takeOf = (job: Job): string => job.take_path ?? job.voiceover_path;
 
 export const requestOf = (job: Job): Request | null => (job.request ? (JSON.parse(job.request) as Request) : null);
 
@@ -183,7 +193,7 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
@@ -239,6 +249,11 @@ export class JobStore {
       this.#db.prepare("UPDATE jobs SET status = 'queued', updated_at = ? WHERE id = ?").run(now(), id);
     }
     return jobs;
+  }
+
+  /** Which recording the film is made from. Null is the one that was sent. */
+  setTake(id: number, path: string | null): void {
+    this.#db.prepare("UPDATE jobs SET take_path = ? WHERE id = ?").run(path, id);
   }
 
   setStatusMessage(id: number, messageId: number | null): void {

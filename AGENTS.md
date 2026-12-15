@@ -27,7 +27,8 @@ These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`
 - No sudo, no installs and no pushing without asking. Never set `ANTHROPIC_API_KEY`. Never commit secrets or media.
 
 ## Voice and timing
-- The voice is always the owner's own recording, at `videos/<slug>/voice/take.<ext>`. Never generate a voice. Copy the original there and leave it where it was.
+- The voice is always the owner's own recording, at `videos/<slug>/voice/take.<ext>`. Never generate a voice. Copy the recording there and leave the original where it was.
+- The bot may hand over a recording that's already cleaned up (noise, stumbles and long pauses removed). The owner has checked those cuts, so use all of it and cut nothing more.
 - Put the confirmed transcript's words in `film.py` exactly as written. Names are already spelled right there.
 - Never type a time. Hang every movement, caption and sound on a word with `V.said` or `V.start`.
 - If `voice.py` stops with an error, fix the cause. Never ship estimated timing for a recorded take.
