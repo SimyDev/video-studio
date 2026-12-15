@@ -22,3 +22,4 @@
 
 ## Versions
 - **v1**, 2026-12-15. First version. 17 shots, 31.6 s. Review sheets checked; the bot renders the draft.
+- **v2**, 2026-12-15. Asked: "make the man's shirt go from yellow to blue in the first scene". Read as: blue overshirt in the first shot (`hook`, 0–2.76 s) only. Done in `scene.hpp` (`hostShots`, the `SHOT_HOOK` branch) with two new colours in `film.py` (`HOSTBLUE`, `HOSTBLUE2`), not the house film's `MUSTARD`. Nothing else changed. Still yellow: the host in `matched` and `follow`, and the sleeve in `place`. If the blue should carry through, set the coat and trim colours in all of them (or change `host()` in `toybox.hpp`). Timing, voice and sound are the same as v1.

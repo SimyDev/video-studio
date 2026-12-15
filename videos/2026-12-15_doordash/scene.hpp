@@ -50,7 +50,8 @@ void hostShots(){
    p.smile=.95f;p.brow=.5f;p.tilt=-.07f+.02f*sinf(2*t);p.turn=.04f;p.lids=blink({cue::more+.35f});p.bob+=.03f*pulse(cut,cut+.4f);
    bag(scaled(turnY({p.root.pos({-.66f,.82f,1.15f})},.16f),.62f));
  }
- hostBody(p);
+ if(shot==SHOT_HOOK){Person P=host();P.coat=HOSTBLUE;P.trim=HOSTBLUE2;Space h=person(P,p);curls(h,P);}   // v2: blue overshirt in the first scene only
+ else hostBody(p);
 }
 
 // --- It's not random ---------------------------------------------------------------------------------

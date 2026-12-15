@@ -7,3 +7,4 @@ Every request and what changed, newest last. History only, not rules: see `prefe
 
 ## 2026-12-15_doordash
 - 2026-12-15, v1. Asked for: "doordash", with the confirmed transcript and no look or other wishes. Built: 17 shots, 31.6 s, from `_house`, with the repeated start of the pay line cut. Changed from the house film: no ranking podium, and clearer staging in five other shots. Waiting for feedback.
+- 2026-12-15, v2. Asked for: the man's shirt to go from yellow to blue in the first scene. Changed: the host's overshirt is blue in the first shot only (0–2.76 s). He is still yellow in the later shots where he appears. Nothing else touched.

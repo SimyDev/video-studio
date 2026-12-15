@@ -104,7 +104,7 @@ REGIONS = dict(                             # x, y, width, height. art.py paints
 
 # Colours this film adds to the kit's palette. VANA, VANB and VANC are the three drivers.
 MATERIALS = {'VANA': '#3c62cf', 'VANB': '#12998a', 'VANC': '#ef6c98', 'WALL4': '#f8cf6e',
-             'MUSTARD': '#dc9a1e', 'MUSTARD2': '#b97812', 'DEEPRED': '#b8261f', 'DEEPRED2': '#8f1a19',
+             'MUSTARD': '#dc9a1e', 'MUSTARD2': '#b97812', 'HOSTBLUE': '#2f6fb5', 'HOSTBLUE2': '#24558f', 'DEEPRED': '#b8261f', 'DEEPRED2': '#8f1a19',
              'KRAFT': '#d79a5e', 'KRAFT2': '#bd7f46', 'BREAD': '#e79a45', 'RAWMEAT': '#e27d78', 'STORM': '#8fa3b8'}
 
 SFX = [
