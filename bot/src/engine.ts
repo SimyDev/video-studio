@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { kitEnv, runCommand } from "./command.ts";
 import { log } from "./log.ts";
@@ -9,7 +9,7 @@ export interface EngineRun {
   /** Continue this session, or null to start one. */
   sessionId: string | null;
   /** What the run may touch. */
-  access: "film" | "script";
+  access: "film" | "script" | "post" | "none";
   signal: AbortSignal;
   /** Called as soon as the session exists, so an interrupted run can be continued. */
   onSession(sessionId: string): void;
@@ -40,6 +40,10 @@ const TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
 
 /** What a headless run may do without asking. Everything else is refused. */
 function permissions(repo: string, access: EngineRun["access"]): { tools: string; allowed: string[] } {
+  if (access === "none") return { tools: "", allowed: [] };
+  if (access === "post") {
+    return { tools: "Read,Edit,Write", allowed: [`Edit(/${repo}/videos/*/post.md)`, `Edit(/${repo}/videos/index.md)`] };
+  }
   if (access === "script") {
     // It reads pages from the internet, so it can't run anything.
     return {
@@ -48,12 +52,16 @@ function permissions(repo: string, access: EngineRun["access"]): { tools: string
     };
   }
   const python = ".venv/bin/python";
+  // Claude Code allows plain read-only commands by itself, but not git with -C.
+  const readGit = ["status", "log", "diff", "show", "ls-files", "rev-parse", "blame"].flatMap((verb) =>
+    [`git -C ${repo} ${verb}`, `git ${verb}`].flatMap((command) => [`Bash(${command})`, `Bash(${command} *)`]),
+  );
   return {
     tools: "Bash,Read,Edit,Write,Skill,WebSearch",
     allowed: [
       `Edit(/${repo}/videos/**)`, `Edit(/${repo}/memory/feedback-log.md)`,
       `Bash(${python} *)`, `Bash(../../${python} *)`, `Bash(${repo}/${python} *)`,
-      "Bash(ffmpeg *)", "Bash(ffprobe *)", `Bash(git -C ${repo} add *)`, `Bash(git -C ${repo} commit *)`,
+      "Bash(ffmpeg *)", "Bash(ffprobe *)", `Bash(git -C ${repo} add *)`, `Bash(git -C ${repo} commit *)`, ...readGit,
       "Skill", "WebSearch",
     ],
   };
@@ -74,19 +82,22 @@ export function claudeArgs(
     "--setting-sources", "project", "--strict-mcp-config",
     "--tools", tools,
     "--allowedTools", ...allowed,
-    "--disallowedTools", `Read(/${repo}/.env)`, `Edit(/${repo}/videos/_house*/**)`,
+    "--disallowedTools", `Edit(/${repo}/videos/_house*/**)`, "Bash(git * --output*)", "Bash(*.env)", "Bash(*.env *)",
   ];
 }
 
 /**
- * Wraps a command so the house films are read-only for it and everything it
- * starts. Only the owner decides what changes there, and permission rules
- * alone can't stop a Python script from writing.
+ * Wraps a command so that, for it and everything it starts, the house films are
+ * read-only and .env can't be opened. Permission rules alone can't stop a Python
+ * script. A rule against reading .env also makes Claude Code refuse every
+ * harmless read after a `cd`.
  */
-export function withHouseFilmsLocked(repo: string, command: string, args: string[]): [string, string[]] {
+export function sandboxed(repo: string, command: string, args: string[]): [string, string[]] {
   const videos = join(repo, "videos");
   const houses = readdirSync(videos).filter((name) => name.startsWith("_house")).map((name) => join(videos, name));
-  return ["bwrap", ["--dev-bind", "/", "/", ...houses.flatMap((path) => ["--ro-bind", path, path]), "--", command, ...args]];
+  const secrets = join(repo, ".env");
+  const hidden = existsSync(secrets) ? ["--ro-bind", "/dev/null", secrets] : [];
+  return ["bwrap", ["--dev-bind", "/", "/", ...houses.flatMap((path) => ["--ro-bind", path, path]), ...hidden, "--", command, ...args]];
 }
 
 /** The bot's secrets stay with the bot. An API key would bill credits instead of the subscription. */
@@ -144,7 +155,7 @@ export class ClaudeEngine implements Engine {
     };
     let failure: unknown;
     try {
-      const [command, args] = withHouseFilmsLocked(this.#repo, this.#command, claudeArgs(this.#repo, run));
+      const [command, args] = sandboxed(this.#repo, this.#command, claudeArgs(this.#repo, run));
       await runCommand(command, args, {
         cwd: this.#repo,
         env: claudeEnv(),

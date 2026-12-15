@@ -17,7 +17,7 @@ const CLOSING =
 /** For every headless film run, first or continued. */
 const filmRules = ({ job, repo, version }: Task, say: string) => `${ALONE} Rules for this run:
 
-- Only these commands are allowed: \`.venv/bin/python …\` from the repo root, \`cd videos/${job.slug} && ../../.venv/bin/python …\`, \`ffmpeg\`, \`ffprobe\`, \`git -C ${repo} add …\`, \`git -C ${repo} commit …\` (never with \`cd\` in the same command), and plain \`ls\` and \`cat\`. One thing per command, without pipes, redirects or environment variables. Change files only with the Edit and Write tools.
+- Only these commands are allowed: \`.venv/bin/python …\` from the repo root, \`cd videos/${job.slug} && ../../.venv/bin/python …\`, \`ffmpeg\`, \`ffprobe\`, \`git -C ${repo} add …\`, \`git -C ${repo} commit …\` (never with \`cd\` in the same command), and read-only commands like \`ls\`, \`cat\`, \`head\`, \`grep\`, \`find\`, \`wc\` and \`git -C ${repo} status|log|diff|show …\`. A \`cd\` stays in effect for the commands after it. Keep commands simple: no redirects, environment variables or loops. Change files only with the Edit and Write tools.
 - ${REFUSED}
 - Never change \`videos/_house\` or any other house film. They're read-only. If you think a house film should change, say what and why in your closing message, and I'll decide.
 - Don't run \`export.py\` or \`validate.py\`. The bot renders the draft and sends it. Your check is the review sheets: open every one and judge it.
@@ -138,4 +138,27 @@ export function continuePrompt(prompt: string): string {
   return `You were stopped before you finished. Check what's already there, then carry on from that point. This is what I asked for:
 
 ${prompt}`;
+}
+
+/** Asks for the text to post with an approved video, and its line in the list of past videos. */
+export function postPrompt({ job, version }: Pick<Task, "job" | "version">): string {
+  const film = `videos/${job.slug}`;
+  return `I approved version ${version} of the video \`${job.slug}\`. Write what goes with it. Read \`${film}/README.md\`, \`${film}/notes.md\`, the words in \`${film}/film.py\`, and \`memory/channel.md\` first.
+
+1. \`${film}/post.md\`, the text I'll post with it on TikTok and Instagram, with exactly these parts:
+
+# <title, under 60 characters>
+
+## Caption
+One to three short sentences. The first one makes people curious and names the topic, because people search for it. Only claims the film makes and \`notes.md\` backs up.
+
+## Hashtags
+Three to six on one line, specific ones first.
+
+## Before posting
+Short bullets: whether to turn on the AI-content label, and claims \`notes.md\` says aren't backed up.
+
+2. One line at the end of \`videos/index.md\`, in the style of the lines there: date, \`${job.slug}\`, topic, and what in the film is worth reusing. If it already has a line for this video, correct that one.
+
+${ALONE} You can read files, and write only those two. The bot commits them. ${REFUSED} Reply with one short sentence when you're done.`;
 }

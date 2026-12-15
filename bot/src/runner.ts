@@ -1,13 +1,17 @@
 import type { Job, JobStatus, JobStore } from "./jobs.ts";
-import type { Outbox, Step } from "./steps.ts";
+import { NasError, type Outbox, type Step } from "./steps.ts";
 
 export interface RunnerEvents {
   onChange(jobId: number): void;
   /** The job has left the queue and needs an answer. */
   onWaiting(job: Job): void;
+  /** The NAS can't be reached. The job is tried again by itself. */
+  onNasDown(job: Job, error: NasError): void;
   onFailed(job: Job, step: JobStatus, error: unknown): void;
   onCrash(error: unknown): void;
 }
+
+const NAS_RETRY_MS = 30 * 60_000;
 
 /** Runs queued jobs one at a time, in order. */
 export class Runner {
@@ -16,6 +20,7 @@ export class Runner {
   #statusAfter: JobStatus;
   #events: RunnerEvents;
   #outbox: Outbox;
+  #nasTimer: NodeJS.Timeout | undefined;
   #busy = false;
   #stopped = false;
   #current: { id: number; abort: AbortController } | null = null;
@@ -31,6 +36,17 @@ export class Runner {
   /** Call once at startup. Picks up whatever a restart interrupted. */
   start(): void {
     for (const { id } of this.#store.requeueInterrupted()) this.#events.onChange(id);
+    this.retryNas();
+    this.#nasTimer = setInterval(() => this.retryNas(), NAS_RETRY_MS);
+    this.#nasTimer.unref();
+    this.kick();
+  }
+
+  /** Queues the jobs that were waiting for the NAS. */
+  retryNas(): void {
+    for (const { id } of this.#store.withStatus("waiting_for_nas")) {
+      if (this.#store.transition(id, ["waiting_for_nas"], "queued")) this.#events.onChange(id);
+    }
     this.kick();
   }
 
@@ -48,6 +64,7 @@ export class Runner {
   /** For shutdown. The job keeps its state, so start() requeues it next time. */
   stop(): void {
     this.#stopped = true;
+    clearInterval(this.#nasTimer);
     this.#current?.abort.abort();
   }
 
@@ -67,7 +84,7 @@ export class Runner {
     this.#current = { id: job.id, abort };
     let status: JobStatus = "queued";
 
-    const steps = this.#steps.filter((step) => (step.kind ?? "video") === job.kind);
+    const steps = this.#steps.filter((step) => (step.kind ?? "video") === job.kind && (!step.approved || job.approved !== null));
     for (const step of steps) {
       // Read it again: the steps before this one may have changed it.
       const current = this.#store.get(job.id)!;
@@ -81,6 +98,13 @@ export class Runner {
       } catch (error) {
         if (abort.signal.aborted) return;
         const message = error instanceof Error ? error.message : String(error);
+        if (error instanceof NasError) {
+          if (this.#store.transition(job.id, [status], "waiting_for_nas", message)) {
+            this.#events.onChange(job.id);
+            this.#events.onNasDown(job, error);
+          }
+          return;
+        }
         if (this.#store.transition(job.id, [status], "failed", message)) {
           this.#events.onChange(job.id);
           this.#events.onFailed(job, status, error);

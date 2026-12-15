@@ -9,6 +9,8 @@ export interface Config {
   mediaDir: string;
   dbPath: string;
   repoDir: string;
+  /** Where the NAS share is mounted. */
+  nasPath: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -29,5 +31,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mediaDir: env.VIDEO_MEDIA_DIR?.trim() || join(homedir(), "video-media"),
     dbPath: env.JOBS_DB_PATH?.trim() || join(homedir(), "video-data", "jobs.db"),
     repoDir: REPO,
+    nasPath: env.NAS_ARCHIVE_PATH?.trim() || "/mnt/video-archive",
   };
 }

@@ -101,6 +101,7 @@ Telegram bot.
 `→ (queued → building → …) → approved → rendering_final → archiving → archived`
 
 - A script from `/script` is a job too: `queued → writing → script_ready`, and again for each change.
+- If the NAS can't be reached, an approved job waits in `waiting_for_nas` and is tried every 30 minutes.
 - Any step can go to `failed`: the bot sends me the step, a short error excerpt and **[Retry]**.
 - Jobs with no activity for 7 days → `abandoned` → local media deleted (code and notes kept).
 - **One job runs at a time.** The rest wait in a queue. Rendering is heavy and AI runs count
@@ -171,6 +172,7 @@ permission and session-resume flags.
   video-archive/YYYY-MM/YYYY-MM-DD_<slug>/
     final.mp4, voiceover.<ext>, words.json (timings), thumbnail.jpg (first frame),
     check.jpg (contact sheet), post.md   ← caption + hashtags for upload automation later
+    voice/   ← retakes of single shots, if any. The film can't be rebuilt without them
   ```
 - Copy, verify (size + checksum), then delete the film's `voice/`, `out/` and `review/`
   and the job's `~/video-media/<slug>/`. If the NAS can't be reached, keep the files,

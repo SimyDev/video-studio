@@ -65,7 +65,7 @@ before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   const dbPath = join(root, "jobs.db");
-  const config = { botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir, dbPath, repoDir: root };
+  const config = { botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir, dbPath, repoDir: root, nasPath: root };
   ({ bot } = createBot(config, new JobStore(dbPath), []));
   await bot.init();
 });

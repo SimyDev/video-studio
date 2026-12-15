@@ -7,6 +7,9 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   building: "Building",
   rendering_preview: "Rendering preview",
   writing: "Writing the script",
+  approved: "Writing the post",
+  rendering_final: "Rendering the final",
+  archiving: "Saving to the NAS",
   awaiting_transcript: "check the transcript",
   awaiting_review: "watch the preview",
   script_ready: "read the script",
@@ -14,9 +17,15 @@ const LABELS: Partial<Record<JobStatus, string>> = {
 
 export const label = (status: JobStatus): string => LABELS[status] ?? status.replaceAll("_", " ");
 
+const STEPS = {
+  script: ["writing"],
+  video: ["aligning", "building", "rendering_preview"],
+  approved: ["approved", "rendering_final", "archiving"],
+} satisfies Record<string, JobStatus[]>;
+
 /** The job's one status message, which gets edited as the job moves along. */
 export function statusText(job: Job): string {
-  const steps = RUNNING.filter((status) => (status === "writing") === (job.kind === "script"));
+  const steps: JobStatus[] = STEPS[job.kind === "script" ? "script" : job.approved ? "approved" : "video"];
   const position = steps.indexOf(job.status);
   const making = job.request ? job.current_version + 1 : job.current_version;
   const heading = making > 1 ? `${job.slug} v${making}` : job.slug;
@@ -38,6 +47,10 @@ export function statusText(job: Job): string {
       return `${job.slug}\n\n📝 Waiting for you to check the transcript`;
     case "awaiting_review":
       return `${job.slug}\n\n👀 Preview v${job.current_version} is ready`;
+    case "waiting_for_nas":
+      return `${job.slug}\n\n🔌 Waiting for the NAS`;
+    case "archived":
+      return `${job.slug}\n\n📦 v${job.current_version} is on the NAS`;
     case "script_ready":
       return `${job.slug}\n\n📄 Script v${job.current_version} is ready`;
     default:
@@ -55,6 +68,7 @@ export function queueText(store: JobStore): string {
   add("Running", store.withStatus(...RUNNING).map((j) => `${j.slug} (${label(j.status)})`));
   add("Waiting", store.withStatus("queued").map((j, i) => `${i + 1}. ${j.slug}`));
   add("Waiting for you", store.withStatus(...WAITING).map((j) => `${j.slug} (${label(j.status)})`));
+  add("Waiting for the NAS", store.withStatus("waiting_for_nas").map((j) => j.slug));
   add("Saved for later", store.withStatus("received").map((j) => j.slug));
   add("Failed", store.withStatus("failed").map((j) => j.slug));
   return sections.join("\n\n") || "The queue is empty.";

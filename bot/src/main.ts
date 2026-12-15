@@ -2,6 +2,7 @@ import { createBot, describe } from "./bot.ts";
 import { loadConfig } from "./config.ts";
 import { ClaudeEngine } from "./engine.ts";
 import { JobStore } from "./jobs.ts";
+import { shortName } from "./names.ts";
 import { createSteps } from "./steps.ts";
 
 let config;
@@ -13,8 +14,9 @@ try {
 }
 
 const store = new JobStore(config.dbPath);
-const steps = createSteps(store, new ClaudeEngine(config.repoDir), config.repoDir);
-const { bot, runner, publishCommands } = createBot(config, store, steps);
+const engine = new ClaudeEngine(config.repoDir);
+const steps = createSteps(store, engine, config.repoDir, config.nasPath);
+const { bot, runner, publishCommands } = createBot(config, store, steps, (topic) => shortName(engine, topic));
 
 function shutDown(): void {
   runner.stop();

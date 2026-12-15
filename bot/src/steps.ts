@@ -1,12 +1,13 @@
-import { readdir, readFile, rename, rm, stat } from "node:fs/promises";
-import { join, parse } from "node:path";
-import { PYTHON, runCommand } from "./command.ts";
+import { existsSync } from "node:fs";
+import { copyFile, readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { basename, dirname, join, parse } from "node:path";
+import { CommandError, PYTHON, runCommand } from "./command.ts";
 import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
-import { type Job, type JobStatus, type JobStore, requestOf } from "./jobs.ts";
+import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf } from "./jobs.ts";
 import {
-  changePrompt, continuePrompt, firstBuildPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
+  changePrompt, continuePrompt, firstBuildPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
 } from "./prompts.ts";
 import { parseScript } from "./script.ts";
 import { readWords, transcriptText } from "./transcript.ts";
@@ -15,12 +16,19 @@ import { readWords, transcriptText } from "./transcript.ts";
 export interface Outbox {
   /** Sends the job's current version. */
   preview(jobId: number, path: string): Promise<void>;
+  /** Shows frames from the finished final render. Never fails: the picture is only a courtesy. */
+  finalSheet(jobId: number, path: string): Promise<void>;
 }
+
+/** Nothing is wrong with the job, but the NAS can't take it now. It's tried again later. */
+export class NasError extends Error {}
 
 export interface Step {
   status: JobStatus;
   /** The kind of job this step belongs to. Videos if not given. */
   kind?: Job["kind"];
+  /** Only for approved jobs. */
+  approved?: true;
   /** True if an earlier run already finished this step. */
   done?(job: Job): boolean;
   /** Must stop promptly when the signal aborts. */
@@ -43,7 +51,7 @@ interface Work {
   check(): Promise<void>;
 }
 
-export function createSteps(store: JobStore, engine: Engine, repo: string): Step[] {
+export function createSteps(store: JobStore, engine: Engine, repo: string, nasPath: string): Step[] {
   const filmDir = (job: Job) => join(repo, "videos", job.slug);
   const versionMade = (job: Job) => !job.request && store.version(job.id, job.current_version) !== undefined;
 
@@ -153,6 +161,101 @@ export function createSteps(store: JobStore, engine: Engine, repo: string): Step
     },
   };
 
+  const past = (job: Job, stage: ApprovedStage) =>
+    job.approved !== null && APPROVED_STAGES.indexOf(job.approved) > APPROVED_STAGES.indexOf(stage);
+
+  const writingPost: Step = {
+    status: "approved",
+    approved: true,
+    done: (job) => past(job, "post"),
+    async run(job, signal) {
+      const version = job.current_version;
+      const film = `videos/${job.slug}`;
+      const index = "videos/index.md";
+      // The final has to be the film that was approved, not a later change that was cancelled.
+      const { git_commit } = store.version(job.id, version)!;
+      if (git_commit) await putBack(repo, film, git_commit, job.slug);
+      await engine.run({
+        prompt: postPrompt({ job, version }),
+        model: SMALL_MODEL,
+        sessionId: null,
+        access: "post",
+        signal,
+        onSession() {},
+      });
+      const text = (path: string) => readFile(join(repo, path), "utf8").catch(() => "");
+      if (!(await text(`${film}/post.md`)).includes("## Caption")) throw new Error(`the AI finished without writing ${film}/post.md`);
+      if (!(await text(index)).includes(job.slug)) throw new Error(`the AI finished without adding the video to ${index}`);
+      await commitPaths(repo, [film, index], `${job.slug}: v${version} approved`);
+      store.setStage(job.id, "render");
+    },
+  };
+
+  const finalFile = (job: Job) => join(filmDir(job), "out", "final.mp4");
+
+  const renderingFinal: Step = {
+    status: "rendering_final",
+    approved: true,
+    done: (job) => past(job, "copy") || (past(job, "render") && existsSync(finalFile(job))),
+    async run(job, signal, outbox) {
+      const film = filmDir(job);
+      const out = join(film, "out");
+      const finals = async () =>
+        (await readdir(out).catch(() => [])).filter((f) => f.endsWith(".mp4") && !f.startsWith("preview-") && !f.endsWith("-draft.mp4"));
+      for (const old of await finals()) await rm(join(out, old));
+      await runCommand(PYTHON, ["export.py"], { cwd: film, signal });
+      await runCommand(PYTHON, ["validate.py"], { cwd: film, signal });
+      const [video] = await finals();
+      if (!video) throw new Error("the render finished without writing a video");
+      const sheet = join(out, "check.jpg");
+      await copyFile(join(film, "review", `check-${parse(video).name}.jpg`), sheet);
+      await runCommand("ffmpeg", ["-v", "error", "-y", "-i", join(out, video), "-frames:v", "1", "-q:v", "2", join(out, "thumbnail.jpg")], { signal });
+      await rename(join(out, video), finalFile(job));
+      store.setStage(job.id, "copy");
+      await outbox.finalSheet(job.id, sheet);
+    },
+  };
+
+  const archiving: Step = {
+    status: "archiving",
+    approved: true,
+    waitAs: "archived",
+    async run(job, signal) {
+      const film = filmDir(job);
+      if (job.approved !== "clean") {
+        const folder = join(job.slug.slice(0, 7), job.slug);
+        const voice = join(film, "voice");
+        const takes = new Set([`take${parse(job.voiceover_path).ext}`, "take.words.json"]);
+        // Retakes of single shots and the like. The film can't be rebuilt without them.
+        const extras = (await readdir(voice, { withFileTypes: true })).filter((f) => f.isFile() && !takes.has(f.name));
+        const files = [
+          ["final.mp4", finalFile(job)],
+          ["thumbnail.jpg", join(film, "out", "thumbnail.jpg")],
+          ["check.jpg", join(film, "out", "check.jpg")],
+          ["post.md", join(film, "post.md")],
+          [`voiceover${parse(job.voiceover_path).ext}`, job.voiceover_path],
+          ["words.json", join(voice, "take.words.json")],
+          ...extras.map((f) => [`voice/${f.name}`, join(voice, f.name)]),
+        ];
+        try {
+          await runCommand(
+            PYTHON,
+            [join(repo, "bot/python/archive.py"), nasPath, folder, ...files.map(([name, path]) => `${name}=${path}`)],
+            { signal },
+          );
+        } catch (error) {
+          if (error instanceof CommandError && error.code === 75) throw new NasError(error.message);
+          throw error;
+        }
+        store.setArchived(job.id, join(nasPath, folder));
+      }
+      // Everything above is proven to be on the NAS.
+      for (const name of ["voice", "out", "review"]) await rm(join(film, name), { recursive: true, force: true });
+      const media = dirname(job.voiceover_path);
+      if (basename(media) === job.slug) await rm(media, { recursive: true, force: true });
+    },
+  };
+
   const writing: Step = {
     kind: "script",
     status: "writing",
@@ -170,7 +273,7 @@ export function createSteps(store: JobStore, engine: Engine, repo: string): Step
       }),
   };
 
-  return [aligning, building, renderingPreview, writing];
+  return [aligning, building, renderingPreview, writingPost, renderingFinal, archiving, writing];
 }
 
 /** Where a job goes after its last step, unless that step says otherwise. */

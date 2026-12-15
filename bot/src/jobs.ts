@@ -9,18 +9,21 @@ import Database from "better-sqlite3";
 export type JobStatus =
   | "received" | "queued" | "aligning" | "awaiting_transcript" | "building" | "rendering_preview" | "awaiting_review"
   | "changes_requested" | "approved" | "rendering_final" | "archiving" | "archived"
-  | "writing" | "script_ready" | "failed" | "cancelled" | "abandoned";
+  | "writing" | "script_ready" | "waiting_for_nas" | "failed" | "cancelled" | "abandoned";
 
 /** A worker is busy with the job. Only one job is ever in one of these. */
-export const RUNNING: JobStatus[] = ["aligning", "building", "rendering_preview", "writing"];
+export const RUNNING: JobStatus[] = [
+  "aligning", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving",
+];
 /** Waiting for the owner, not for the queue. */
 export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_review", "script_ready"];
 /** A finished version can get a Changes or Redo request in these. */
 const ASKABLE: JobStatus[] = ["awaiting_review", "script_ready", "cancelled"];
 /** Start, Retry and /go work from these. */
-export const STARTABLE: JobStatus[] = ["received", "failed", "cancelled"];
+export const STARTABLE: JobStatus[] = ["received", "failed", "cancelled", "waiting_for_nas"];
+/** Not while archiving: that deletes files once they're safe on the NAS. */
 export const CANCELLABLE: JobStatus[] = [
-  "received", "queued", ...RUNNING, "awaiting_transcript", "awaiting_review", "script_ready", "failed",
+  "received", "queued", ...RUNNING.filter((status) => status !== "archiving"), ...WAITING, "waiting_for_nas", "failed",
 ];
 
 /** Something the owner asked for after seeing a version. Kept until the new version exists. */
@@ -32,6 +35,10 @@ export interface Request {
   /** An earlier request was cancelled halfway: its leftovers have to go first. */
   undo: boolean;
 }
+
+/** What's left to do for an approved video, in order. */
+export const APPROVED_STAGES = ["post", "render", "copy", "clean"] as const;
+export type ApprovedStage = (typeof APPROVED_STAGES)[number];
 
 /** What the owner's next text message is for. */
 export type Expects = "transcript" | "change" | "redo";
@@ -62,6 +69,8 @@ export interface Job {
   expects: Expects | null;
   /** JSON of a Request. */
   request: string | null;
+  /** Set once the current version is approved: the next thing to do. */
+  approved: ApprovedStage | null;
 }
 
 export interface Version {
@@ -124,6 +133,11 @@ const MIGRATION_3 = `
   PRAGMA user_version = 3;
 `;
 
+const MIGRATION_4 = `
+  ALTER TABLE jobs ADD COLUMN approved TEXT;
+  PRAGMA user_version = 4;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -137,7 +151,7 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
@@ -238,7 +252,9 @@ export class JobStore {
       if (!job || job.current_version === 0) return false;
       const old = requestOf(job);
       const adds = old !== null && kind === old.kind && ((job.status === "queued" && !old.started) || job.status === "failed");
-      if (!adds && !ASKABLE.includes(job.status)) return false;
+      // The final render can fail in a way that only a change to the film fixes.
+      const finalFailed = job.status === "failed" && job.approved !== null && job.nas_path === null;
+      if (!adds && !finalFailed && !ASKABLE.includes(job.status)) return false;
       const request: Request = adds
         ? { ...old, text: [old.text, text].filter(Boolean).join("\n\n") }
         : { kind, text, started: false, undo: Boolean(old && (old.started || old.undo)) };
@@ -246,10 +262,34 @@ export class JobStore {
       // A redo starts with a clean slate.
       const session = kind === "redo" && !adds ? null : job.session_id;
       this.#db
-        .prepare("UPDATE jobs SET request = ?, session_id = ?, expects = NULL WHERE id = ?")
+        .prepare("UPDATE jobs SET request = ?, session_id = ?, expects = NULL, approved = NULL WHERE id = ?")
         .run(JSON.stringify(request), session, id);
       return true;
     })();
+  }
+
+  /**
+   * Queues the final render and the archiving. Only for the newest version, and
+   * drops a change that was cancelled after it.
+   */
+  approve(id: number, version: number): boolean {
+    return this.#db.transaction(() => {
+      const job = this.get(id);
+      if (!job || job.kind !== "video" || job.approved || version !== job.current_version) return false;
+      if (!this.version(id, version)?.preview_path) return false;
+      if (!this.transition(id, ["awaiting_review", "cancelled"], "queued")) return false;
+      this.#db.prepare("UPDATE jobs SET approved = 'post', request = NULL, expects = NULL WHERE id = ?").run(id);
+      return true;
+    })();
+  }
+
+  setStage(id: number, stage: ApprovedStage): void {
+    this.#db.prepare("UPDATE jobs SET approved = ? WHERE id = ?").run(stage, id);
+  }
+
+  /** The files are safe on the NAS. From here on, only the local ones are left to delete. */
+  setArchived(id: number, path: string): void {
+    this.#db.prepare("UPDATE jobs SET nas_path = ?, approved = 'clean' WHERE id = ?").run(path, id);
   }
 
   updateRequest(id: number, changes: Partial<Request>): void {

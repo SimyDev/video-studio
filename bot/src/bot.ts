@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { access, mkdir, readFile, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join, parse } from "node:path";
 import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
@@ -8,6 +9,7 @@ import { commitPaths } from "./git.ts";
 import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
+import { plainName } from "./names.ts";
 import { NotAudioError, probeAudio, probeVideo } from "./probe.ts";
 import { scriptPath } from "./prompts.ts";
 import { formatDuration, formatReport } from "./report.ts";
@@ -44,14 +46,28 @@ function splitText(text: string): string[] {
   return text.match(/[^]{1,4000}(?=\s|$)/g)?.map((part) => part.trim()) ?? [text];
 }
 
-export function createBot(config: Config, store: JobStore, steps: Step[]) {
+export function createBot(config: Config, store: JobStore, steps: Step[], nameScript: (topic: string) => Promise<string> = async (topic) => plainName(topic)) {
   const bot = new Bot(config.botToken, { client: { apiRoot: config.apiRoot } });
   const chatId = config.allowedChatId;
   bot.api.config.use(logReplies);
 
+  /** Every try in a row would say the same. */
+  const toldAboutNas = new Set<number>();
   const runner = new Runner(store, steps, STATUS_AFTER_STEPS, {
     onChange: publishStatus,
     onWaiting: (job) => void sendResult(job).catch((error) => logError(config, error)),
+    onNasDown: (job, error) => {
+      logError(config, error);
+      if (toldAboutNas.has(job.id)) return;
+      toldAboutNas.add(job.id);
+      bot.api
+        .sendMessage(
+          chatId,
+          `🔌 ${job.slug} is rendered, but I can't save it to the NAS:\n\n${describe(config, error).slice(0, 500)}\n\nNothing has been deleted. I'll try again every 30 minutes.`,
+          { reply_markup: new InlineKeyboard().text("Try now", `start:${job.id}`) },
+        )
+        .catch((e) => logError(config, e));
+    },
     onFailed: (job, step, error) => {
       logError(config, error);
       const reason = describe(config, error).slice(0, 500);
@@ -68,6 +84,12 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     onCrash: (error) => logError(config, error),
   }, {
     preview: (jobId, path) => sendPreview(store.get(jobId)!, path),
+    finalSheet: async (jobId, path) => {
+      const job = store.get(jobId)!;
+      await bot.api
+        .sendPhoto(chatId, new InputFile(path), { caption: `${job.slug} v${job.current_version}: the final render passed its checks. These frames are from the finished file.` })
+        .catch((error) => logError(config, error));
+    },
   });
 
   // Everything below this only runs for the allowed chat.
@@ -133,9 +155,12 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
       await ctx.reply("What should it be about? For example: /script how DoorDash picks a driver");
       return;
     }
-    const base = makeSlug(`script ${topic}`);
+    await ctx.replyWithChatAction("typing");
+    const base = await nameScript(topic);
+    // Also looks at the files: scripts can be written without the bot.
+    const taken = (name: string) => store.slugTaken(name) || existsSync(join(config.repoDir, "videos/_scripts", `${name}.md`));
     let slug = base;
-    for (let n = 2; store.slugTaken(slug); n++) slug = `${base}-${n}`;
+    for (let n = 2; taken(slug); n++) slug = `${base}-${n}`;
     queueJob(store.create({ kind: "script", slug, title: topic, voiceover_path: "", duration_s: null }).id);
   }
 
@@ -199,8 +224,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
   bot.callbackQuery(/^(change|redo):(\d+)$/, async (ctx) => {
     const kind = ctx.match[1] as Request["kind"];
     const job = store.get(Number(ctx.match[2]));
-    if (!job || RUNNING.includes(job.status)) {
-      await ctx.answerCallbackQuery({ text: "It's being worked on right now" });
+    if (!job || RUNNING.includes(job.status) || job.nas_path) {
+      await ctx.answerCallbackQuery({ text: job?.nas_path ? "It's already archived" : "It's being worked on right now" });
       return;
     }
     store.expect(job.id, kind);
@@ -215,6 +240,27 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
       { reply_markup: buttons.text("Never mind", "never-mind") },
     );
     await ctx.answerCallbackQuery();
+  });
+
+  bot.callbackQuery(/^approve:(\d+):(\d+)$/, async (ctx) => {
+    const [id, version] = [Number(ctx.match[1]), Number(ctx.match[2])];
+    if (store.approve(id, version)) {
+      enqueued(id);
+      await setButtons(ctx, undefined);
+      await ctx.answerCallbackQuery({ text: "Approved. Final render next" });
+      return;
+    }
+    const job = store.get(id);
+    await ctx.answerCallbackQuery({
+      show_alert: true,
+      text: !job
+        ? "That video is gone"
+        : job.approved
+          ? "It's already approved"
+          : version < job.current_version
+            ? `There's a newer version: v${job.current_version}. Only the newest one can be approved.`
+            : "It can't be approved right now",
+    });
   });
 
   bot.callbackQuery(/^redo-now:(\d+)$/, async (ctx) => {
@@ -285,7 +331,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     }
     if (job.expects) store.expectNothing();
     await ctx.reply(
-      job.status === "failed"
+      job.nas_path
+        ? `${job.slug} is already archived, so it can't be changed here.`
+        : job.status === "failed"
         ? `${job.slug} failed before it was finished, so I haven't passed this on. Tap Retry first, or /cancel it and send this again.`
         : `${job.slug} is being worked on, so I haven't passed this on. Send it again when that's done, or /cancel it first.`,
     );
@@ -295,9 +343,20 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
   async function sendResult(job: Job): Promise<void> {
     if (job.status === "awaiting_transcript") return sendTranscript(job);
     if (job.status === "script_ready") return sendScript(job);
+    if (job.status === "archived") return sendArchived(job);
     const path = store.version(job.id, job.current_version)?.preview_path;
     if (path && (await access(path).then(() => true, () => false))) return sendPreview(job, path);
     await bot.api.sendMessage(chatId, `The preview of ${job.slug} isn't on the server any more.`);
+  }
+
+  async function sendArchived(job: Job): Promise<void> {
+    toldAboutNas.delete(job.id);
+    await bot.api.sendMessage(
+      chatId,
+      `📦 ${job.slug} v${job.current_version} is on the NAS, and every file was read back and matches:\n${job.nas_path}\n\nI deleted the recording, the renders and the previews from the server. The film's code and notes are kept.`,
+    );
+    const post = await readFile(join(config.repoDir, "videos", job.slug, "post.md"), "utf8");
+    for (const part of splitText(post)) await bot.api.sendMessage(chatId, part);
   }
 
   async function sendPreview(job: Job, path: string): Promise<void> {
@@ -315,7 +374,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
       height: info.height,
       duration: Math.round(info.durationS),
       supports_streaming: true,
-      reply_markup: new InlineKeyboard().text("Changes", `change:${job.id}`).text("Redo", `redo:${job.id}`),
+      reply_markup: new InlineKeyboard()
+        .text("Approve", `approve:${job.id}:${job.current_version}`)
+        .text("Changes", `change:${job.id}`)
+        .text("Redo", `redo:${job.id}`),
     });
     store.addMessage(job.id, sent.message_id);
   }

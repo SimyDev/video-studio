@@ -2,7 +2,7 @@
 // Bot API server, a fake `claude` and a tiny stand-in for the film kit.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,6 +13,7 @@ import { createBot } from "../src/bot.ts";
 import { PYTHON, REPO } from "../src/command.ts";
 import { claudeArgs, claudeEnv, ClaudeEngine } from "../src/engine.ts";
 import { JobStore } from "../src/jobs.ts";
+import { shortName } from "../src/names.ts";
 import type { Runner } from "../src/runner.ts";
 import { createSteps } from "../src/steps.ts";
 
@@ -20,6 +21,9 @@ const ME = 42;
 const root = mkdtempSync(join(tmpdir(), "build-test-"));
 const repo = join(root, "repo");
 const media = join(root, "media");
+// On another filesystem, like a real share.
+const nasRoot = mkdtempSync("/dev/shm/build-test-");
+const nas = join(nasRoot, "video-archive");
 const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 const put = (path: string, text: string, mode?: number) => {
   mkdirSync(join(path, ".."), { recursive: true });
@@ -59,7 +63,11 @@ if mode == 'limit':
     say(type='result', subtype='success', is_error=True, result='Usage limit reached, resets 5pm', num_turns=1, duration_ms=1); sys.exit(1)
 if mode != 'lazy':
     p = a[1]; script = re.search(r'videos/_scripts/[\\w-]+\\.md', p)
-    if script:
+    if 'post.md' in p:
+        slug = re.search(r'2026-12-15_[\\w-]+', p)[0]
+        (pathlib.Path('videos') / slug / 'post.md').write_text('# Title\\n\\n## Caption\\nWatch this.\\n\\n## Hashtags\\n#a\\n')
+        with open('videos/index.md', 'a') as f: f.write('- 2026-12-15 · ' + slug + '\\n')
+    elif script:
         out = pathlib.Path(script[0]); out.parent.mkdir(exist_ok=True)
         out.write_text('# How?\\n\\n## Script\\n\\n**hook** How does it work?\\n\\n**end** ' + mode + '.\\n\\n## Fact check\\n- **hook**: yes. Read: https://example.com\\n\\n## Notes\\nnone\\n')
     else:
@@ -68,6 +76,9 @@ if mode != 'lazy':
         if start and ('--redo' in start[0] or not film.exists()): subprocess.run([sys.executable, *start[0].split()], check=True, stdout=2)
         with open(film / 'notes.md', 'a') as f: f.write(mode + '\\n')
         if mode == 'hang': (film / 'half.txt').write_text('half done'); (here / 'hanging').touch(); time.sleep(60)
+        try: secret = pathlib.Path('.env').read_text()
+        except OSError as e: secret = str(e)
+        (here / 'secrets').write_text(secret)
         try: pathlib.Path('videos/_house/film.py').write_text('changed')
         except OSError as e: (here / 'house').write_text(str(e))
 say(type='result', subtype='success', is_error=False, result='A film about ' + mode, num_turns=3, duration_ms=60000, permission_denials=[])
@@ -105,8 +116,8 @@ const sent = () => calls.filter((c) => c.method === "sendMessage").map((c) => c.
 const runs = () => readFileSync(join(root, "runs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { args: string[]; env: string[] });
 
 function add(topic: string): number {
-  const take = join(media, topic, "voiceover.wav");
-  put(take, "sound");
+  const take = join(media, `2026-12-15_${topic}`, "voiceover.wav");
+  put(take, `sound of ${topic}`);
   return store.create({ slug: `2026-12-15_${topic}`, title: `about ${topic}`, voiceover_path: take, duration_s: 3 }).id;
 }
 const job = (id: number) => store.get(id)!;
@@ -114,6 +125,7 @@ const job = (id: number) => store.get(id)!;
 before(async () => {
   put(join(repo, "bot/python/align.py"), readFileSync(join(REPO, "bot/python/align.py"), "utf8"));
   put(join(repo, "bot/python/start_film.py"), readFileSync(join(REPO, "bot/python/start_film.py"), "utf8"));
+  put(join(repo, "bot/python/archive.py"), readFileSync(join(REPO, "bot/python/archive.py"), "utf8"));
   const skill = ".claude/skills/3d-animated-video";
   put(join(repo, skill, "assets/starter/voice.py"),
     "def transcribe(path, hint):\n  open(str(path) + '.hint', 'w').write(hint)\n  return [(w, i / 2, i / 2 + .4) for i, w in enumerate('A system called deep red jumps in.'.split())]\n");
@@ -124,9 +136,13 @@ before(async () => {
   put(join(house, "film.py"), "SIZE = (1080, 1920)\nSTYLES = ['clay']\n");
   put(join(house, "kit.py"), "import film\n");
   put(join(house, "export.py"),
-    "import subprocess, sys\nassert sys.argv[1:] == ['--draft']\nsubprocess.run('ffmpeg -v error -f lavfi -i testsrc=s=90x160:d=1 -pix_fmt yuv420p out/clay-draft.mp4'.split(), check=True)\n");
-  put(join(repo, ".gitignore"), "videos/*/voice/\nvideos/*/out/\nvideos/*/review/\n__pycache__/\n");
+    "import subprocess, sys\nname = 'clay-draft' if sys.argv[1:] == ['--draft'] else 'clay'\nsubprocess.run(f'ffmpeg -v error -y -f lavfi -i testsrc=s=90x160:d=1 -pix_fmt yuv420p out/{name}.mp4'.split(), check=True)\n");
+  put(join(house, "validate.py"),
+    "import pathlib, subprocess, sys\nif pathlib.Path('broken').exists(): sys.exit('no visible cut at frame 12')\npathlib.Path('review').mkdir(exist_ok=True)\nsubprocess.run('ffmpeg -v error -y -i out/clay.mp4 -frames:v 1 review/check-clay.jpg'.split(), check=True)\n");
+  put(join(repo, "videos/index.md"), "# Videos\n");
+  put(join(repo, ".gitignore"), ".env\nvideos/*/voice/\nvideos/*/out/\nvideos/*/review/\n__pycache__/\n");
   mkdirSync(join(repo, "memory"));
+  put(join(repo, ".env"), "BOT_TOKEN=secret\n");
   put(join(repo, "memory/feedback-log.md"), "log\n");
   git("init", "-q");
   git("config", "user.email", "t@example.com");
@@ -141,8 +157,8 @@ before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const dbPath = join(root, "jobs.db");
   store = new JobStore(dbPath);
-  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, mediaDir: media, dbPath, repoDir: repo };
-  ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo)));
+  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, mediaDir: media, dbPath, repoDir: repo, nasPath: nas };
+  ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas)));
   await bot.init();
 });
 
@@ -151,6 +167,7 @@ after(() => {
   server.close();
   server.closeAllConnections();
   rmSync(root, { recursive: true, force: true });
+  rmSync(nasRoot, { recursive: true, force: true });
 });
 
 test("start, fix a name, confirm, build, preview", async () => {
@@ -160,7 +177,7 @@ test("start, fix a name, confirm, build, preview", async () => {
   await until(() => sent().includes("Transcript: 2026-12-15_drivers\n\nA system called deep red jumps in."));
   assert.equal(job(id).status, "awaiting_transcript");
   assert.ok(!existsSync(join(root, "runs.jsonl")), "nothing is built before the transcript is confirmed");
-  assert.equal(readFileSync(join(media, "drivers/voiceover.wav.hint"), "utf8"), "about drivers");
+  assert.equal(readFileSync(join(media, "2026-12-15_drivers/voiceover.wav.hint"), "utf8"), "about drivers");
 
   // Another job isn't held up by the unanswered question.
   const other = add("other");
@@ -197,6 +214,7 @@ test("start, fix a name, confirm, build, preview", async () => {
   assert.equal(git("log", "-1", "--format=%s"), "2026-12-15_drivers v1: first version");
   assert.equal(git("status", "--porcelain"), "");
   assert.match(readFileSync(join(root, "house"), "utf8"), /Read-only/, "not even a script can change the house film");
+  assert.match(readFileSync(join(root, "secrets"), "utf8"), /denied/i, "or read the bot's secrets");
   assert.match(job(id).preview_message_ids, /^\[\d+\]$/);
   assert.equal(job(other).status, "awaiting_transcript");
 });
@@ -376,12 +394,12 @@ test("/script writes a script, and a reply changes it", async () => {
   await command("/script how tips work");
   await until(() => store.withStatus("script_ready").length === 1);
   const { id, slug } = store.withStatus("script_ready")[0]!;
-  assert.match(slug, /^\d{4}-\d\d-\d\d_script-how-tips-work$/);
+  assert.match(slug, /^tips-work$/);
   await until(() => messages(id).length === 3);
   const [words, facts, about] = sent().slice(-3);
   assert.equal(words, "How?\n\nHow does it work?\n\nok.");
   assert.equal(facts, "Fact check\n\n- hook: yes. Read: https://example.com");
-  assert.match(about!, /_script-how-tips-work v1\n5 words/);
+  assert.match(about!, /^tips-work v1\n5 words/);
   const path = `videos/_scripts/${slug}.md`;
   assert.equal(git("log", "-1", "--format=%s", "--", path), `${slug} v1: first version`);
 
@@ -398,15 +416,125 @@ test("/script writes a script, and a reply changes it", async () => {
   await until(() => job(id).status === "script_ready" && messages(id).length === 9);
 });
 
+test("Approve renders the final, waits for the NAS, archives it and only then deletes the local files", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const id = await finished("approved");
+  await reply(messages(id)[0]!, "blue");
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 2);
+  const film = inRepo("videos/2026-12-15_approved");
+  const take = job(id).voiceover_path;
+  put(join(film, "voice/pay.wav"), "retake");
+  const answer = () => calls.findLast((c) => c.method === "answerCallbackQuery")!.body.text as string;
+
+  await tap(`approve:${id}:1`);
+  assert.match(answer(), /newer version: v2/);
+  assert.equal(job(id).status, "awaiting_review");
+
+  // The share isn't there: nothing may be deleted, and other jobs carry on.
+  await tap(`approve:${id}:2`);
+  await until(() => job(id).status === "waiting_for_nas");
+  await until(() => sent().some((text) => /can't save it to the NAS[^]*Nothing has been deleted/.test(text)));
+  assert.ok(existsSync(take) && existsSync(join(film, "out/final.mp4")) && existsSync(join(film, "voice/take.wav")));
+  assert.ok(calls.some((c) => c.method === "sendPhoto"));
+  const aiRuns = runs().length;
+  const told = () => sent().filter((text) => text.includes("can't save it to the NAS")).length;
+
+  // An unmounted share leaves an empty folder on this machine's own disk.
+  const empty = join(root, "unmounted");
+  mkdirSync(empty);
+  assert.throws(
+    () => execFileSync(PYTHON, [inRepo("bot/python/archive.py"), empty, "x", `a=${take}`], { stdio: "pipe" }),
+    (error: any) => error.status === 75 && /not mounted/.test(String(error.stderr)),
+  );
+  assert.deepEqual(readdirSync(empty), []);
+
+  runner.retryNas();
+  await until(() => job(id).status === "waiting_for_nas");
+  assert.equal(told(), 1, "it says so once, not on every try");
+
+  const sound = readFileSync(take);
+  const final = readFileSync(join(film, "out/final.mp4"));
+  mkdirSync(nas);
+  runner.retryNas();
+  await until(() => sent().at(-1)!.startsWith("# Title"));
+  assert.equal(job(id).status, "archived");
+  assert.equal(runs().length, aiRuns, "trying again doesn't write the post or render again");
+  const folder = join(nas, "2026-12/2026-12-15_approved");
+  assert.equal(job(id).nas_path, folder);
+  assert.deepEqual(readdirSync(folder).sort(), ["check.jpg", "final.mp4", "post.md", "thumbnail.jpg", "voice", "voiceover.wav", "words.json"]);
+  assert.deepEqual(readFileSync(join(folder, "voiceover.wav")), sound);
+  assert.deepEqual(readFileSync(join(folder, "final.mp4")), final);
+  assert.equal(readFileSync(join(folder, "voice/pay.wav"), "utf8"), "retake");
+  for (const gone of ["voice", "out", "review"]) assert.ok(!existsSync(join(film, gone)), gone);
+  assert.ok(!existsSync(join(media, "2026-12-15_approved")));
+  assert.ok(existsSync(join(film, "film.py")) && existsSync(inRepo("videos/_house/film.py")));
+  assert.ok(existsSync(join(media, "2026-12-15_edited")), "other recordings are left alone");
+  assert.equal(git("log", "-1", "--format=%s"), "2026-12-15_approved: v2 approved");
+  assert.equal(git("status", "--porcelain", "--", film, "videos/index.md"), "");
+  assert.match(readFileSync(inRepo("videos/index.md"), "utf8"), /2026-12-15_approved/);
+
+  await reply(messages(id)[0]!, "one more thing");
+  assert.match(sent().at(-1)!, /already archived/);
+  await tap(`approve:${id}:2`);
+  assert.equal(answer(), "It's already approved");
+});
+
+test("a final that fails its checks can be fixed with a change, and then approved", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const id = await finished("shaky");
+  const broken = inRepo("videos/2026-12-15_shaky/broken");
+  put(broken, "");
+  git("add", broken);
+  git("commit", "-qm", "broken");
+  // The approved version is the one that's broken.
+  await reply(messages(id)[0]!, "x");
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 2);
+  await tap(`approve:${id}:2`);
+  await until(() => job(id).status === "failed");
+  assert.match(job(id).error!, /no visible cut/);
+  assert.ok(existsSync(job(id).voiceover_path));
+  rmSync(broken);
+  await reply(messages(id)[0]!, "clearer cut");
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 3);
+  assert.equal(job(id).approved, null);
+  await tap(`approve:${id}:3`);
+  await until(() => job(id).status === "archived");
+});
+
+test("approving after cancelling a change keeps the version that was approved", async () => {
+  const id = await finished("kept");
+  rmSync(join(root, "hanging"), { force: true });
+  writeFileSync(join(root, "mode"), "hang");
+  await reply(messages(id)[0]!, "make it night");
+  await until(() => existsSync(join(root, "hanging")));
+  await command("/cancel");
+  writeFileSync(join(root, "mode"), "ok");
+  await tap(`approve:${id}:1`);
+  await until(() => job(id).status === "archived");
+  assert.ok(!existsSync(inRepo("videos/2026-12-15_kept/half.txt")));
+  assert.equal(job(id).request, null);
+});
+
+test("script names are short, with or without the AI", async () => {
+  const topic = "how a restaurant predicts how much food to prep";
+  const answering = (reply: () => string) => ({ name: "x", run: async () => reply() });
+  assert.equal(await shortName(answering(() => "`restaurant-food-prep`\n"), topic), "restaurant-food-prep");
+  for (const bad of [() => "Sure! Here's a name: food", () => { throw new Error("limit"); }]) {
+    assert.equal(await shortName(answering(bad), topic), "restaurant-predicts-food");
+  }
+  assert.equal(await shortName(answering(() => "../x"), "how?"), "script");
+});
+
 test("headless runs are limited to the film's files and tools", () => {
   const args = claudeArgs("/repo", { prompt: "p", model: "m", sessionId: null, access: "film" });
   assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
   const allowed = args.slice(args.indexOf("--allowedTools") + 1, args.indexOf("--disallowedTools"));
   assert.ok(allowed.includes("Edit(//repo/videos/**)"));
   assert.ok(args.slice(args.indexOf("--disallowedTools")).includes("Edit(//repo/videos/_house*/**)"));
+  assert.ok(allowed.includes("Bash(git -C /repo status *)") && args.includes("Bash(*.env)"));
   assert.ok(!allowed.some((rule) => /^(Bash|Edit|Write)$|sudo|push|git \*/.test(rule)));
   const script = claudeArgs("/repo", { prompt: "p", model: "m", sessionId: "s", access: "script" });
-  assert.ok(!script.some((arg) => arg.includes("Bash")), "a run that opens web pages can't run commands");
+  assert.ok(!script[script.indexOf("--tools") + 1]!.includes("Bash"), "a run that opens web pages can't run commands");
   assert.deepEqual(script.filter((arg) => arg.startsWith("Edit(")), ["Edit(//repo/videos/_scripts/**)", "Edit(//repo/videos/_house*/**)"]);
   assert.ok(script.includes("--allow-account-switch"));
   assert.equal(claudeEnv().CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1");
@@ -419,7 +547,7 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
   const { transcript_ok, expects, request, kind } = upgraded.get(1)!;

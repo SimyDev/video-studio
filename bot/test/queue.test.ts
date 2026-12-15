@@ -73,7 +73,7 @@ const gated = (status: JobStatus): Step => ({
 
 async function boot() {
   store = new JobStore(dbPath);
-  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir: root, dbPath, repoDir: root };
+  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir: root, dbPath, repoDir: root, nasPath: root };
   ({ bot, runner, publishCommands } = createBot(config, store, [gated("aligning"), gated("building"), gated("rendering_preview")]));
   await bot.init();
 }

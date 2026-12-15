@@ -17,6 +17,15 @@ export function kitEnv(): NodeJS.ProcessEnv {
   return { ...process.env, VIRTUAL_ENV: VENV, PATH: path };
 }
 
+/** The command ran and reported a failure. */
+export class CommandError extends Error {
+  code: number | null;
+  constructor(message: string, code: number | null) {
+    super(message);
+    this.code = code;
+  }
+}
+
 const KEEP = 4000;
 
 export interface CommandOptions {
@@ -80,7 +89,7 @@ export function runCommand(
       if (options.signal.aborted) reject(options.signal.reason);
       else if (code === 0) resolve();
       // The end of the output is where the actual error is.
-      else reject(new Error(output.trim().slice(-450) || `${command} stopped (${killedBy ?? `code ${code}`})`));
+      else reject(new CommandError(output.trim().slice(-450) || `${command} stopped (${killedBy ?? `code ${code}`})`, code));
     });
   });
 }
