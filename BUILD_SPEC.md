@@ -28,8 +28,9 @@ Telegram bot.
 2. The bot saves it on the USAB, checks it with ffprobe, and replies with its format and
    length plus **[Start] [Later]**.
 3. **Start** → the AI creates a film folder from the house film, aligns my recording
-   (word-level timings), builds the film with the `3d-animated-video` skill, checks its
-   review sheets, and renders a draft (`export.py --draft`).
+   (word-level timings), shows me the transcript to confirm (from phase 5), builds the film
+   with the `3d-animated-video` skill, checks its review sheets, and renders a draft
+   (`export.py --draft`).
 4. The bot sends the preview (v1) with **[Approve] [Changes] [Redo]**.
 5. I reply to a preview with feedback (e.g. "add a smooth pan at 0:32", "change the
    character to a woman with a hat"). The AI resumes the same session and makes v2.
@@ -117,8 +118,8 @@ Minimum tables:
 - Buttons: **[Start] [Later]** on receipt. **[Approve] [Changes] [Redo]** on every preview.
 - Feedback = a reply to a preview message, or the next text message after I tap **Changes**.
   Map messages to jobs using `preview_message_ids`.
-- Commands: `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel <slug>`,
-  `/disk` (free space).
+- Commands: `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel` (the running
+  job) or `/cancel <slug>`, `/disk` (free space).
 - Progress: keep one status message per job and edit it (aligning → building →
   rendering), instead of sending a new message per step.
 
@@ -140,14 +141,19 @@ Create these in phase 4, together with me. They must tell the AI to:
 - Add a line to `videos/index.md` when a video is approved.
 
 Headless runs get limited permissions: file edits inside the repo plus specific commands
-(`python3` for the kit's scripts, the C++ compiler, `ffmpeg`/`ffprobe`, `git`). No sudo,
-and no installs without asking me. Check the
+(`.venv/bin/python` for the kit's scripts and never the system `python3`, the C++ compiler,
+`ffmpeg`/`ffprobe`, `git`). No sudo, and no installs without asking me. Check the
 current Claude Code headless docs (code.claude.com/docs/en/headless) for the right
 permission and session-resume flags.
 
 ## Rendering
-- Previews: `python3 export.py --draft` (about a fifth of the final render time).
-- Final: `python3 export.py && python3 validate.py`, only after **Approve**. Check the
+- Every kit command runs with `~/video-studio/.venv/bin/python`. Anything the bot
+  starts, headless AI runs included, must use `kitEnv()` from `bot/src/command.ts`, which
+  puts the venv first on PATH.
+- With a recording, `voice.py` stops with an error if faster-whisper can't load, fails, or hears
+  no words. It never falls back to estimated timings.
+- Previews: `.venv/bin/python export.py --draft` (about a fifth of the final render time).
+- Final: `.venv/bin/python export.py && .venv/bin/python validate.py`, only after **Approve**. Check the
   `review/check-*.jpg` sheet it writes from the delivered MP4.
 - The kit was timed on an 8-core M2 (1.3–3.5 s of render per second of film). Measure the
   USAB in phase 3 and tell me the numbers. Don't let a render use all the memory.
@@ -207,7 +213,14 @@ permission and session-resume flags.
    skill's `plumber-schedule` example. It becomes `videos/_house`. Write CLAUDE.md /
    AGENTS.md here. **Don't automate building until I like this film.**
 5. **Headless build + preview:** engine interface, Claude Code headless, draft render,
-   send to Telegram.
+   send to Telegram. Before building:
+   - **Name hint:** pass the Telegram caption to Whisper (`hotwords` or `initial_prompt`; test
+     which works better) so it spells names right.
+   - **Transcript check:** after aligning, send me the full transcript with **[Looks right]
+     [Edit]**, and don't start building until I confirm. **Edit**: I send the corrected text. It
+     replaces the words and keeps the recording's timings, then I get the buttons again. Waiting
+     for my answer must not block other jobs in the queue.
+   *Test: a take that says "DeepRed" (phase 3 heard "deep red"), and one edited transcript.*
 6. **Iteration:** Changes / Redo / replies, session resume, version numbers, git commits,
    and `/script <topic>`.
 7. **Approve + archive:** final render, NAS copy, verify, delete local media, confirm.

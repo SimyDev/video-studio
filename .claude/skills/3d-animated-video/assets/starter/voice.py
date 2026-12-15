@@ -44,23 +44,28 @@ def speech(x, rate=16000):
     return [tuple(s) for s in out if s[1] - s[0] > .06]
 
 def transcribe(path):
-    """Words with times from a local recognizer, or None. voice/<name>.words.json is used first when
-    present: a list of {"word", "start", "end"} from any tool."""
+    """Words with times from faster-whisper. Stops the program if that fails, because a recording timed by
+    guesswork looks fine and plays out of sync. voice/<name>.words.json is used first when present: a list
+    of {"word", "start", "end"} from any tool."""
     ready = path.with_suffix('.words.json')
-    if ready.exists(): return [(w.get('word', w.get('text', '')), w['start'], w['end']) for w in json.loads(ready.read_text())]
+    if ready.exists():
+        words = [(w.get('word', w.get('text', '')), w['start'], w['end']) for w in json.loads(ready.read_text())]
+        return words or sys.exit(f'voice: {ready.name} has no words in it.')
     s = path.stat(); memo = path.parent / '.heard' / f'{path.stem}-{s.st_size}-{s.st_mtime_ns}.json'
     if memo.exists(): return [tuple(w) for w in json.loads(memo.read_text())]
     try: from faster_whisper import WhisperModel
-    except ImportError: return None
+    except ImportError as e:
+        sys.exit(f'voice: cannot time {path.name}, because {sys.executable} cannot load faster-whisper ({e}).\n'
+                 f'Run this with the Python that has it (a project .venv/bin/python), install it, or supply {ready.name}.')
     print(f'voice: aligning {path.name}', file=sys.stderr)
     try:
         try: model = WhisperModel('small', device='cpu', compute_type='int8', local_files_only=True)
         except Exception: model = WhisperModel('small', device='cpu', compute_type='int8')   # first use downloads about 480 MB
         got, _ = model.transcribe(str(path), word_timestamps=True, vad_filter=False)
         words = [(w.word, w.start, w.end) for s in got for w in s.words]
-        memo.parent.mkdir(exist_ok=True); memo.write_text(json.dumps(words)); return words
-    except Exception as e:
-        print(f'voice: recognizer failed ({e}). Using pauses instead.', file=sys.stderr); return None
+    except Exception as e: sys.exit(f'voice: faster-whisper failed on {path.name} ({type(e).__name__}: {e}).')
+    if not words: sys.exit(f'voice: faster-whisper heard no words in {path.name}. Is it the right recording?')
+    memo.parent.mkdir(exist_ok=True); memo.write_text(json.dumps(words)); return words
 
 def spread(words, spans):
     """Place words across spoken stretches in proportion to their estimated length."""
@@ -88,26 +93,6 @@ def align(words, heard):
         else: i += 1
     return times, hit
 
-def split_by_pauses(groups, x):
-    """No recognizer: choose the pauses that best match where each shot should end."""
-    spans = speech(x); want = np.cumsum([sum(seconds(w) for w in g) for g in groups]); first, last = spans[0][0], spans[-1][1]
-    want = first + want / want[-1] * (last - first); gaps = [(a[1], b[0]) for a, b in zip(spans, spans[1:])]; n = len(groups) - 1
-    assert len(gaps) >= n, f'found {len(gaps)} pauses but need {n}. Pause between shots, or record one file per shot.'
-    cost = lambda i, g: abs((g[0] + g[1]) / 2 - want[i]) - 2.2 * min(.9, g[1] - g[0])
-    best = {(-1, -1): (0, [])}
-    for i in range(n):
-        nxt = {}
-        for (_, j), (c, path) in best.items():
-            for k in range(j + 1, len(gaps) - (n - 1 - i)):
-                v = c + cost(i, gaps[k])
-                if (i, k) not in nxt or v < nxt[i, k][0]: nxt[i, k] = (v, path + [k])
-        best = nxt
-    cuts = [gaps[k] for k in min(best.values(), key=lambda v: v[0])[1]] if n else []; out = []; edges = [(0, first)] + cuts + [(last, last)]
-    for i, g in enumerate(groups):
-        lo, hi = edges[i][1], edges[i + 1][0]
-        out += spread(g, [(max(a, lo), min(b, hi)) for a, b in spans if b > lo and a < hi])
-    return out
-
 class Voice:
     def __init__(self, script, folder='voice', gap=.12, tail=1.3):
         """gap is the breath between shots, tail the hold after the last word."""
@@ -121,7 +106,7 @@ class Voice:
         files = {n: self._file(n) for n, t in self.script if isinstance(t, str)}; take = self._file('take')
         stamp = [(str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in [take, *files.values()] if p]
         stamp += [(str(p), p.stat().st_mtime_ns) for p in sorted(self.folder.glob('*.words.json'))] if self.folder.exists() else []
-        key = hashlib.sha1(json.dumps([self.script, stamp, self.gap, self.tail, 5]).encode()).hexdigest(); cache = self.folder / 'timing.json'
+        key = hashlib.sha1(json.dumps([self.script, stamp, self.gap, self.tail, 6]).encode()).hexdigest(); cache = self.folder / 'timing.json'
         if stamp and cache.exists():
             d = json.loads(cache.read_text())
             if d.get('key') == key: self.shots, self.words, self.notes, self.duration = d['shots'], d['words'], d['notes'], d['duration']; return
@@ -129,8 +114,7 @@ class Voice:
         spoken = [(n, t.split()) for n, t in self.script if isinstance(t, str)]
         if take:
             flat = [w for n, ws in spoken for w in ws]; x = decode(take, 16000); heard = transcribe(take)
-            if heard: times, hit = align(flat, heard); self._compare(flat, heard, hit, take.name)
-            else: times = split_by_pauses([ws for _, ws in spoken], x)
+            times, hit = align(flat, heard); self._compare(flat, heard, hit, take.name)
             i = 0; bounds = []
             for n, ws in spoken: bounds.append((n, ws, times[i:i + len(ws)])); i += len(ws)
             for k, (n, ws, ts) in enumerate(bounds):   # cut just ahead of the first word of each shot
@@ -143,8 +127,7 @@ class Voice:
             if not files[n]: continue
             x = decode(files[n], 16000); spans = speech(x); assert spans, f'{files[n].name} is silent'
             heard = transcribe(files[n]); lo, hi = max(0, spans[0][0] - .06), min(len(x) / 16000, spans[-1][1] + .10)
-            if heard: ts, hit = align(ws, heard); self._compare(ws, heard, hit, files[n].name)
-            else: ts = spread(ws, spans)
+            ts, hit = align(ws, heard); self._compare(ws, heard, hit, files[n].name)
             clips[n] = (str(files[n]), lo, hi, [(max(0, a - lo), max(0, b - lo)) for a, b in ts], .10, self.gap)
         t = 0.; self.shots = {}; self.words = []
         for n, text in self.script:

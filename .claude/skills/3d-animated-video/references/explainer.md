@@ -96,7 +96,7 @@ SHOTS = [Shot('hook', V.start('hook'), ...), Shot('closest', V.start('closest'),
 Define `V` above `CUES`, `SHOTS` and `SFX`. Never type a time in a narrated film. Use `V.start`, `V.end`, `V.said(shot, word, nth=1, after=False)`, so the recording can retime everything.
 
 - **Recordings**: `voice/take.*` holds everything. `voice/<shot>.*` overrides one shot, for redoing a fluffed line.
-- **Alignment**: uses `faster-whisper` if installed (`pip install faster-whisper`, about 480 MB of model on first use, runs locally). Without it, shots are split at the longest pauses and words are placed by estimate. Any other tool's output works as `voice/take.words.json`, a list of `{"word","start","end"}`.
+- **Alignment**: a recording needs `faster-whisper` (`pip install faster-whisper`, about 480 MB of model on first use, runs locally). If it is missing or fails, `voice.py` stops with an error and never falls back to estimates. Any other tool's output works as `voice/take.words.json`, a list of `{"word","start","end"}`.
 - **Ad-libs**: if the notes show the speaker changed words, update the script to what was said so subtitles match. The take is right, the script is wrong.
 - **Mouths**: `p.mouth = ch[VOICE]` moves a character with the narration. Use it only when that character is the narrator.
 - **Mix**: narrated films are mastered to -14 LUFS, music steps back under speech. `MUSIC = .35` in `film.py` lowers the bed further, default .5.

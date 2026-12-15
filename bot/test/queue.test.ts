@@ -88,6 +88,9 @@ async function until(check: () => boolean) {
 const from = { id: ME, is_bot: false, first_name: "x" };
 const chatInfo = { id: ME, type: "private", first_name: "x" };
 
+/** Status messages arrive in the background, so they're never the reply to a command. */
+const isStatusMessage = (text: string) => /^\S+\n\n(⏳|✅|🕒|❌|🚫)/.test(text);
+
 async function text(message: string): Promise<string> {
   const start = calls.length;
   const entities = [{ type: "bot_command", offset: 0, length: message.split(" ")[0]!.length }];
@@ -95,7 +98,7 @@ async function text(message: string): Promise<string> {
     update_id: ++nextId,
     message: { message_id: ++nextId, date: 0, chat: chatInfo, from, text: message, entities },
   } as any);
-  return calls.slice(start).filter((c) => c.method === "sendMessage").map((c) => c.body.text).at(-1) ?? "";
+  return calls.slice(start).filter((c) => c.method === "sendMessage").map((c) => c.body.text).filter((t) => !isStatusMessage(t)).at(-1) ?? "";
 }
 
 async function tap(data: string): Promise<string> {
@@ -172,6 +175,17 @@ test("cancelling the running job starts the next one", async () => {
   await until(() => running[0]?.slug === "2026-12-15_b");
   await until(() => statusMessage(a).includes("🚫"));
   assert.equal(status(a), "cancelled");
+});
+
+test("a plain /cancel cancels the running job, and asks when nothing is running", async () => {
+  const [a, b] = [add("a"), add("b")];
+  assert.match(await text("/cancel"), /Which one/);
+  await tap(`start:${a}`);
+  await tap(`start:${b}`);
+  await until(() => running.length === 1);
+  assert.match(await text("/cancel"), /^Cancelled 2026-12-15_a\./);
+  assert.equal(status(a), "cancelled");
+  await until(() => running[0]?.slug === "2026-12-15_b");
 });
 
 test("a cancelled job can be started again straight away", async () => {

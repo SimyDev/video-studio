@@ -1,5 +1,5 @@
 import type { Job, JobStatus, JobStore } from "./jobs.ts";
-import type { Step } from "./steps.ts";
+import type { Outbox, Step } from "./steps.ts";
 
 export interface RunnerEvents {
   onChange(jobId: number): void;
@@ -13,15 +13,17 @@ export class Runner {
   #steps: Step[];
   #statusAfter: JobStatus;
   #events: RunnerEvents;
+  #outbox: Outbox;
   #busy = false;
   #stopped = false;
   #current: { id: number; abort: AbortController } | null = null;
 
-  constructor(store: JobStore, steps: Step[], statusAfter: JobStatus, events: RunnerEvents) {
+  constructor(store: JobStore, steps: Step[], statusAfter: JobStatus, events: RunnerEvents, outbox: Outbox) {
     this.#store = store;
     this.#steps = steps;
     this.#statusAfter = statusAfter;
     this.#events = events;
+    this.#outbox = outbox;
   }
 
   /** Call once at startup. Picks up whatever a restart interrupted. */
@@ -69,7 +71,7 @@ export class Runner {
       status = step.status;
       this.#events.onChange(job.id);
       try {
-        await step.run(job, abort.signal);
+        await step.run(job, abort.signal, this.#outbox);
       } catch (error) {
         if (abort.signal.aborted) return;
         const message = error instanceof Error ? error.message : String(error);

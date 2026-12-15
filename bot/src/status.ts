@@ -29,7 +29,7 @@ export function statusText(job: Job): string {
       return `${job.slug}\n\n🚫 Cancelled`;
     case "received":
       // Only reached after the placeholder steps. Goes away in phase 5.
-      return `${job.slug}\n\n✅ Test run finished. No video was made: the real steps aren't built yet. The recording is saved for later.`;
+      return `${job.slug}\n\n✅ Test run finished. No video about your topic was made: that comes in phase 5. The recording is saved for later.`;
     default:
       return `${job.slug}\n\n${label(job.status)}`;
   }

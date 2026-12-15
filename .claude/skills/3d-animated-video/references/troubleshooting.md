@@ -47,7 +47,9 @@
 | `pixelfont.py has no glyph` | Add seven rows of five bits |
 | Voice notes say little of the script was recognized | Wrong file, or the script changed after recording. Update the script in `film.py` to what was said |
 | `"word" is not said` | The cue names a word no longer in that shot's script |
-| Cuts land inside words | No recognizer and short pauses. Install faster-whisper, or record one file per shot |
+| `cannot load faster-whisper` | Wrong Python, or not installed. Use the project's `.venv/bin/python`, or supply `voice/take.words.json` |
+| `faster-whisper failed on` | The error in brackets is the cause. `metadata_errors` means PyAV is too new: install `av==18.1.1` |
+| Cuts land inside words | Pauses between shots are too short. Pause longer, or record one file per shot |
 | Score is wrong length or fails | Run `python3 score.py`. It is quick and names the line |
 | Encode fails | `ffmpeg -encoders | grep 264`. The build needs libx264 |
 | Grain differs between runs | It should not. Frames are deterministic. Look for `rand` or static state in `scene.hpp` |

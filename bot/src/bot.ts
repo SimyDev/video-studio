@@ -1,8 +1,8 @@
 import { mkdir, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join, parse } from "node:path";
-import { Bot, type Context, GrammyError, InlineKeyboard } from "grammy";
+import { Bot, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
 import type { Config } from "./config.ts";
-import { CANCELLABLE, type Job, type JobStatus, type JobStore, STARTABLE } from "./jobs.ts";
+import { CANCELLABLE, type Job, type JobStatus, type JobStore, RUNNING, STARTABLE } from "./jobs.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
 import { NotAudioError, probeAudio } from "./probe.ts";
@@ -16,7 +16,8 @@ const HELP = `Send me a voiceover as a file, with the topic as the caption.
 /queue: everything waiting or saved
 /status: what's running now
 /go <slug>: start a saved one
-/cancel <slug>: cancel one
+/cancel: cancel what's running
+/cancel <slug>: cancel any other one
 /disk: free space
 
 Part of the slug is enough, like /go doordash.`;
@@ -44,6 +45,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
         .catch((e) => logError(config, e));
     },
     onCrash: (error) => logError(config, error),
+  }, {
+    text: async (text) => void (await bot.api.sendMessage(chatId, text)),
+    image: async (path, caption) => void (await bot.api.sendPhoto(chatId, new InputFile(path), { caption })),
   });
 
   // Everything below this only runs for the allowed chat.
@@ -74,7 +78,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
   });
 
   bot.command("cancel", async (ctx) => {
-    const job = await pickJob(ctx, "cancel", CANCELLABLE);
+    // Only one job ever runs, so a plain /cancel can only mean that one.
+    const running = ctx.match.trim() ? undefined : store.withStatus(...RUNNING)[0];
+    const job = running ?? (await pickJob(ctx, "cancel", CANCELLABLE));
     if (!job) return;
     if (!store.transition(job.id, CANCELLABLE, "cancelled")) {
       await ctx.reply(`${job.slug} can't be cancelled any more.`);

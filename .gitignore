@@ -1,3 +1,12 @@
 .env
 node_modules/
 .DS_Store
+.venv/
+__pycache__/
+
+# Film folders: code goes in git, media and compiled files don't.
+videos/*/voice/
+videos/*/out/
+videos/*/review/
+videos/*/film.gen.hpp
+videos/*/*.so

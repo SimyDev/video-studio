@@ -1,0 +1,6 @@
+# Film kit Python packages. Install into .venv, never system-wide.
+faster-whisper==1.2.1
+numpy==2.5.5
+pillow==13.0.0
+# faster-whisper 1.2.1 fails on every recording with av 19, which dropped an option it uses.
+av==18.1.1
