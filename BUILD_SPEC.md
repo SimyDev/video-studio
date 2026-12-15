@@ -7,6 +7,9 @@ Telegram bot.
 
 - What the channel is about: `memory/channel.md`
 - My confirmed style rules: `memory/preferences.md`
+- How films are made: the `3d-animated-video` skill in `.claude/skills/` (my own tested
+  kit: C++ software renderer + Python, no GPU, no Remotion). Read its SKILL.md before
+  phase 3. Where the skill and `memory/` disagree on channel rules, `memory/` wins.
 
 ## How to work through this spec
 - Build **one phase at a time** (see "Phases" at the bottom). At the end of each phase,
@@ -24,8 +27,9 @@ Telegram bot.
    the topic as the caption (e.g. "doordash drivers").
 2. The bot saves it on the USAB, checks it with ffprobe, and replies with its format and
    length plus **[Start] [Later]**.
-3. **Start** → transcribe (word-level timings) → AI builds the video in this Remotion
-   project → half-resolution preview render.
+3. **Start** → the AI creates a film folder from the house film, aligns my recording
+   (word-level timings), builds the film with the `3d-animated-video` skill, checks its
+   review sheets, and renders a draft (`export.py --draft`).
 4. The bot sends the preview (v1) with **[Approve] [Changes] [Redo]**.
 5. I reply to a preview with feedback (e.g. "add a smooth pan at 0:32", "change the
    character to a woman with a hat"). The AI resumes the same session and makes v2.
@@ -35,15 +39,23 @@ Telegram bot.
 7. The bot suggests 0–3 preference "lessons" from this video's feedback. I confirm or
    skip each one. Only confirmed ones go into `memory/preferences.md`.
 
+**Two ways to start a video:**
+- **Voiceover first** (the flow above): I record from my own script. The AI transcribes the
+  take and writes the film's `Voice` entries from what I actually said, split into shots.
+- **Script first** (optional, from phase 6 on): `/script <topic>` → the AI drafts a script
+  following the skill's `references/explainer.md` structure, with a fact-check list and
+  links → I edit it, record it and send the take. Same flow from step 2.
+
 ## Components
 | Part | Choice | Notes |
 |---|---|---|
 | Language | TypeScript on Node 22 | My main stack |
 | Telegram bot | grammY | Long polling, pointed at the local Bot API server |
 | Local Bot API server | Docker, `--local` mode | Removes the 20 MB bot download limit and allows uploads up to 2000 MB. Needs `api_id` + `api_hash` from my.telegram.org. Follow Telegram's steps for moving a bot from the cloud API to a local server. |
-| Transcription | whisper.cpp | Prefer Remotion's own whisper.cpp tooling if it fits. Must give word-level timestamps. Also produces `captions.srt`. |
-| Video | Remotion (this repo) | One shared project. Each video is a folder under `videos/` with its own composition. Shared parts live in `kit/`. |
-| AI engine | Claude Code, headless (`claude -p`) | Behind an `Engine` interface so Codex (`codex exec`, GPT-6.3 Astra) can be added later. Save the session ID per job and resume it for feedback. |
+| Video | `3d-animated-video` skill | C++17 software renderer + Python (NumPy, Pillow) + FFmpeg with libx264. CPU only. Each video is a film folder made by the skill's `new_film.py`. |
+| Voice alignment | the skill's `voice.py` | Uses `faster-whisper` ("small" model, CPU, int8, ~480 MB download on first use) for word timings. Subtitles are rendered by the kit. |
+| Caption fonts | fontconfig fallbacks | The kit looks for macOS fonts first, then `fc-match` fallbacks listed in `fonts.py`. Install the fallback fonts for the house look on the USAB so captions match my Mac renders. |
+| AI engine | Claude Code, headless (`claude -p`) | Behind an `Engine` interface so Codex (`codex exec`, GPT-6.3 Astra) can be added later. Save the session ID per job and resume it for feedback. Model: Opus 5.5 for first builds and redos, Sonnet 5.5 for small changes. |
 | Job tracking | SQLite (better-sqlite3) | `~/video-data/jobs.db` |
 | Media checks | ffprobe / ffmpeg | |
 | Services | systemd | Units for the bot and the Bot API server, timers for backup and cleanup. Everything must come back after a reboot. |
@@ -53,28 +65,35 @@ Telegram bot.
 ~/video-studio/                 ← this repo, code only (pushed to private GitHub)
 ├── BUILD_SPEC.md
 ├── CLAUDE.md / AGENTS.md       ← how to build a video (Claude / Codex); same rules
+├── .claude/skills/3d-animated-video/   ← the film kit (skill, starter, examples)
 ├── memory/
 │   ├── channel.md              ← what the channel is
 │   ├── preferences.md          ← my confirmed taste rules (read every run)
 │   └── feedback-log.md         ← every request + what changed (history)
-├── kit/                        ← shared components, themes, 3D building blocks
 ├── videos/
 │   ├── index.md                ← one line per past video
-│   └── 2026-12-15_doordash-drivers/
-│       ├── scenes.tsx
-│       ├── transcript.json
-│       └── notes.md            ← brief, feedback, version history
+│   ├── _house/                 ← the channel's house film: look, palette, host, toy box
+│   └── 2026-12-15_doordash-drivers/   ← new_film.py ... --from videos/_house
+│       ├── film.py, scene.hpp, art.py, ...   ← code (in git)
+│       ├── notes.md            ← brief, feedback, version history
+│       ├── voice/              ← my recording        (gitignored)
+│       ├── out/                ← draft + final MP4s  (gitignored)
+│       └── review/             ← contact sheets      (gitignored)
 └── bot/                        ← Telegram bot + job runner
 
-~/video-media/<slug>/           ← NOT in git. Voiceover, previews, renders. Emptied after archive.
+~/video-media/<slug>/           ← NOT in git. Incoming voiceover before a job starts.
 ~/video-data/jobs.db            ← NOT in git. Job state.
 ```
 
-Use **one** shared `node_modules`. Never create a separate Remotion project per video
-(the USAB has a 256 GB SSD).
+- New videos always start from the house film: `new_film.py videos/<slug> --from videos/_house`.
+  Never edit an approved film's folder to make the next one.
+- When a prop or the host gets used twice, move it into `_house` (its `props.hpp`), so
+  every later film starts with it.
+- `.gitignore` must cover each film's `voice/`, `out/`, `review/` and the compiled engine
+  files. Film folders themselves are small; only media gets big.
 
 ## Job states
-`received → queued → transcribing → building → rendering_preview → awaiting_review`
+`received → queued → aligning → building → rendering_preview → awaiting_review`
 `→ (changes_requested → building → …) → approved → rendering_final → archiving → archived`
 
 - Any step can go to `failed`: the bot sends me the step, a short error excerpt and **[Retry]**.
@@ -100,17 +119,20 @@ Minimum tables:
   Map messages to jobs using `preview_message_ids`.
 - Commands: `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel <slug>`,
   `/disk` (free space).
-- Progress: keep one status message per job and edit it (transcribing → building →
+- Progress: keep one status message per job and edit it (aligning → building →
   rendering), instead of sending a new message per step.
 
 ## Building a video (rules for CLAUDE.md / AGENTS.md)
 Create these in phase 4, together with me. They must tell the AI to:
+- Use the `3d-animated-video` skill and follow its process, including looking at the
+  review sheets it renders before sending me anything.
 - Read `memory/preferences.md` and `memory/channel.md` on every run.
-- Check `videos/index.md` for similar past videos, and reuse `kit/` components first.
-- Work only inside `videos/<slug>/`, unless improving `kit/` (and say so when it does).
-- Time scenes to the transcript's word timings.
-- Output 1080×1920, 30 fps. The video length matches the voiceover length.
-- Treat timestamps in feedback ("at 0:32") as frames: seconds × fps.
+- Check `videos/index.md` for similar past videos, and reuse props from `videos/_house` first.
+- Work only inside `videos/<slug>/`, unless improving `_house` (and say so when it does).
+- Put my take in `videos/<slug>/voice/take.<ext>` and never type a time: hang every
+  movement on a spoken word (`V.said`, `V.start`), as the skill says.
+- Output 1080×1920, 24 fps. The video length matches the voiceover length.
+- Treat timestamps in feedback ("at 0:32") as times in the film: find the shot and cue there.
 - After each version: `git commit -m "<slug> vN: <summary>"`, and add an entry to
   `videos/<slug>/notes.md` and `memory/feedback-log.md`.
 - On **Redo**: start a new session, keep the transcript and voiceover, and read
@@ -118,14 +140,17 @@ Create these in phase 4, together with me. They must tell the AI to:
 - Add a line to `videos/index.md` when a video is approved.
 
 Headless runs get limited permissions: file edits inside the repo plus specific commands
-(`npx remotion`, `git`, `ffprobe`). No sudo, and no installs without asking me. Check the
+(`python3` for the kit's scripts, the C++ compiler, `ffmpeg`/`ffprobe`, `git`). No sudo,
+and no installs without asking me. Check the
 current Claude Code headless docs (code.claude.com/docs/en/headless) for the right
 permission and session-resume flags.
 
 ## Rendering
-- Previews: half resolution (scale 0.5) for speed.
-- Final: full 1080×1920 at high quality, only after **Approve**.
-- Tune render concurrency to the USAB's CPU and RAM. Don't let a render use all the memory.
+- Previews: `python3 export.py --draft` (about a fifth of the final render time).
+- Final: `python3 export.py && python3 validate.py`, only after **Approve**. Check the
+  `review/check-*.jpg` sheet it writes from the delivered MP4.
+- The kit was timed on an 8-core M2 (1.3–3.5 s of render per second of film). Measure the
+  USAB in phase 3 and tell me the numbers. Don't let a render use all the memory.
 
 ## NAS archive
 - Unraid share `video-archive` (private SMB). User `usab` has read/write. Mounted at
@@ -134,13 +159,14 @@ permission and session-resume flags.
 - Archive only on approval:
   ```
   video-archive/YYYY-MM/YYYY-MM-DD_<slug>/
-    final.mp4, voiceover.<ext>, captions.srt, thumbnail.png, transcript.json,
-    post.md   ← caption + hashtags, ready for upload automation later
+    final.mp4, voiceover.<ext>, words.json (timings), thumbnail.jpg (first frame),
+    check.jpg (contact sheet), post.md   ← caption + hashtags for upload automation later
   ```
-- Copy, verify (size + checksum), then delete local media. If the NAS can't be reached,
-  keep the files, retry every 30 minutes, and tell me.
-- Never archive old preview versions. They can be recreated from git + the voiceover.
-- To re-edit an archived video later, copy its voiceover back from the NAS.
+- Copy, verify (size + checksum), then delete the film's `voice/`, `out/` and `review/`
+  and the job's `~/video-media/<slug>/`. If the NAS can't be reached, keep the files,
+  retry every 30 minutes, and tell me.
+- Never archive old drafts. They can be recreated from git + the voiceover.
+- To re-edit an archived video later, copy its voiceover back from the NAS into `voice/`.
 
 ## Learning memory
 - `memory/preferences.md`: short, confirmed rules only. Read on every run.
@@ -171,15 +197,21 @@ permission and session-resume flags.
    to `~/video-media/<slug>/`, replies with the ffprobe report. `/disk`.
    *Test: send a file from my phone and from my laptop.*
 2. **Jobs + queue:** SQLite, states, [Start]/[Later], status message, `/queue`, `/cancel`.
-3. **Transcription:** word timings + `captions.srt`.
-   *Test: the bot sends back a transcript excerpt.*
-4. **Studio kit (interactive, not automated):** build one video by hand with me in
-   Claude Code to set the look, the `kit/` components and the CLAUDE.md rules.
-   **Don't automate building until I like this video.**
-5. **Headless build + preview:** engine interface, Claude Code headless, preview render,
+3. **Film kit on Linux:** install the toolchain (g++, FFmpeg with libx264, NumPy, Pillow,
+   fontconfig, `faster-whisper` in a venv) and the caption fallback fonts. Run the skill's
+   `new_film.py` demo to prove it renders. Run `voice.py` alignment on a test take.
+   Measure render speed.
+   *Test: the bot sends back a transcript excerpt and the demo's contact sheet.*
+4. **House film (interactive, not automated):** with me, pick the house look (my Astra style
+   guide shows the kit's eight looks), then build one full film by hand, starting from the
+   skill's `plumber-schedule` example. It becomes `videos/_house`. Write CLAUDE.md /
+   AGENTS.md here. **Don't automate building until I like this film.**
+5. **Headless build + preview:** engine interface, Claude Code headless, draft render,
    send to Telegram.
-6. **Iteration:** Changes / Redo / replies, session resume, version numbers, git commits.
+6. **Iteration:** Changes / Redo / replies, session resume, version numbers, git commits,
+   and `/script <topic>`.
 7. **Approve + archive:** final render, NAS copy, verify, delete local media, confirm.
 8. **Learning memory:** suggest → confirm → update preferences.
 9. **Housekeeping:** backups, cleanup, disk guard, systemd. Survives a reboot.
-10. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface.
+10. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
+    `astra-3d-custom` Codex skills are the starting point for its instructions.
