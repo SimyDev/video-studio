@@ -1,0 +1,15 @@
+# Notes: _house
+
+**Brief.** House film in clay from the existing DoorDash take (`~/video-media/2026-12-15_doordash`). Test film, not for publishing. The words are exactly what was said; the long script in `videos/_scripts/doordash-dispatch.md` is for the first real video.
+
+**Voiceover.** 32.5 s take, 31.6 s in the film.
+- The line "along with the pay and distance" was started twice in the take. The film uses the second, clean try: `voice/pay.wav` is 21.85–23.25 s of the take, and the kit uses it for the `pay` shot because of its name. **Don't delete it.**
+- Whisper heard "paying distance". Set to "pay and distance" from the sentence's meaning.
+- `voice/` is not in git. To rebuild it: copy the take to `voice/take.wav`, transcribe with the hint "DoorDash, DeepRed", cut `pay.wav` again as above (`ffmpeg -ss 21.85 -to 23.25`), and write `pay.words.json` with (seconds in the clip): along 0.10–0.30, with 0.30–0.46, the 0.46–0.53, pay 0.53–0.71, and 0.71–0.79, distance 0.79–1.27.
+
+**Invented, for illustration.** The $13 order, $8.50 pay and 3.2 miles (labelled "example" on screen), the drivers, and the ranking on the podium.
+
+**Needs checking before any version is published.** The take says the order "goes to the next best driver" after a pass, and the film shows a 1-2-3 podium. No source was found for a ranked list; the long script says "someone else" instead (see its fact-check table).
+
+## Versions
+- **v1**, 2026-12-15. First full film. 17 shots. Approved as the house look.

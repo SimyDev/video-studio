@@ -87,7 +87,9 @@ Telegram bot.
 ~/video-data/jobs.db            ← NOT in git. Job state.
 ```
 
-- New videos always start from the house film: `new_film.py videos/<slug> --from videos/_house`.
+- New videos start from the house film by default: `new_film.py videos/<slug> --from videos/_house`.
+  If my caption, script or feedback asks for a different look, host or setting, that wins. I may add
+  other house films later (`videos/_house-<name>`, for example a blueprint one) and pick one per video.
   Never edit an approved film's folder to make the next one.
 - When a prop or the host gets used twice, move it into `_house` (its `props.hpp`), so
   every later film starts with it.

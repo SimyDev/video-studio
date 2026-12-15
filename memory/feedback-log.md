@@ -1,0 +1,6 @@
+# Feedback log
+
+Every request and what changed, newest last. History only, not rules: see `preferences.md` for those.
+
+## _house (house film)
+- 2026-12-15, v1. Asked for: clay look, built from the existing 32-second DoorDash take as a test film, not for publishing. Host: friendly clay character, short curly dark hair, round glasses, mustard overshirt, first and last shots only. Built: 17 shots, 31.6 s. **Approved.** Also asked: `_house` is the default, not a requirement, and other house films may follow. Written into `AGENTS.md`.
