@@ -9,11 +9,11 @@ import Database from "better-sqlite3";
 export type JobStatus =
   | "received" | "queued" | "aligning" | "awaiting_transcript" | "building" | "rendering_preview" | "awaiting_review"
   | "changes_requested" | "approved" | "rendering_final" | "archiving" | "archived"
-  | "writing" | "script_ready" | "waiting_for_nas" | "failed" | "cancelled" | "abandoned";
+  | "learning" | "writing" | "script_ready" | "waiting_for_nas" | "failed" | "cancelled" | "abandoned";
 
 /** A worker is busy with the job. Only one job is ever in one of these. */
 export const RUNNING: JobStatus[] = [
-  "aligning", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving",
+  "aligning", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving", "learning",
 ];
 /** Waiting for the owner, not for the queue. */
 export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_review", "script_ready"];
@@ -21,9 +21,9 @@ export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_review", "
 const ASKABLE: JobStatus[] = ["awaiting_review", "script_ready", "cancelled"];
 /** Start, Retry and /go work from these. */
 export const STARTABLE: JobStatus[] = ["received", "failed", "cancelled", "waiting_for_nas"];
-/** Not while archiving: that deletes files once they're safe on the NAS. */
+/** Not while archiving, which deletes files once they're safe on the NAS, or in the short step after it. */
 export const CANCELLABLE: JobStatus[] = [
-  "received", "queued", ...RUNNING.filter((status) => status !== "archiving"), ...WAITING, "waiting_for_nas", "failed",
+  "received", "queued", ...RUNNING.filter((status) => status !== "archiving" && status !== "learning"), ...WAITING, "waiting_for_nas", "failed",
 ];
 
 /** Something the owner asked for after seeing a version. Kept until the new version exists. */
@@ -36,8 +36,19 @@ export interface Request {
   undo: boolean;
 }
 
+/** A general rule the AI suggested. It only counts once the owner taps Remember. */
+export interface Lesson {
+  id: number;
+  job_id: number;
+  section: string;
+  rule: string;
+  why: string;
+  status: "suggested" | "remembered" | "skipped";
+  created_at: string;
+}
+
 /** What's left to do for an approved video, in order. */
-export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean"] as const;
+export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean", "learn", "done"] as const;
 export type ApprovedStage = (typeof APPROVED_STAGES)[number];
 
 /** What the owner's next text message is for. */
@@ -138,6 +149,19 @@ const MIGRATION_4 = `
   PRAGMA user_version = 4;
 `;
 
+const MIGRATION_5 = `
+  CREATE TABLE lessons (
+    id INTEGER PRIMARY KEY,
+    job_id INTEGER NOT NULL REFERENCES jobs (id),
+    section TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    why TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'suggested' CHECK (status IN ('suggested', 'remembered', 'skipped')),
+    created_at TEXT NOT NULL
+  );
+  PRAGMA user_version = 5;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -151,7 +175,7 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
@@ -249,7 +273,7 @@ export class JobStore {
   requestVersion(id: number, kind: Request["kind"], text: string): boolean {
     return this.#db.transaction(() => {
       const job = this.get(id);
-      if (!job || job.current_version === 0) return false;
+      if (!job || job.current_version === 0 || job.nas_path) return false;
       const old = requestOf(job);
       const adds = old !== null && kind === old.kind && ((job.status === "queued" && !old.started) || job.status === "failed");
       // The final render can fail in a way that only a change to the film fixes.
@@ -290,6 +314,44 @@ export class JobStore {
   /** The files are safe on the NAS. From here on, only the local ones are left to delete. */
   setArchived(id: number, path: string): void {
     this.#db.prepare("UPDATE jobs SET nas_path = ?, approved = 'clean' WHERE id = ?").run(path, id);
+  }
+
+  /** Queues another look for lessons in an archived video's feedback. */
+  learnAgain(id: number): boolean {
+    return this.#db.transaction(() => {
+      if (!this.transition(id, ["archived"], "queued")) return false;
+      this.setStage(id, "learn");
+      return true;
+    })();
+  }
+
+  /** What the owner asked for after seeing a version, newest first. */
+  feedback(): (Pick<Version, "job_id" | "version" | "kind" | "feedback_text"> & Pick<Job, "slug">)[] {
+    return this.#db
+      .prepare(
+        `SELECT job_id, version, versions.kind, feedback_text, slug FROM versions JOIN jobs ON jobs.id = job_id
+         WHERE versions.kind != 'initial' ORDER BY versions.created_at DESC`,
+      )
+      .all() as ReturnType<JobStore["feedback"]>;
+  }
+
+  addLesson(jobId: number, { section, rule, why }: Pick<Lesson, "section" | "rule" | "why">): void {
+    this.#db
+      .prepare("INSERT INTO lessons (job_id, section, rule, why, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(jobId, section, rule, why, now());
+  }
+
+  lesson(id: number): Lesson | undefined {
+    return this.#db.prepare("SELECT * FROM lessons WHERE id = ?").get(id) as Lesson | undefined;
+  }
+
+  lessons(): Lesson[] {
+    return this.#db.prepare("SELECT * FROM lessons ORDER BY id").all() as Lesson[];
+  }
+
+  /** Returns false if it was already answered. */
+  answerLesson(id: number, from: Lesson["status"], to: Lesson["status"]): boolean {
+    return this.#db.prepare("UPDATE lessons SET status = ? WHERE id = ? AND status = ?").run(to, id, from).changes === 1;
   }
 
   updateRequest(id: number, changes: Partial<Request>): void {

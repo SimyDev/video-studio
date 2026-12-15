@@ -162,3 +162,32 @@ Short bullets: whether to turn on the AI-content label, and claims \`notes.md\` 
 
 ${ALONE} You can read files, and write only those two. The bot commits them. ${REFUSED} Reply with one short sentence when you're done.`;
 }
+
+/** Asks for general rules worth keeping. It can't change anything: the answer goes to the owner as suggestions. */
+export function lessonsPrompt(about: { slug: string; feedback: string[]; others: string[]; preferences: string; skipped: string[] }): string {
+  const list = (items: string[]) => items.map((item) => `- ${item.replace(/\s+/g, " ")}`).join("\n") || "(none)";
+  return `I approved the video \`${about.slug}\`. Look at what I asked for along the way, and suggest 0 to 3 general rules about my taste that would make the first version of future videos better.
+
+<feedback_on_this_video>
+${list(about.feedback)}
+</feedback_on_this_video>
+
+<my_feedback_on_other_videos_and_scripts>
+${list(about.others)}
+</my_feedback_on_other_videos_and_scripts>
+
+<my_confirmed_rules>
+${about.preferences}
+</my_confirmed_rules>
+
+<rules_i_already_turned_down>
+${list(about.skipped)}
+</rules_i_already_turned_down>
+
+A change I ask for on one video is usually not a rule. Suggest one only if it plainly says something about every video, or if I've asked for the same kind of thing before. Never guess why I asked for something. If nothing qualifies, suggest nothing: that's a good and common answer. Each rule has to come from feedback on this video, be new compared with my confirmed rules, and not repeat one I turned down.
+
+Write a rule as one short, specific sentence that someone building a video can follow, without naming this video. Put it under one of the headings in my confirmed rules, or a new short one if none fits.
+
+Reply with only this JSON:
+{"lessons": [{"section": "<heading>", "rule": "<the rule>", "why": "<my feedback it comes from, quoted, with how often I asked>"}]}`;
+}

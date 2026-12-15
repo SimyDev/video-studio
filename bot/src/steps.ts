@@ -6,8 +6,9 @@ import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
 import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf } from "./jobs.ts";
+import { parseLessons, PREFERENCES } from "./lessons.ts";
 import {
-  changePrompt, continuePrompt, firstBuildPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
+  changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
 } from "./prompts.ts";
 import { parseScript } from "./script.ts";
 import { readWords, transcriptText } from "./transcript.ts";
@@ -18,6 +19,10 @@ export interface Outbox {
   preview(jobId: number, path: string): Promise<void>;
   /** Sends the final video with its post text. Never fails: the NAS gets the video either way. */
   final(jobId: number, video: string, sheet: string): Promise<void>;
+  /** Says that the video is on the NAS. Never fails. */
+  archived(jobId: number): Promise<void>;
+  /** Shows the job's unanswered lessons, or why there are none. Never fails. */
+  lessons(jobId: number, error?: unknown): Promise<void>;
 }
 
 /** Nothing is wrong with the job, but the NAS can't take it now. It's tried again later. */
@@ -37,7 +42,11 @@ export interface Step {
   waitAs?: JobStatus;
 }
 
-/** For first builds, redos and scripts. */
+const LESSONS_LIMIT_MS = 5 * 60_000;
+/** How much earlier feedback the AI sees when it looks for patterns. */
+const OTHER_FEEDBACK = 60;
+
+/** For first builds, redos, scripts and lessons. */
 const BIG_MODEL = "claude-opus-5-5";
 /** For changes. */
 const SMALL_MODEL = "claude-sonnet-5-5";
@@ -238,8 +247,8 @@ export function createSteps(
   const archiving: Step = {
     status: "archiving",
     approved: true,
-    waitAs: "archived",
-    async run(job, signal) {
+    done: (job) => past(job, "clean"),
+    async run(job, signal, outbox) {
       const film = filmDir(job);
       const folder = join(job.slug.slice(0, 7), job.slug);
       if (job.approved !== "clean") {
@@ -264,8 +273,55 @@ export function createSteps(
       for (const name of ["voice", "out", "review"]) await rm(join(film, name), { recursive: true, force: true });
       const media = dirname(job.voiceover_path);
       if (basename(media) === job.slug) await rm(media, { recursive: true, force: true });
+      await outbox.archived(job.id);
+      store.setStage(job.id, "learn");
     },
   };
+
+  const learning: Step = {
+    status: "learning",
+    approved: true,
+    waitAs: "archived",
+    done: (job) => past(job, "learn"),
+    async run(job, signal, outbox) {
+      // The video is finished. Whatever goes wrong here must not make it look failed.
+      let problem: unknown;
+      try {
+        await suggestLessons(job, AbortSignal.any([signal, AbortSignal.timeout(LESSONS_LIMIT_MS)]));
+      } catch (error) {
+        signal.throwIfAborted();
+        problem = error;
+      }
+      await outbox.lessons(job.id, problem);
+      store.setStage(job.id, "done");
+    },
+  };
+
+  async function suggestLessons(job: Job, signal: AbortSignal): Promise<void> {
+    const lessons = store.lessons();
+    // Asked before and not answered yet: show those again.
+    if (lessons.some((lesson) => lesson.job_id === job.id && lesson.status === "suggested")) return;
+    const all = store.feedback().filter((version) => version.feedback_text);
+    const mine = all.filter((version) => version.job_id === job.id).reverse();
+    if (mine.length === 0) return;
+    const others = all.filter((version) => version.job_id !== job.id).slice(0, OTHER_FEEDBACK);
+    const what = (kind: string) => (kind === "redo" ? "asked to start over" : "asked for a change");
+    const answer = await engine.run({
+      prompt: lessonsPrompt({
+        slug: job.slug,
+        feedback: mine.map((v) => `v${v.version}, ${what(v.kind)}: ${v.feedback_text}`),
+        others: others.map((v) => `${v.slug}, ${what(v.kind)}: ${v.feedback_text}`),
+        preferences: await readFile(join(repo, PREFERENCES), "utf8"),
+        skipped: lessons.filter((lesson) => lesson.status === "skipped").map((lesson) => lesson.rule),
+      }),
+      model: BIG_MODEL,
+      sessionId: null,
+      access: "none",
+      signal,
+      onSession() {},
+    });
+    for (const lesson of parseLessons(answer, lessons.map((l) => l.rule))) store.addLesson(job.id, lesson);
+  }
 
   const writing: Step = {
     kind: "script",
@@ -284,7 +340,7 @@ export function createSteps(
       }),
   };
 
-  return [aligning, building, renderingPreview, writingPost, renderingFinal, archiving, writing];
+  return [aligning, building, renderingPreview, writingPost, renderingFinal, archiving, learning, writing];
 }
 
 /** Where a job goes after its last step, unless that step says otherwise. */

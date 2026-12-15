@@ -99,7 +99,7 @@ Telegram bot.
 
 ## Job states
 `received → queued → aligning → awaiting_transcript → queued → building → rendering_preview → awaiting_review`
-`→ (queued → building → …) → approved → rendering_final → archiving → archived`
+`→ (queued → building → …) → approved → rendering_final → archiving → learning → archived`
 
 - A script from `/script` is a job too: `queued → writing → script_ready`, and again for each change.
 - If the NAS can't be reached, an approved job waits in `waiting_for_nas` and is tried every 30 minutes.
@@ -189,6 +189,7 @@ permission and session-resume flags.
   on every run.
 - After approval, the AI suggests 0–3 lessons phrased as general rules. The bot asks
   **[Remember] [Skip]** for each one. Only confirmed lessons are added, then committed.
+- `/lessons <video>` looks again at an archived video. Skipped lessons aren't suggested again.
 - Never add a rule without my confirmation. A change for one video is not a rule.
 
 ## Housekeeping

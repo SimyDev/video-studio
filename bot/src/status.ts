@@ -10,6 +10,7 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   approved: "Writing the post",
   rendering_final: "Rendering the final",
   archiving: "Saving to the NAS",
+  learning: "Looking for lessons",
   awaiting_transcript: "check the transcript",
   awaiting_review: "watch the preview",
   script_ready: "read the script",
@@ -20,7 +21,7 @@ export const label = (status: JobStatus): string => LABELS[status] ?? status.rep
 const STEPS = {
   script: ["writing"],
   video: ["aligning", "building", "rendering_preview"],
-  approved: ["approved", "rendering_final", "archiving"],
+  approved: ["approved", "rendering_final", "archiving", "learning"],
 } satisfies Record<string, JobStatus[]>;
 
 /** The job's one status message, which gets edited as the job moves along. */

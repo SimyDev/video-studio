@@ -7,6 +7,7 @@ import { CANCELLABLE, type Job, type JobStatus, type JobStore, type Request, RUN
 import { LoginError } from "./engine.ts";
 import { commitPaths } from "./git.ts";
 import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
+import { addPreference, PREFERENCES } from "./lessons.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
 import { plainName } from "./names.ts";
@@ -85,6 +86,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   }, {
     preview: (jobId, path) => sendPreview(store.get(jobId)!, path),
     final: (jobId, video, sheet) => sendFinal(store.get(jobId)!, video, sheet),
+    archived: (jobId) => sendArchived(store.get(jobId)!).catch((error) => logError(config, error)),
+    lessons: (jobId, error) => sendLessons(store.get(jobId)!, error).catch((e) => logError(config, e)),
   });
 
   // Everything below this only runs for the allowed chat.
@@ -103,6 +106,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     { name: "go", args: "<video>", does: "Start a saved video, or show what's waiting for you again", run: go },
     { name: "script", args: "<topic>", does: "Write a script for you to record", run: script },
     { name: "cancel", args: "[video]", does: "Cancel the running video, or the one you name", run: cancel },
+    { name: "lessons", args: "<video>", does: "Look for lessons in an archived video's feedback", run: lessons },
     { name: "disk", does: "Show the server's free space", run: disk },
     { name: "help", does: "List the commands", run: (ctx) => ctx.reply(help) },
   ];
@@ -142,6 +146,11 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     if (!job) return;
     if (WAITING.includes(job.status)) await sendResult(job);
     else if (!queueJob(job.id)) await ctx.reply(`${job.slug} is already started.`);
+  }
+
+  async function lessons(ctx: Context): Promise<void> {
+    const job = await pickJob(ctx, "lessons", ["archived"]);
+    if (job && store.learnAgain(job.id)) enqueued(job.id);
   }
 
   async function script(ctx: CommandContext<Context>): Promise<void> {
@@ -258,6 +267,39 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     });
   });
 
+  bot.callbackQuery(/^lessons:(\d+)$/, async (ctx) => {
+    const id = Number(ctx.match[1]);
+    const again = store.learnAgain(id);
+    if (again) enqueued(id);
+    await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: again ? "Looking again" : "Already on it" });
+  });
+
+  bot.callbackQuery(/^(remember|skip):(\d+)$/, async (ctx) => {
+    const id = Number(ctx.match[2]);
+    const to = ctx.match[1] === "remember" ? "remembered" : "skipped";
+    const lesson = store.lesson(id);
+    if (!lesson || !store.answerLesson(id, "suggested", to)) {
+      await ctx.answerCallbackQuery({ text: "Already answered" });
+      return;
+    }
+    if (to === "remembered") {
+      try {
+        await addPreference(config.repoDir, lesson);
+        await commitPaths(config.repoDir, [PREFERENCES], `Preferences: ${lesson.rule}`);
+      } catch (error) {
+        logError(config, error);
+        store.answerLesson(id, to, "suggested");
+        await ctx.answerCallbackQuery({ show_alert: true, text: `I couldn't save it: ${describe(config, error)}`.slice(0, 200) });
+        return;
+      }
+    }
+    await ctx
+      .editMessageText(to === "remembered" ? `✅ Remembered, under ${lesson.section}:\n\n${lesson.rule}` : `Skipped:\n\n${lesson.rule}`)
+      .catch((error) => logError(config, error));
+    await ctx.answerCallbackQuery({ text: to === "remembered" ? "Future videos will follow it" : "Skipped" });
+  });
+
   bot.callbackQuery(/^redo-now:(\d+)$/, async (ctx) => {
     await setButtons(ctx, undefined);
     // A second tap, or the reason was already sent.
@@ -338,10 +380,30 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function sendResult(job: Job): Promise<void> {
     if (job.status === "awaiting_transcript") return sendTranscript(job);
     if (job.status === "script_ready") return sendScript(job);
-    if (job.status === "archived") return sendArchived(job);
+    if (job.status === "archived") return; // it has already said so
     const path = store.version(job.id, job.current_version)?.preview_path;
     if (path && (await access(path).then(() => true, () => false))) return sendPreview(job, path);
     await bot.api.sendMessage(chatId, `The preview of ${job.slug} isn't on the server any more.`);
+  }
+
+  /** One message for each suggestion. Nothing is a rule until Remember is tapped. */
+  async function sendLessons(job: Job, error?: unknown): Promise<void> {
+    if (error) {
+      logError(config, error);
+      await bot.api.sendMessage(chatId, `I couldn't look for lessons in ${job.slug}. The video itself is finished.\n\n${describe(config, error).slice(0, 500)}`, {
+        reply_markup: new InlineKeyboard().text("Try again", `lessons:${job.id}`),
+      });
+      return;
+    }
+    const open = store.lessons().filter((lesson) => lesson.job_id === job.id && lesson.status === "suggested");
+    if (open.length === 0) {
+      await bot.api.sendMessage(chatId, `No new lessons from ${job.slug}: nothing you asked for looks like a rule for every video.`);
+    }
+    for (const { id, section, rule, why } of open) {
+      await bot.api.sendMessage(chatId, `💡 Should this be a rule for every video?\n\n${rule}\n\nWhy: ${why}\nGoes under: ${section}`, {
+        reply_markup: new InlineKeyboard().text("Remember", `remember:${id}`).text("Skip", `skip:${id}`),
+      });
+    }
   }
 
   /** The final as a file, so Telegram doesn't compress it, with the text to post right under it. */
@@ -471,14 +533,17 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function pickJob(ctx: Context, command: string, statuses: JobStatus[]): Promise<Job | null> {
     const query = String(ctx.match ?? "").trim();
     if (!query) {
-      await ctx.reply(`Which one? For example: /${command} doordash\n\n${queueText(store)}`);
+      const list = command === "lessons" ? store.withStatus(...statuses).map((job) => job.slug).join("\n") : queueText(store);
+      await ctx.reply(`Which one? For example: /${command} doordash\n\n${list}`.trim());
       return null;
     }
     const matches = findJobs(store.withStatus(...statuses), query);
     if (matches.length === 1) return matches[0]!;
     await ctx.reply(
       matches.length === 0
-        ? `Nothing to ${command === "go" ? "start" : "cancel"} matches "${query}". /queue shows what's there.`
+        ? command === "lessons"
+          ? `No archived video matches "${query}".`
+          : `Nothing to ${command === "go" ? "start" : "cancel"} matches "${query}". /queue shows what's there.`
         : `More than one matches:\n${matches.map((j) => j.slug).join("\n")}\n\nSend the full slug.`,
     );
     return null;

@@ -65,7 +65,10 @@ if mode == 'limit':
     say(type='result', subtype='success', is_error=True, result='Usage limit reached, resets 5pm', num_turns=1, duration_ms=1); sys.exit(1)
 if mode != 'lazy':
     p = a[1]; script = re.search(r'videos/_scripts/[\\w-]+\\.md', p)
-    if 'post.md' in p:
+    if 'rules about my taste' in p:
+        if mode == 'no-lessons': sys.exit('it broke')
+        say(type='result', subtype='success', is_error=False, result=(here / 'lessons').read_text(), num_turns=1, duration_ms=1, permission_denials=[]); sys.exit()
+    elif 'post.md' in p:
         slug = re.search(r'2026-12-15_[\\w-]+', p)[0]
         (pathlib.Path('videos') / slug / 'post.md').write_text('# Title\\n\\n## Caption\\nWatch this.\\n\\n## Hashtags\\n#a\\n')
         with open('videos/index.md', 'a') as f: f.write('- 2026-12-15 · ' + slug + '\\n')
@@ -107,6 +110,7 @@ const inRepo = (path: string) => join(repo, path);
 /** A video with a finished first version. */
 async function finished(topic: string): Promise<number> {
   writeFileSync(join(root, "mode"), "ok");
+  writeFileSync(join(root, "lessons"), '{"lessons": []}');
   const id = add(topic);
   await tap(`start:${id}`);
   await until(() => job(id).status === "awaiting_transcript");
@@ -146,6 +150,7 @@ before(async () => {
   mkdirSync(join(repo, "memory"));
   put(join(repo, ".env"), "BOT_TOKEN=secret\n");
   put(join(repo, "memory/feedback-log.md"), "log\n");
+  put(join(repo, "memory/preferences.md"), "# Preferences\n\n## Format\n- Vertical.\n\n## Visual style\n- Clay.\n  Soft.\n");
   git("init", "-q");
   git("config", "user.email", "t@example.com");
   git("config", "user.name", "t");
@@ -463,10 +468,13 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   assert.ok(existsSync(take) && existsSync(join(film, "voice/take.wav")));
   nasTypes[0] = "tmpfs";
   runner.retryNas();
-  await until(() => job(id).status === "archived" && sent().at(-1)!.startsWith("📦"));
+  await until(() => job(id).status === "archived");
   assert.equal(job(id).status, "archived");
   assert.equal(calls.filter((c) => c.method === "sendDocument").length, 1, "trying the NAS again doesn't send the video again");
-  assert.equal(runs().length, aiRuns, "trying again doesn't write the post or render again");
+  assert.equal(runs().length, aiRuns + 1, "trying again only adds the look for lessons");
+  const closing = sent().slice(-2);
+  assert.match(closing[0]!, /^📦/);
+  assert.match(closing[1]!, /^No new lessons/);
   const folder = join(nas, "2026-12/2026-12-15_approved");
   assert.equal(job(id).nas_path, folder);
   assert.deepEqual(readdirSync(folder).sort(), ["check.jpg", "final.mp4", "post.md", "thumbnail.jpg", "voice", "voiceover.wav", "words.json"]);
@@ -552,6 +560,60 @@ test("script names are short, with or without the AI", async () => {
   assert.equal(await shortName(answering(() => "../x"), "how?"), "script");
 });
 
+test("lessons become rules only when Remember is tapped", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const preferences = () => readFileSync(inRepo("memory/preferences.md"), "utf8");
+  const before = preferences();
+  const id = await finished("taught");
+  await reply(messages(id)[0]!, "slower ending please");
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 2);
+
+  // The AI breaking here doesn't make a finished video look failed.
+  writeFileSync(join(root, "mode"), "ok");
+  await tap(`approve:${id}:2`);
+  await until(() => job(id).status === "rendering_final");
+  writeFileSync(join(root, "mode"), "no-lessons");
+  await until(() => job(id).status === "archived");
+  const trouble = calls.findLast((c) => c.body.text?.startsWith("I couldn't look for lessons"))!.body;
+  assert.match(trouble.text, /The video itself is finished[^]*it broke/);
+
+  writeFileSync(join(root, "mode"), "ok");
+  const rule = (section: string, rule: string) => ({ section, rule, why: "slower ending please" });
+  writeFileSync(join(root, "lessons"), "Here:\n" + JSON.stringify({ lessons: [rule("visual style", "Hold the last shot\n## for a second."), rule("Pacing", "Cut faster."), rule("Pacing", "cut faster"), rule("", "x")] }));
+  await tap(trouble.reply_markup.inline_keyboard[0][0].callback_data);
+  await until(() => sent().filter((text) => text.startsWith("💡")).length === 2 && job(id).status === "archived");
+  const { args } = runs().at(-1)!;
+  assert.match(args[1]!, /<feedback_on_this_video>\n- v2, asked for a change: slower ending please\n<\/feedback/);
+  assert.match(args[1]!, /2026-12-15_edited, asked for a change: slower ending/);
+  assert.equal(args[args.indexOf("--tools") + 1], "", "it can't change anything itself");
+  assert.equal(preferences(), before, "a suggestion isn't a rule yet");
+
+  const [first, second] = store.lessons().slice(-2);
+  await tap(`remember:${first!.id}`);
+  await tap(`remember:${first!.id}`);
+  await tap(`skip:${second!.id}`);
+  await tap(`remember:${second!.id}`);
+  assert.equal(preferences(), "# Preferences\n\n## Format\n- Vertical.\n\n## Visual style\n- Clay.\n  Soft.\n- Hold the last shot ## for a second.\n");
+  assert.equal(git("log", "-1", "--format=%s", "--", "memory/preferences.md"), "Preferences: Hold the last shot ## for a second.");
+
+  // Neither a confirmed nor a skipped rule is suggested again, even if the AI tries.
+  const asked = sent().filter((text) => text.startsWith("💡")).length;
+  await command("/lessons taught");
+  await until(() => sent().at(-1)!.startsWith("No new lessons") && job(id).status === "archived");
+  assert.equal(sent().filter((text) => text.startsWith("💡")).length, asked);
+  assert.match(runs().at(-1)!.args[1]!, /turned_down>\n- Cut faster\./);
+
+  await reply(messages(id)[0]!, "another change");
+  assert.match(sent().at(-1)!, /already archived/);
+});
+
+test("a video approved without any feedback doesn't cost an AI run for lessons", async () => {
+  const id = await finished("first-try");
+  await tap(`approve:${id}:1`);
+  await until(() => job(id).status === "archived");
+  assert.ok(!runs().at(-1)!.args[1]!.includes("rules about my taste"));
+});
+
 test("headless runs are limited to the film's files and tools", () => {
   const args = claudeArgs("/repo", { prompt: "p", model: "m", sessionId: null, access: "film" });
   assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
@@ -574,7 +636,7 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
   const { transcript_ok, expects, request, kind } = upgraded.get(1)!;
