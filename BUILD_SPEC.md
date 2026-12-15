@@ -190,12 +190,17 @@ permission and session-resume flags.
 - After approval, the AI suggests 0–3 lessons phrased as general rules. The bot asks
   **[Remember] [Skip]** for each one. Only confirmed lessons are added, then committed.
 - `/lessons <video>` looks again at an archived video. Skipped lessons aren't suggested again.
+- `/rules` lists the confirmed rules, each with **[Remove]**, which asks before removing.
 - Never add a rule without my confirmation. A change for one video is not a rule.
 
 ## Housekeeping
 - **Nightly backup:** `git push` to the private GitHub repo, and rsync `~/video-studio`
   and `jobs.db` to `video-archive/_backups/`. Message me if either fails.
-- **Cleanup:** delete media for abandoned jobs after 7 days, plus temp and render caches.
+  Runs at 03:30 from a systemd timer. `.env` and anything that can be installed or rendered again is
+  left out. Changed and deleted files are kept for 30 days in `_backups/changed/`.
+- **Cleanup:** delete media for abandoned jobs after 7 days, plus temp and render caches. Warn me a
+  day before, with **[Keep it]**. Never delete without that warning.
+- **Start message:** the bot says "Back online" whenever it starts, and whether the server rebooted.
 - **Disk guard:** warn me in Telegram below 30 GB free. Refuse to start new jobs below 15 GB.
 
 ## Secrets and auth (`.env`, gitignored)

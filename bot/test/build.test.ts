@@ -164,7 +164,7 @@ before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const dbPath = join(root, "jobs.db");
   store = new JobStore(dbPath);
-  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, mediaDir: media, dbPath, repoDir: repo, nasPath: nas };
+  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, mediaDir: media, dbPath, repoDir: repo, nasPath: nas, warnFreeGb: 0, minFreeGb: 0 };
   ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas, nasTypes)));
   await bot.init();
 });
@@ -636,7 +636,7 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
   const { transcript_ok, expects, request, kind } = upgraded.get(1)!;

@@ -1,0 +1,20 @@
+[Unit]
+Description=Video Studio Telegram bot
+# The Bot API server is a Docker container that Docker starts again by itself.
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+StartLimitIntervalSec=0
+
+[Service]
+User=simydev
+WorkingDirectory=/home/simydev/video-studio
+Environment=PATH=/home/simydev/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node --env-file=.env --import tsx bot/src/main.ts
+Restart=always
+RestartSec=10
+# The bot stops its own renders and AI runs. Whatever is left after that is killed.
+KillMode=mixed
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

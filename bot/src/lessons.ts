@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { plain } from "./transcript.ts";
@@ -48,4 +49,46 @@ export async function addPreference(repo: string, { section, rule }: Pick<Sugges
     lines.splice(end, 0, `- ${rule}`);
   }
   await writeFile(path, `${lines.join("\n")}\n`);
+}
+
+export interface Rule {
+  /** Stays the same while the rule's text does. Short enough for a button. */
+  id: string;
+  section: string;
+  text: string;
+}
+
+/** Every rule with the lines it takes up. Rules can run over several lines. */
+function findRules(lines: string[]): (Rule & { from: number; to: number })[] {
+  const rules: (Rule & { from: number; to: number })[] = [];
+  let section = "";
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i]!.startsWith("## ")) section = lines[i]!.slice(3).trim();
+    if (!section || !lines[i]!.startsWith("- ")) continue;
+    let to = i + 1;
+    while (/^\s+\S/.test(lines[to] ?? "")) to++;
+    const text = lines.slice(i, to).join(" ").slice(2).replace(/\s+/g, " ").trim();
+    const id = createHash("sha256").update(`${section}\n${text}`).digest("hex").slice(0, 16);
+    rules.push({ id, section, text, from: i, to });
+  }
+  return rules;
+}
+
+export async function readRules(repo: string): Promise<Rule[]> {
+  return findRules((await readFile(join(repo, PREFERENCES), "utf8")).split("\n"));
+}
+
+/** Removes a rule, and its heading if nothing is left under it. Returns the rule, or undefined if it's already gone. */
+export async function removeRule(repo: string, id: string): Promise<Rule | undefined> {
+  const path = join(repo, PREFERENCES);
+  const lines = (await readFile(path, "utf8")).trimEnd().split("\n");
+  const rule = findRules(lines).find((r) => r.id === id);
+  if (!rule) return undefined;
+  lines.splice(rule.from, rule.to - rule.from);
+  const heading = lines.lastIndexOf(`## ${rule.section}`, rule.from);
+  let next = heading + 1;
+  while (next < lines.length && !lines[next]!.trim()) next++;
+  if (heading >= 0 && (next === lines.length || lines[next]!.startsWith("#"))) lines.splice(heading, next - heading);
+  await writeFile(path, `${lines.join("\n").trimEnd()}\n`);
+  return rule;
 }

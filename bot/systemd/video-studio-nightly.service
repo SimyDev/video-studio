@@ -1,0 +1,13 @@
+[Unit]
+Description=Video Studio nightly backup and cleanup
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=simydev
+WorkingDirectory=/home/simydev/video-studio
+Environment=PATH=/home/simydev/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node --env-file=.env --import tsx bot/src/nightly.ts
+TimeoutStartSec=2h
+Nice=10

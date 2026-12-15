@@ -7,7 +7,7 @@ import { CANCELLABLE, type Job, type JobStatus, type JobStore, type Request, RUN
 import { LoginError } from "./engine.ts";
 import { commitPaths } from "./git.ts";
 import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
-import { addPreference, PREFERENCES } from "./lessons.ts";
+import { addPreference, PREFERENCES, readRules, removeRule, type Rule } from "./lessons.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
 import { plainName } from "./names.ts";
@@ -16,6 +16,7 @@ import { scriptPath } from "./prompts.ts";
 import { formatDuration, formatReport } from "./report.ts";
 import { Runner } from "./runner.ts";
 import { parsePost, parseScript } from "./script.ts";
+import { startMessage } from "./startup.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
 import { STATUS_AFTER_STEPS, type Step } from "./steps.ts";
 import { correctWords, readWords, transcriptText, writeWords } from "./transcript.ts";
@@ -34,6 +35,15 @@ interface IncomingFile {
   file_id: string;
   file_name?: string;
   mime_type?: string;
+}
+
+const DISK_CHECK_MS = 3600_000;
+
+/** In GB. */
+async function diskSpace(dir: string): Promise<{ free: number; total: number }> {
+  await mkdir(dir, { recursive: true });
+  const { bavail, blocks, bsize } = await statfs(dir);
+  return { free: (bavail * bsize) / 1e9, total: (blocks * bsize) / 1e9 };
 }
 
 /** Telegram's limit for one message is 4096 characters. */
@@ -107,7 +117,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     { name: "script", args: "<topic>", does: "Write a script for you to record", run: script },
     { name: "cancel", args: "[video]", does: "Cancel the running video, or the one you name", run: cancel },
     { name: "lessons", args: "<video>", does: "Look for lessons in an archived video's feedback", run: lessons },
-    { name: "disk", does: "Show the server's free space", run: disk },
+    { name: "rules", does: "List your confirmed rules, and remove any of them", run: rules },
+    { name: "disk", does: "Show the server's free space and the last backup", run: disk },
     { name: "help", does: "List the commands", run: (ctx) => ctx.reply(help) },
   ];
   const help = [
@@ -134,17 +145,54 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   }
 
   async function disk(ctx: Context): Promise<void> {
-    await mkdir(config.mediaDir, { recursive: true });
-    const { bavail, blocks, bsize } = await statfs(config.mediaDir);
-    const gb = (count: number) => ((count * bsize) / 1e9).toFixed(1);
-    const percent = Math.round((bavail / blocks) * 100);
-    await ctx.reply(`Free: ${gb(bavail)} GB of ${gb(blocks)} GB (${percent}%)`);
+    const { free, total } = await diskSpace(config.mediaDir);
+    const backup = store.setting("last_backup");
+    const when = backup ? new Date(backup).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "none yet";
+    await ctx.reply(`Free: ${free.toFixed(1)} GB of ${total.toFixed(1)} GB (${Math.round((free / total) * 100)}%)\nLast full backup: ${when}`);
+  }
+
+  /** New work needs room. Approved videos may go on, because archiving them frees some. */
+  async function noRoom(ctx: Context, job?: Job): Promise<boolean> {
+    if (job?.approved) return false;
+    const { free } = await diskSpace(config.mediaDir);
+    if (free >= config.minFreeGb) return false;
+    await ctx.reply(`The server has only ${free.toFixed(1)} GB free, so I'm not starting anything new below ${config.minFreeGb} GB. Approve or cancel something, or free up space, and try again.`);
+    return true;
+  }
+
+  let warnedAboutDisk = false;
+  async function checkDisk(): Promise<void> {
+    const { free } = await diskSpace(config.mediaDir);
+    if (free >= config.warnFreeGb) warnedAboutDisk = false;
+    else if (!warnedAboutDisk) {
+      await bot.api.sendMessage(chatId, `⚠️ The server has only ${free.toFixed(1)} GB free. Below ${config.minFreeGb} GB I won't start new videos.`);
+      warnedAboutDisk = true;
+    }
+  }
+
+  /** Call once at startup, before the runner starts. Says the bot is back, and then keeps an eye on the disk. */
+  async function announce(): Promise<void> {
+    const text = await startMessage(store);
+    if (text) await bot.api.sendMessage(chatId, text).catch((error) => logError(config, error));
+    const check = () => checkDisk().catch((error) => logError(config, error));
+    void check();
+    setInterval(check, DISK_CHECK_MS).unref();
+  }
+
+  const ruleText = ({ section, text }: Rule) => `${section}\n\n${text}`;
+  const removeButton = (id: string) => new InlineKeyboard().text("Remove", `rule:${id}`);
+
+  async function rules(ctx: Context): Promise<void> {
+    const all = await readRules(config.repoDir);
+    await ctx.reply(all.length === 0 ? "You have no confirmed rules yet." : `Every video follows these ${all.length} rules:`);
+    for (const rule of all) await ctx.reply(ruleText(rule), { reply_markup: removeButton(rule.id) });
   }
 
   async function go(ctx: Context): Promise<void> {
     const job = await pickJob(ctx, "go", [...STARTABLE, ...WAITING]);
     if (!job) return;
     if (WAITING.includes(job.status)) await sendResult(job);
+    else if (await noRoom(ctx, job)) return;
     else if (!queueJob(job.id)) await ctx.reply(`${job.slug} is already started.`);
   }
 
@@ -159,6 +207,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       await ctx.reply("What should it be about? For example: /script how DoorDash picks a driver");
       return;
     }
+    if (await noRoom(ctx)) return;
     await ctx.replyWithChatAction("typing");
     const base = await nameScript(topic);
     // Also looks at the files: scripts can be written without the bot.
@@ -184,7 +233,12 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   }
 
   bot.callbackQuery(/^start:(\d+)$/, async (ctx) => {
-    const started = queueJob(Number(ctx.match[1]));
+    const id = Number(ctx.match[1]);
+    if (await noRoom(ctx, store.get(id))) {
+      await ctx.answerCallbackQuery();
+      return;
+    }
+    const started = queueJob(id);
     // Buttons first: answering fails if the tap is old (the bot was off).
     await setButtons(ctx, undefined);
     await ctx.answerCallbackQuery({ text: started ? "Added to the queue" : "Already started" });
@@ -265,6 +319,40 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
             ? `There's a newer version: v${job.current_version}. Only the newest one can be approved.`
             : "It can't be approved right now",
     });
+  });
+
+  bot.callbackQuery(/^keep:(\d+)$/, async (ctx) => {
+    const kept = store.keep(Number(ctx.match[1]));
+    await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: kept ? "Kept for another week" : "It's already deleted" });
+  });
+
+  bot.callbackQuery(/^(rule|rule-keep|rule-remove):([0-9a-f]+)$/, async (ctx) => {
+    const [, action, id] = ctx.match as unknown as [string, string, string];
+    const rule =
+      action === "rule-remove"
+        ? await removeRule(config.repoDir, id)
+        : (await readRules(config.repoDir)).find((r) => r.id === id);
+    if (!rule) {
+      await setButtons(ctx, undefined);
+      await ctx.answerCallbackQuery({ text: "That rule is already gone" });
+      return;
+    }
+    if (action === "rule-remove") {
+      await ctx.editMessageText(`🗑 Removed:\n\n${rule.text}`).catch((error) => logError(config, error));
+      await ctx.answerCallbackQuery({ text: "Removed" });
+      await commitPaths(config.repoDir, [PREFERENCES], `Preferences: removed "${rule.text}"`);
+      return;
+    }
+    const asking = action === "rule";
+    await ctx
+      .editMessageText(asking ? `Remove this rule? Future videos won't follow it any more.\n\n${rule.text}` : ruleText(rule), {
+        reply_markup: asking
+          ? new InlineKeyboard().text("Yes, remove it", `rule-remove:${id}`).text("Keep it", `rule-keep:${id}`)
+          : removeButton(id),
+      })
+      .catch((error) => logError(config, error));
+    await ctx.answerCallbackQuery();
   });
 
   bot.callbackQuery(/^lessons:(\d+)$/, async (ctx) => {
@@ -370,6 +458,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await ctx.reply(
       job.nas_path
         ? `${job.slug} is already archived, so it can't be changed here.`
+        : job.status === "abandoned"
+        ? `${job.slug} was quiet for a week, so its recording is deleted. Send the recording again to start over.`
         : job.status === "failed"
         ? `${job.slug} failed before it was finished, so I haven't passed this on. Tap Retry first, or /cancel it and send this again.`
         : `${job.slug} is being worked on, so I haven't passed this on. Send it again when that's done, or /cancel it first.`,
@@ -641,7 +731,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   bot.catch(({ error }) => logError(config, error));
 
-  return { bot, runner, publishCommands };
+  return { bot, runner, publishCommands, announce, checkDisk };
 }
 
 /** The Bot API server's file paths contain the bot token, so strip it from errors. */

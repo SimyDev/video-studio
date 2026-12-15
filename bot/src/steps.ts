@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
 import { copyFile, readdir, readFile, rename, rm, stat } from "node:fs/promises";
-import { basename, dirname, join, parse } from "node:path";
+import { join, parse } from "node:path";
+import { deleteMedia } from "./cleanup.ts";
 import { CommandError, PYTHON, runCommand } from "./command.ts";
 import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
 import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf } from "./jobs.ts";
-import { parseLessons, PREFERENCES } from "./lessons.ts";
+import { parseLessons, PREFERENCES, readRules } from "./lessons.ts";
 import {
   changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
 } from "./prompts.ts";
@@ -270,9 +271,7 @@ export function createSteps(
       }
       // The copies were compared. This asks once more, right before deleting: after a restart the share may be gone.
       await nas([folder, "--check", "final.mp4", `voiceover${parse(job.voiceover_path).ext}`, "words.json"], signal);
-      for (const name of ["voice", "out", "review"]) await rm(join(film, name), { recursive: true, force: true });
-      const media = dirname(job.voiceover_path);
-      if (basename(media) === job.slug) await rm(media, { recursive: true, force: true });
+      await deleteMedia(repo, job);
       await outbox.archived(job.id);
       store.setStage(job.id, "learn");
     },
@@ -306,13 +305,17 @@ export function createSteps(
     if (mine.length === 0) return;
     const others = all.filter((version) => version.job_id !== job.id).slice(0, OTHER_FEEDBACK);
     const what = (kind: string) => (kind === "redo" ? "asked to start over" : "asked for a change");
+    const preferences = await readFile(join(repo, PREFERENCES), "utf8");
+    const rules = (await readRules(repo)).map((rule) => rule.text);
+    // A rule that was remembered and later removed is turned down too.
+    const turnedDown = lessons.filter((l) => l.status === "skipped" || (l.status === "remembered" && !rules.includes(l.rule)));
     const answer = await engine.run({
       prompt: lessonsPrompt({
         slug: job.slug,
         feedback: mine.map((v) => `v${v.version}, ${what(v.kind)}: ${v.feedback_text}`),
         others: others.map((v) => `${v.slug}, ${what(v.kind)}: ${v.feedback_text}`),
-        preferences: await readFile(join(repo, PREFERENCES), "utf8"),
-        skipped: lessons.filter((lesson) => lesson.status === "skipped").map((lesson) => lesson.rule),
+        preferences,
+        skipped: turnedDown.map((lesson) => lesson.rule),
       }),
       model: BIG_MODEL,
       sessionId: null,
@@ -320,7 +323,7 @@ export function createSteps(
       signal,
       onSession() {},
     });
-    for (const lesson of parseLessons(answer, lessons.map((l) => l.rule))) store.addLesson(job.id, lesson);
+    for (const lesson of parseLessons(answer, [...rules, ...lessons.map((l) => l.rule)])) store.addLesson(job.id, lesson);
   }
 
   const writing: Step = {

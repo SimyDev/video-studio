@@ -11,6 +11,10 @@ export interface Config {
   repoDir: string;
   /** Where the NAS share is mounted. */
   nasPath: string;
+  /** Warn below this much free space. */
+  warnFreeGb: number;
+  /** Don't start new jobs below this much. */
+  minFreeGb: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -32,5 +36,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dbPath: env.JOBS_DB_PATH?.trim() || join(homedir(), "video-data", "jobs.db"),
     repoDir: REPO,
     nasPath: env.NAS_ARCHIVE_PATH?.trim() || "/mnt/video-archive",
+    warnFreeGb: Number(env.DISK_WARN_GB) || 30,
+    minFreeGb: Number(env.DISK_STOP_GB) || 15,
   };
 }

@@ -82,6 +82,8 @@ export interface Job {
   request: string | null;
   /** Set once the current version is approved: the next thing to do. */
   approved: ApprovedStage | null;
+  /** When the owner was told that its media will be deleted. Cleared by any activity. */
+  warned_at: string | null;
 }
 
 export interface Version {
@@ -162,6 +164,12 @@ const MIGRATION_5 = `
   PRAGMA user_version = 5;
 `;
 
+const MIGRATION_6 = `
+  ALTER TABLE jobs ADD COLUMN warned_at TEXT;
+  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  PRAGMA user_version = 6;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -175,7 +183,7 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
@@ -216,7 +224,7 @@ export class JobStore {
     const time = now();
     const { changes } = this.#db
       .prepare(
-        `UPDATE jobs SET status = ?, updated_at = ?, error = ?,
+        `UPDATE jobs SET status = ?, updated_at = ?, error = ?, warned_at = NULL,
            queued_at = CASE WHEN ? = 'queued' THEN ? ELSE queued_at END
          WHERE id = ? AND status IN (${marks(from)})`,
       )
@@ -358,6 +366,49 @@ export class JobStore {
     const request = requestOf(this.get(id)!);
     if (!request) return;
     this.#db.prepare("UPDATE jobs SET request = ? WHERE id = ?").run(JSON.stringify({ ...request, ...changes }), id);
+  }
+
+  /**
+   * Videos with local media that nobody has touched since then. Not scripts,
+   * which have none, and not approved videos, which still have to be archived.
+   */
+  quiet(since: Date): Job[] {
+    const idle: JobStatus[] = ["received", "awaiting_transcript", "awaiting_review", "failed", "cancelled"];
+    return this.#db
+      .prepare(
+        `SELECT * FROM jobs WHERE kind = 'video' AND approved IS NULL AND updated_at < ? AND status IN (${marks(idle)}) ORDER BY id`,
+      )
+      .all(since.toISOString(), ...idle) as Job[];
+  }
+
+  warn(id: number, time: Date): void {
+    this.#db.prepare("UPDATE jobs SET warned_at = ? WHERE id = ?").run(time.toISOString(), id);
+  }
+
+  /** Counts as activity. Returns false if its media is already gone. */
+  keep(id: number): boolean {
+    return this.#db.prepare("UPDATE jobs SET updated_at = ?, warned_at = NULL WHERE id = ? AND status != 'abandoned'").run(now(), id).changes === 1;
+  }
+
+  setting(key: string): string | null {
+    const row = this.#db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
+    return row?.value ?? null;
+  }
+
+  set(key: string, value: string): void {
+    this.#db.prepare("INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, value);
+  }
+
+  /** A consistent copy, even while the bot is writing. */
+  async backup(path: string): Promise<void> {
+    await this.#db.backup(path);
+    const copy = new Database(path);
+    try {
+      if (copy.pragma("integrity_check", { simple: true }) !== "ok") throw new Error("the copy of the jobs database is damaged");
+      copy.pragma("journal_mode = DELETE"); // so the one file is all of it
+    } finally {
+      copy.close();
+    }
   }
 
   setSession(id: number, engine: string, sessionId: string): void {

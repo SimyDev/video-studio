@@ -65,7 +65,7 @@ before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   const dbPath = join(root, "jobs.db");
-  const config = { botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir, dbPath, repoDir: root, nasPath: root };
+  const config = { botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir, dbPath, repoDir: root, nasPath: root, warnFreeGb: 0, minFreeGb: 0 };
   ({ bot } = createBot(config, new JobStore(dbPath), []));
   await bot.init();
 });
@@ -131,5 +131,5 @@ test("errors are reported without the token", async (t) => {
 
 test("/disk", async () => {
   const entities = [{ type: "bot_command", offset: 0, length: 5 }];
-  assert.match((await send({ text: "/disk", entities }))[0]!, /^Free: [\d.]+ GB of [\d.]+ GB \(\d+%\)$/);
+  assert.match((await send({ text: "/disk", entities }))[0]!, /^Free: [\d.]+ GB of [\d.]+ GB \(\d+%\)\nLast full backup: none yet$/);
 });

@@ -1,7 +1,7 @@
 // Drives the real bot, store and runner against a fake Bot API server, with
 // steps that finish only when the test says so.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -73,7 +73,7 @@ const gated = (status: JobStatus): Step => ({
 
 async function boot() {
   store = new JobStore(dbPath);
-  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir: root, dbPath, repoDir: root, nasPath: root };
+  const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir: root, dbPath, repoDir: root, nasPath: root, warnFreeGb: 0, minFreeGb: 0 };
   ({ bot, runner, publishCommands } = createBot(config, store, [gated("aligning"), gated("building"), gated("rendering_preview")]));
   await bot.init();
 }
@@ -117,6 +117,8 @@ const status = (id: number) => store.get(id)!.status;
 const statusMessage = (id: number) => chat.get(store.get(id)!.status_message_id!) ?? "";
 
 before(async () => {
+  mkdirSync(join(root, "memory"));
+  writeFileSync(join(root, "memory/preferences.md"), "# Preferences\n");
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   port = (server.address() as AddressInfo).port;
 });
