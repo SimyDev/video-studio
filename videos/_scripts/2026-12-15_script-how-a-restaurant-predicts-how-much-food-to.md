@@ -2,13 +2,13 @@
 
 ## Script
 
-**hook** How does a restaurant know how much food to prep before anyone orders?
+**hook** A restaurant has to cook before anyone orders. So how does it know how much?
 
-**morning** It's Friday morning. The cook is prepping chicken for tonight, and the dining room is empty.
+**morning** Friday morning. The dining room is empty. The cook is already prepping chicken for tonight.
 
-**guess** You'd think they'd just copy yesterday.
+**guess** Copy yesterday?
 
-**fails** But yesterday was Thursday. Fridays can be a whole different crowd.
+**fails** Yesterday was Thursday. Fridays can be a whole different crowd.
 
 **fridays** So they look at the last four Fridays.
 
@@ -58,7 +58,8 @@
 - The trap is the strongest part, and its evidence comes from grocery stores. "Can come out too low" is worded with that in mind, so please keep the "can".
 - The jump from sixty to seventy is a judgment call in the example, not a formula.
 - "Say" in **count** and **trap** marks the numbers as made up. An "example" label on screen in **count** would make it clearer.
-- The script is about 200 words, or roughly 80 seconds at 150 words a minute. A fast read should still pass one minute.
+- The script is about 195 words, or roughly 78 seconds at 150 words a minute. A fast read should still pass one minute.
+- The new hook says "has to cook before anyone orders". That is how prep works for fresh items (the forecast sets how much is made ahead). It is a general description, not a number.
 
 **Lines you could add**
 - After **subtract**: "Many restaurants would rather throw some away than run out." A director at the food waste nonprofit ReFED said restaurants "would rather risk waste than risk running out of food." Read: <https://www.smartbrief.com/original/want-not-waste-not>
