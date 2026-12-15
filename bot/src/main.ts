@@ -1,5 +1,7 @@
 import { createBot, describe } from "./bot.ts";
 import { loadConfig } from "./config.ts";
+import { JobStore } from "./jobs.ts";
+import { steps } from "./steps.ts";
 
 let config;
 try {
@@ -9,14 +11,22 @@ try {
   process.exit(1);
 }
 
-const bot = createBot(config);
-process.once("SIGINT", () => void bot.stop());
-process.once("SIGTERM", () => void bot.stop());
+const { bot, runner } = createBot(config, new JobStore(config.dbPath), steps);
+
+function shutDown(): void {
+  runner.stop();
+  void bot.stop();
+}
+process.once("SIGINT", shutDown);
+process.once("SIGTERM", shutDown);
 
 try {
   await bot.start({
-    allowed_updates: ["message"],
-    onStart: (me) => console.log(`@${me.username} is running. Ctrl+C stops it.`),
+    allowed_updates: ["message", "callback_query"],
+    onStart: (me) => {
+      console.log(`@${me.username} is running. Ctrl+C stops it.`);
+      runner.start();
+    },
   });
 } catch (error) {
   console.error(`Bot stopped: ${describe(config, error)}`);

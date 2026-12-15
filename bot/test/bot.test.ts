@@ -8,6 +8,8 @@ import { delimiter, join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import type { Bot } from "grammy";
 import { createBot } from "../src/bot.ts";
+import { JobStore } from "../src/jobs.ts";
+import { steps } from "../src/steps.ts";
 
 const TOKEN = "1:secret";
 const ME = 42;
@@ -63,7 +65,9 @@ before(async () => {
   process.env.PATH = binDir + delimiter + process.env.PATH;
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
-  bot = createBot({ botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir });
+  const dbPath = join(root, "jobs.db");
+  const config = { botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir, dbPath };
+  ({ bot } = createBot(config, new JobStore(dbPath), steps));
   await bot.init();
 });
 
@@ -94,10 +98,11 @@ test("saves a document and reports on it", async () => {
 
 test("same topic twice gets its own folder", async () => {
   await send({ audio: wav, caption: "topic" });
+  rmSync(mediaDir, { recursive: true }); // as if archived: the slug must stay taken
   writeFileSync(sourceFile, "second");
   const [reply] = await send({ audio: wav, caption: "topic" });
   assert.match(reply!, /_topic-2\n/);
-  assert.equal(readdirSync(mediaDir).length, 2);
+  assert.equal(readdirSync(mediaDir).length, 1);
 });
 
 test("no caption falls back to the file name", async () => {

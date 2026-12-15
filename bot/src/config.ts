@@ -6,6 +6,7 @@ export interface Config {
   allowedChatId: number;
   apiRoot: string;
   mediaDir: string;
+  dbPath: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -24,5 +25,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedChatId: Number(chatId),
     apiRoot: env.TELEGRAM_API_ROOT?.trim() || "http://127.0.0.1:8081",
     mediaDir: env.VIDEO_MEDIA_DIR?.trim() || join(homedir(), "video-media"),
+    dbPath: env.JOBS_DB_PATH?.trim() || join(homedir(), "video-data", "jobs.db"),
   };
 }
