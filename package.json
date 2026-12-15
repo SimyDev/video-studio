@@ -1,0 +1,23 @@
+{
+  "name": "video-studio",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "bot": "node --env-file=.env --import tsx bot/src/main.ts",
+    "bot:chat-id": "node --env-file=.env --import tsx bot/scripts/chat-id.ts",
+    "bot:move-to-local": "node --env-file=.env --import tsx bot/scripts/move-to-local.ts",
+    "typecheck": "tsc",
+    "test": "node --import tsx --test 'bot/test/*.test.ts'"
+  },
+  "dependencies": {
+    "grammy": "^1.48.0",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  }
+}

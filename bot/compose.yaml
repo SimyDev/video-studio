@@ -1,0 +1,33 @@
+# Local Telegram Bot API server.
+# Run from the repo root: sudo docker compose --env-file .env -f bot/compose.yaml up -d
+name: video-studio
+services:
+  telegram-bot-api:
+    # Tag 10.5, pinned by digest so it only changes when we change it.
+    image: aiogram/telegram-bot-api:10.5@sha256:93e1ae519d32ca66924a763006f53a7385a2cd62f1daaac21d2231f3810c3a36
+    restart: unless-stopped
+    # Run as simydev, not the image's uid 101, so the bot can read and move the
+    # downloaded files. The image's entrypoint needs root, so skip it.
+    user: "1000:1000"
+    entrypoint: ["telegram-bot-api"]
+    command:
+      - --local
+      - --http-port=8081
+      - --dir=${TELEGRAM_DATA_DIR:-/home/simydev/video-data/telegram-bot-api}
+      - --temp-dir=/tmp
+    environment:
+      TELEGRAM_API_ID: ${TELEGRAM_API_ID:?set TELEGRAM_API_ID in .env}
+      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:?set TELEGRAM_API_HASH in .env}
+    ports:
+      # Loopback only: not reachable from the network.
+      - "127.0.0.1:8081:8081"
+    volumes:
+      # Same path inside and outside, because getFile returns absolute paths.
+      - type: bind
+        source: ${TELEGRAM_DATA_DIR:-/home/simydev/video-data/telegram-bot-api}
+        target: ${TELEGRAM_DATA_DIR:-/home/simydev/video-data/telegram-bot-api}
+        bind:
+          create_host_path: false
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

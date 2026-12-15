@@ -1,0 +1,131 @@
+// Drives the real bot against a fake Bot API server and a stub ffprobe.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+import { after, before, beforeEach, test } from "node:test";
+import type { Bot } from "grammy";
+import { createBot } from "../src/bot.ts";
+
+const TOKEN = "1:secret";
+const ME = 42;
+const root = mkdtempSync(join(tmpdir(), "bot-test-"));
+const mediaDir = join(root, "media");
+const binDir = join(root, "bin");
+const sourceFile = join(root, "file_0.wav");
+const calls: { method: string; body: any }[] = [];
+let filePath = sourceFile;
+let bot: Bot;
+let updateId = 0;
+
+const server = createServer(async (req, res) => {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  const method = req.url!.split("/").at(-1)!;
+  calls.push({ method, body: raw ? JSON.parse(raw) : {} });
+  const results: Record<string, unknown> = {
+    getMe: { id: 1, is_bot: true, first_name: "b", username: "b" },
+    getFile: { file_id: "f", file_unique_id: "u", file_path: filePath },
+    sendMessage: { message_id: 1, date: 0, chat: { id: ME, type: "private" } },
+  };
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify({ ok: true, result: results[method] ?? true }));
+});
+
+/** Replaces ffprobe with a shell script. */
+function stubFfprobe(script: string) {
+  writeFileSync(join(binDir, "ffprobe"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+}
+
+const GOOD_WAV = `echo '{"streams":[{"codec_name":"pcm_s24le","sample_rate":"48000","channels":1,"bits_per_sample":24,"duration":"75"}]}'`;
+
+async function send(message: object, chatId = ME): Promise<string[]> {
+  calls.length = 0;
+  await bot.handleUpdate({
+    update_id: ++updateId,
+    message: {
+      message_id: updateId,
+      date: 0,
+      chat: { id: chatId, type: "private", first_name: "x" },
+      from: { id: chatId, is_bot: false, first_name: "x" },
+      ...message,
+    },
+  } as any);
+  return calls.filter((c) => c.method === "sendMessage").map((c) => c.body.text);
+}
+
+const wav = { file_id: "f", file_unique_id: "u", file_name: "Take 1.WAV", mime_type: "audio/x-wav" };
+
+before(async () => {
+  mkdirSync(binDir);
+  process.env.PATH = binDir + delimiter + process.env.PATH;
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  bot = createBot({ botToken: TOKEN, allowedChatId: ME, apiRoot: `http://127.0.0.1:${port}`, mediaDir });
+  await bot.init();
+});
+
+beforeEach(() => {
+  rmSync(mediaDir, { recursive: true, force: true });
+  filePath = sourceFile;
+  writeFileSync(sourceFile, "audio bytes");
+  stubFfprobe(GOOD_WAV);
+});
+
+after(() => {
+  server.close();
+  server.closeAllConnections();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("ignores other chats completely", async () => {
+  await send({ document: wav, caption: "x" }, 99);
+  assert.deepEqual(calls, []);
+});
+
+test("saves a document and reports on it", async () => {
+  const [reply] = await send({ document: wav, caption: "doordash drivers" });
+  assert.match(reply!, /Saved: \d{4}-\d\d-\d\d_doordash-drivers\n[^]*pcm_s24le[^]*1:15/);
+  const [slug] = readdirSync(mediaDir);
+  assert.equal(readFileSync(join(mediaDir, slug!, "voiceover.wav"), "utf8"), "audio bytes");
+});
+
+test("same topic twice gets its own folder", async () => {
+  await send({ audio: wav, caption: "topic" });
+  writeFileSync(sourceFile, "second");
+  const [reply] = await send({ audio: wav, caption: "topic" });
+  assert.match(reply!, /_topic-2\n/);
+  assert.equal(readdirSync(mediaDir).length, 2);
+});
+
+test("no caption falls back to the file name", async () => {
+  assert.match((await send({ document: wav }))[0]!, /_take-1\n/);
+});
+
+test("voice notes are turned away without downloading", async () => {
+  const [reply] = await send({ voice: { file_id: "f", file_unique_id: "u", duration: 1 } });
+  assert.match(reply!, /original file/);
+  assert.ok(!calls.some((c) => c.method === "getFile"));
+});
+
+test("an unreadable file is removed", async () => {
+  stubFfprobe("exit 1");
+  assert.match((await send({ document: wav, caption: "bad" }))[0]!, /couldn't read any audio/);
+  assert.deepEqual(readdirSync(mediaDir), []);
+});
+
+test("errors are reported without the token", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  filePath = join(root, TOKEN, "missing.wav");
+  const [reply] = await send({ document: wav, caption: "x" });
+  assert.match(reply!, /Something went wrong/);
+  assert.ok(!reply!.includes(TOKEN));
+  assert.ok(!JSON.stringify(log.mock.calls[0]!.arguments).includes(TOKEN));
+});
+
+test("/disk", async () => {
+  const entities = [{ type: "bot_command", offset: 0, length: 5 }];
+  assert.match((await send({ text: "/disk", entities }))[0]!, /^Free: [\d.]+ GB of [\d.]+ GB \(\d+%\)$/);
+});

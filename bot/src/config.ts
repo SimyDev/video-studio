@@ -1,0 +1,28 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export interface Config {
+  botToken: string;
+  allowedChatId: number;
+  apiRoot: string;
+  mediaDir: string;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const botToken = env.BOT_TOKEN?.trim();
+  if (!botToken) throw new Error("BOT_TOKEN is missing from .env");
+
+  const chatId = env.ALLOWED_CHAT_ID?.trim() ?? "";
+  if (!/^-?\d+$/.test(chatId)) {
+    throw new Error(
+      "ALLOWED_CHAT_ID is missing from .env or isn't a number. `npm run bot:chat-id` finds it.",
+    );
+  }
+
+  return {
+    botToken,
+    allowedChatId: Number(chatId),
+    apiRoot: env.TELEGRAM_API_ROOT?.trim() || "http://127.0.0.1:8081",
+    mediaDir: env.VIDEO_MEDIA_DIR?.trim() || join(homedir(), "video-media"),
+  };
+}
