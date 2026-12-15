@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { kitEnv, runCommand } from "./command.ts";
 import { log } from "./log.ts";
@@ -88,7 +89,9 @@ export function claudeArgs(
 
 /**
  * Wraps a command so that, for it and everything it starts, the house films are
- * read-only and .env can't be opened. Permission rules alone can't stop a Python
+ * read-only and the secrets are out of reach: .env, SSH keys, the Bot API
+ * server's folder (named after the bot's token), and the environment of other
+ * processes, like the bot's. Permission rules alone can't stop a Python
  * script. A rule against reading .env also makes Claude Code refuse every
  * harmless read after a `cd`.
  */
@@ -97,7 +100,11 @@ export function sandboxed(repo: string, command: string, args: string[]): [strin
   const houses = readdirSync(videos).filter((name) => name.startsWith("_house")).map((name) => join(videos, name));
   const secrets = join(repo, ".env");
   const hidden = existsSync(secrets) ? ["--ro-bind", "/dev/null", secrets] : [];
-  return ["bwrap", ["--dev-bind", "/", "/", ...houses.flatMap((path) => ["--ro-bind", path, path]), ...hidden, "--", command, ...args]];
+  for (const name of [".ssh", "video-data"]) {
+    const path = join(homedir(), name);
+    if (existsSync(path)) hidden.push("--tmpfs", path);
+  }
+  return ["bwrap", ["--dev-bind", "/", "/", "--unshare-pid", "--proc", "/proc", ...houses.flatMap((path) => ["--ro-bind", path, path]), ...hidden, "--", command, ...args]];
 }
 
 /** The bot's secrets stay with the bot. An API key would bill credits instead of the subscription. */

@@ -84,6 +84,9 @@ if mode != 'lazy':
         try: secret = pathlib.Path('.env').read_text()
         except OSError as e: secret = str(e)
         (here / 'secrets').write_text(secret)
+        home = pathlib.Path.home(); seen = [p.name for d in ('.ssh', 'video-data') if (home / d).exists() for p in (home / d).iterdir()]
+        envs = [p for p in pathlib.Path('/proc').glob('[0-9]*/environ') if 'BOT_TOKEN=' in p.read_text(errors='ignore')]
+        (here / 'private').write_text(json.dumps([seen, len(envs)]))
         try: pathlib.Path('videos/_house/film.py').write_text('changed')
         except OSError as e: (here / 'house').write_text(str(e))
 say(type='result', subtype='success', is_error=False, result='A film about ' + mode, num_turns=3, duration_ms=60000, permission_denials=[])
@@ -159,7 +162,9 @@ before(async () => {
 
   put(join(root, "bin/claude"), CLAUDE, 0o755);
   process.env.PATH = join(root, "bin") + delimiter + process.env.PATH;
-  Object.assign(process.env, { BOT_TOKEN: "secret", ANTHROPIC_API_KEY: "bills", CLAUDECODE: "1", CLAUDE_CODE_OAUTH_TOKEN: "" });
+  put(join(root, "home/.ssh/id_ed25519"), "key");
+  put(join(root, "home/video-data/1:secret/x"), "");
+  Object.assign(process.env, { HOME: join(root, "home"), BOT_TOKEN: "secret", ANTHROPIC_API_KEY: "bills", CLAUDECODE: "1", CLAUDE_CODE_OAUTH_TOKEN: "" });
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const dbPath = join(root, "jobs.db");
@@ -222,6 +227,7 @@ test("start, fix a name, confirm, build, preview", async () => {
   assert.equal(git("status", "--porcelain"), "");
   assert.match(readFileSync(join(root, "house"), "utf8"), /Read-only/, "not even a script can change the house film");
   assert.match(readFileSync(join(root, "secrets"), "utf8"), /denied/i, "or read the bot's secrets");
+  assert.equal(readFileSync(join(root, "private"), "utf8"), "[[], 0]", "or SSH keys, or another process's environment");
   assert.match(job(id).preview_message_ids, /^\[\d+\]$/);
   assert.equal(job(other).status, "awaiting_transcript");
 });
