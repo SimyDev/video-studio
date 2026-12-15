@@ -8,6 +8,8 @@ export interface EngineRun {
   model: string;
   /** Continue this session, or null to start one. */
   sessionId: string | null;
+  /** What the run may touch. */
+  access: "film" | "script";
   signal: AbortSignal;
   /** Called as soon as the session exists, so an interrupted run can be continued. */
   onSession(sessionId: string): void;
@@ -29,7 +31,7 @@ export class LoginError extends Error {}
 function loginError(): LoginError {
   return new LoginError(
     process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
-      ? "The CLAUDE_CODE_OAUTH_TOKEN in .env was rejected. It has probably expired.\n\nTo fix it, on the server:\n1. Run: claude setup-token\n2. Put the new token in .env\n3. Restart the bot\n\nThen tap Retry."
+      ? "The CLAUDE_CODE_OAUTH_TOKEN in .env was rejected. It has expired, or it isn't the whole token (a real one starts with sk-ant-oat01-).\n\nTo fix it, on the server:\n1. Run: claude setup-token\n2. Put the token it prints at the end in .env, not the code from the browser\n3. Restart the bot\n\nThen tap Retry."
       : "The server's Claude login has expired, or it was logged out.\n\nTo fix it, run this on the server:\nclaude auth login\n\nThen tap Retry. The bot doesn't need a restart.",
   );
 }
@@ -37,22 +39,41 @@ function loginError(): LoginError {
 const TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
 
 /** What a headless run may do without asking. Everything else is refused. */
-export function claudeArgs(repo: string, run: Pick<EngineRun, "prompt" | "model" | "sessionId">): string[] {
+function permissions(repo: string, access: EngineRun["access"]): { tools: string; allowed: string[] } {
+  if (access === "script") {
+    // It reads pages from the internet, so it can't run anything.
+    return {
+      tools: "Read,Edit,Write,Skill,WebSearch,WebFetch",
+      allowed: [`Edit(/${repo}/videos/_scripts/**)`, "Skill", "WebSearch", "WebFetch"],
+    };
+  }
   const python = ".venv/bin/python";
+  return {
+    tools: "Bash,Read,Edit,Write,Skill,WebSearch",
+    allowed: [
+      `Edit(/${repo}/videos/**)`, `Edit(/${repo}/memory/feedback-log.md)`,
+      `Bash(${python} *)`, `Bash(../../${python} *)`, `Bash(${repo}/${python} *)`,
+      "Bash(ffmpeg *)", "Bash(ffprobe *)", `Bash(git -C ${repo} add *)`, `Bash(git -C ${repo} commit *)`,
+      "Skill", "WebSearch",
+    ],
+  };
+}
+
+export function claudeArgs(
+  repo: string,
+  run: Pick<EngineRun, "prompt" | "model" | "sessionId" | "access">,
+): string[] {
+  const { tools, allowed } = permissions(repo, run.access);
   return [
     "-p", run.prompt,
-    ...(run.sessionId ? ["--resume", run.sessionId] : []),
+    ...(run.sessionId ? ["--resume", run.sessionId, "--allow-account-switch"] : []),
     "--model", run.model,
     "--output-format", "stream-json", "--verbose",
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     // Only this repo's settings: none of the owner's own plugins, hooks or connected accounts.
     "--setting-sources", "project", "--strict-mcp-config",
-    "--tools", "Bash,Read,Edit,Write,Skill,WebSearch",
-    "--allowedTools",
-    `Edit(/${repo}/videos/**)`, `Edit(/${repo}/memory/feedback-log.md)`,
-    `Bash(${python} *)`, `Bash(../../${python} *)`, `Bash(${repo}/${python} *)`,
-    "Bash(ffmpeg *)", "Bash(ffprobe *)", `Bash(git -C ${repo} add *)`, `Bash(git -C ${repo} commit *)`,
-    "Skill", "WebSearch",
+    "--tools", tools,
+    "--allowedTools", ...allowed,
     "--disallowedTools", `Read(/${repo}/.env)`, `Edit(/${repo}/videos/_house*/**)`,
   ];
 }

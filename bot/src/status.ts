@@ -6,25 +6,30 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   aligning: "Aligning",
   building: "Building",
   rendering_preview: "Rendering preview",
+  writing: "Writing the script",
   awaiting_transcript: "check the transcript",
   awaiting_review: "watch the preview",
+  script_ready: "read the script",
 };
 
 export const label = (status: JobStatus): string => LABELS[status] ?? status.replaceAll("_", " ");
 
 /** The job's one status message, which gets edited as the job moves along. */
 export function statusText(job: Job): string {
-  const position = RUNNING.indexOf(job.status);
+  const steps = RUNNING.filter((status) => (status === "writing") === (job.kind === "script"));
+  const position = steps.indexOf(job.status);
+  const making = job.request ? job.current_version + 1 : job.current_version;
+  const heading = making > 1 ? `${job.slug} v${making}` : job.slug;
   if (position >= 0) {
-    const lines = RUNNING.map((status, i) => {
+    const lines = steps.map((status, i) => {
       const icon = i < position ? "✅" : i === position ? "⏳" : "▫️";
       return `${icon} ${label(status)}`;
     });
-    return [job.slug, "", ...lines].join("\n");
+    return [heading, "", ...lines].join("\n");
   }
   switch (job.status) {
     case "queued":
-      return `${job.slug}\n\n🕒 Waiting in the queue`;
+      return `${heading}\n\n🕒 Waiting in the queue`;
     case "failed":
       return `${job.slug}\n\n❌ Failed`;
     case "cancelled":
@@ -33,6 +38,8 @@ export function statusText(job: Job): string {
       return `${job.slug}\n\n📝 Waiting for you to check the transcript`;
     case "awaiting_review":
       return `${job.slug}\n\n👀 Preview v${job.current_version} is ready`;
+    case "script_ready":
+      return `${job.slug}\n\n📄 Script v${job.current_version} is ready`;
     default:
       return `${job.slug}\n\n${label(job.status)}`;
   }

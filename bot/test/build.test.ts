@@ -45,7 +45,7 @@ const server = createServer(async (req, res) => {
 
 // Does what $FAKE says. Records how it was called.
 const CLAUDE = `#!${PYTHON}
-import json, os, pathlib, subprocess, sys
+import json, os, pathlib, re, subprocess, sys, time
 here = pathlib.Path(${JSON.stringify(root)}); a = sys.argv[1:]
 with open(here / 'runs.jsonl', 'a') as f: f.write(json.dumps(dict(args=a, env=sorted(os.environ))) + '\\n')
 say = lambda **k: print(json.dumps(k), flush=True)
@@ -58,13 +58,18 @@ if mode == 'logout':
 if mode == 'limit':
     say(type='result', subtype='success', is_error=True, result='Usage limit reached, resets 5pm', num_turns=1, duration_ms=1); sys.exit(1)
 if mode != 'lazy':
-    slug, take = [(w[w.index('start_film.py') + 14:].split('\`')[0]).split(' --take ') for w in [a[1]] if 'start_film' in w][0] if '--resume' not in a else (here / 'last').read_text().split('|')
-    (here / 'last').write_text(slug + '|' + take)
-    film = pathlib.Path('videos') / slug
-    if not film.exists(): subprocess.run([sys.executable, 'bot/python/start_film.py', slug, '--take', take], check=True, stdout=2)
-    (film / 'notes.md').write_text('made')
-    try: pathlib.Path('videos/_house/film.py').write_text('changed')
-    except OSError as e: (here / 'house').write_text(str(e))
+    p = a[1]; script = re.search(r'videos/_scripts/[\\w-]+\\.md', p)
+    if script:
+        out = pathlib.Path(script[0]); out.parent.mkdir(exist_ok=True)
+        out.write_text('# How?\\n\\n## Script\\n\\n**hook** How does it work?\\n\\n**end** ' + mode + '.\\n\\n## Fact check\\n- **hook**: yes. Read: https://example.com\\n\\n## Notes\\nnone\\n')
+    else:
+        slug = re.search(r'2026-12-15_[\\w-]+', p)[0]; film = pathlib.Path('videos') / slug
+        start = re.search(r'bot/python/start_film\\.py [^\x60]+', p)
+        if start and ('--redo' in start[0] or not film.exists()): subprocess.run([sys.executable, *start[0].split()], check=True, stdout=2)
+        with open(film / 'notes.md', 'a') as f: f.write(mode + '\\n')
+        if mode == 'hang': (film / 'half.txt').write_text('half done'); (here / 'hanging').touch(); time.sleep(60)
+        try: pathlib.Path('videos/_house/film.py').write_text('changed')
+        except OSError as e: (here / 'house').write_text(str(e))
 say(type='result', subtype='success', is_error=False, result='A film about ' + mode, num_turns=3, duration_ms=60000, permission_denials=[])
 `;
 
@@ -80,6 +85,22 @@ const chat = { id: ME, type: "private", first_name: "x" };
 const tap = (data: string) =>
   bot.handleUpdate({ update_id: ++nextId, callback_query: { id: "q", from, chat_instance: "c", data, message: { message_id: 1, date: 0, chat, text: "r" } } } as any);
 const say = (text: string) => bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, text } } as any);
+const reply = (to: number, text: string) =>
+  bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, text, reply_to_message: { message_id: to, date: 0, chat } } } as any);
+const command = (text: string) =>
+  bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, text, entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]!.length }] } } as any);
+const messages = (id: number) => JSON.parse(job(id).preview_message_ids) as number[];
+const inRepo = (path: string) => join(repo, path);
+/** A video with a finished first version. */
+async function finished(topic: string): Promise<number> {
+  writeFileSync(join(root, "mode"), "ok");
+  const id = add(topic);
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript");
+  await tap(`transcript-ok:${id}`);
+  await until(() => job(id).status === "awaiting_review");
+  return id;
+}
 const sent = () => calls.filter((c) => c.method === "sendMessage").map((c) => c.body.text as string);
 const runs = () => readFileSync(join(root, "runs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { args: string[]; env: string[] });
 
@@ -173,7 +194,7 @@ test("start, fix a name, confirm, build, preview", async () => {
   const version = store.version(id, 1)!;
   assert.match(version.preview_path!, /preview-v1\.mp4$/);
   assert.equal(version.git_commit, git("log", "-1", "--format=%h"));
-  assert.equal(git("log", "-1", "--format=%s"), "2026-12-15_drivers v1: first build");
+  assert.equal(git("log", "-1", "--format=%s"), "2026-12-15_drivers v1: first version");
   assert.equal(git("status", "--porcelain"), "");
   assert.match(readFileSync(join(root, "house"), "utf8"), /Read-only/, "not even a script can change the house film");
   assert.match(job(id).preview_message_ids, /^\[\d+\]$/);
@@ -190,8 +211,6 @@ test("a usage limit is reported, and Retry continues the same session", async (t
   await until(() => sent().some((text) => text.includes("failed while building:\n\nUsage limit reached, resets 5pm")));
   assert.equal(job(id).session_id, "s-limit");
 
-  // The film folder wasn't made before the limit, so the fake needs to know what to make.
-  writeFileSync(join(root, "last"), `2026-12-15_limited|${job(id).voiceover_path}`);
   writeFileSync(join(root, "mode"), "ok");
   await tap(`start:${id}`);
   await until(() => job(id).status === "awaiting_review");
@@ -248,13 +267,148 @@ test("a job cancelled before an edit arrives doesn't take the next message", asy
   assert.match(sent().at(-1)!, /^Send me a voiceover/);
 });
 
+test("a reply to a preview makes the next version in the same session", async () => {
+  const id = await finished("edited");
+  const [first] = messages(id);
+  const buttons = calls.findLast((c) => c.method === "sendVideo")!.body.raw as string;
+  assert.match(buttons, new RegExp(`"Changes","callback_data":"change:${id}"[^]*"Redo","callback_data":"redo:${id}"`));
+
+  await reply(first!, "add a smooth pan at 0:32");
+  assert.ok(sent().includes("Got it. That's for v2 of 2026-12-15_edited."));
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 2);
+  const { args } = runs().at(-1)!;
+  assert.match(args[1]!, /^Make version 2[^]*<feedback>\nadd a smooth pan at 0:32\n<\/feedback>\n\nChange that/);
+  assert.equal(args[args.indexOf("--resume") + 1], "s-ok");
+  assert.equal(args[args.indexOf("--model") + 1], "claude-sonnet-5-5");
+  const version = store.version(id, 2)!;
+  assert.deepEqual([version.kind, version.feedback_text], ["change", "add a smooth pan at 0:32"]);
+  assert.match(version.preview_path!, /preview-v2\.mp4$/);
+  assert.ok(existsSync(store.version(id, 1)!.preview_path!), "the earlier preview is kept");
+  assert.equal(git("log", "-1", "--format=%s"), "2026-12-15_edited v2: changes");
+  assert.equal(messages(id).length, 2);
+
+  // The button does the same with the next message, and only that one.
+  await tap(`change:${id}`);
+  await tap("never-mind");
+  await say("hello");
+  assert.match(sent().at(-1)!, /^Send me a voiceover/);
+  await tap(`change:${id}`);
+  await say("slower ending");
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 3);
+  assert.equal(store.version(id, 3)!.feedback_text, "slower ending");
+  assert.equal(job(id).expects, null);
+});
+
+test("Redo starts a new session and a clean folder, and keeps the recording and notes", async () => {
+  const id = await finished("redone");
+  const film = inRepo("videos/2026-12-15_redone");
+  put(join(film, "old.hpp"), "old");
+  put(join(film, "film.py"), "SIZE = (1080, 1920)\nSTYLES = ['clay']\n# old\n");
+  await tap(`redo:${id}`);
+  await say("too busy");
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 2);
+  const { args } = runs().at(-1)!;
+  assert.ok(!args.includes("--resume"));
+  assert.equal(args[args.indexOf("--model") + 1], "claude-opus-5-5");
+  assert.match(args[1]!, /<feedback>\ntoo busy\n[^]*A system called deep red jumps in/);
+  assert.ok(!existsSync(join(film, "old.hpp")));
+  assert.ok(!readFileSync(join(film, "film.py"), "utf8").includes("# old"));
+  assert.ok(existsSync(join(film, "voice/take.words.json")));
+  assert.ok(existsSync(store.version(id, 1)!.preview_path!));
+  assert.match(readFileSync(join(film, "notes.md"), "utf8"), /ok\nok\n$/, "the first version's notes are still there");
+  assert.ok(!existsSync(`${film}.new`));
+  assert.equal(git("status", "--porcelain"), "");
+
+  await tap(`redo:${id}`);
+  await tap(`redo-now:${id}`);
+  await tap(`redo-now:${id}`);
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 3);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(job(id).current_version, 3, "a double tap makes one version");
+});
+
+test("a cancelled change is undone before the next one", async () => {
+  const id = await finished("changed-mind");
+  const half = inRepo("videos/2026-12-15_changed-mind/half.txt");
+  writeFileSync(join(root, "mode"), "hang");
+  await reply(messages(id)[0]!, "make it night");
+  await until(() => existsSync(join(root, "hanging")));
+  await reply(messages(id)[0]!, "and rain");
+  assert.match(sent().at(-1)!, /is being worked on, so I haven't passed this on/);
+  await command("/cancel");
+  assert.equal(job(id).status, "cancelled");
+  assert.ok(existsSync(half));
+
+  writeFileSync(join(root, "mode"), "ok");
+  await reply(messages(id)[0]!, "make it dawn");
+  await until(() => job(id).status === "awaiting_review" && job(id).current_version === 2);
+  assert.ok(!existsSync(half));
+  assert.match(runs().at(-1)!.args[1]!, /make it dawn[^]*cancelled it\. That work has been undone/);
+  assert.ok(!runs().at(-1)!.args[1]!.includes("make it night"));
+  assert.match(git("log", "--format=%s", "--", "videos/2026-12-15_changed-mind/half.txt"), /back to the last finished version\n.*unfinished work/);
+});
+
+test("feedback sent while a change waits in the queue is added to it", async () => {
+  const [a, b] = [await finished("first-in-line"), await finished("second-in-line")];
+  rmSync(join(root, "hanging"), { force: true });
+  writeFileSync(join(root, "mode"), "hang");
+  await reply(messages(a)[0]!, "x");
+  await until(() => existsSync(join(root, "hanging")));
+  await reply(messages(b)[0]!, "bigger car");
+  await reply(messages(b)[0]!, "red car");
+  writeFileSync(join(root, "mode"), "ok");
+  await command("/cancel first-in-line");
+  await until(() => job(b).status === "awaiting_review" && job(b).current_version === 2);
+  assert.equal(store.version(b, 2)!.feedback_text, "bigger car\n\nred car");
+});
+
+test("/go sends a finished preview again", async () => {
+  const id = await finished("again");
+  await command("/go again");
+  assert.equal(messages(id).length, 2);
+  assert.equal(job(id).status, "awaiting_review");
+});
+
+test("/script writes a script, and a reply changes it", async () => {
+  writeFileSync(join(root, "mode"), "ok");
+  await command("/script");
+  assert.match(sent().at(-1)!, /^What should it be about/);
+  await command("/script how tips work");
+  await until(() => store.withStatus("script_ready").length === 1);
+  const { id, slug } = store.withStatus("script_ready")[0]!;
+  assert.match(slug, /^\d{4}-\d\d-\d\d_script-how-tips-work$/);
+  await until(() => messages(id).length === 3);
+  const [words, facts, about] = sent().slice(-3);
+  assert.equal(words, "How?\n\nHow does it work?\n\nok.");
+  assert.equal(facts, "Fact check\n\n- hook: yes. Read: https://example.com");
+  assert.match(about!, /_script-how-tips-work v1\n5 words/);
+  const path = `videos/_scripts/${slug}.md`;
+  assert.equal(git("log", "-1", "--format=%s", "--", path), `${slug} v1: first version`);
+
+  writeFileSync(join(root, "mode"), "shorter");
+  await reply(messages(id)[0]!, "make it shorter");
+  await until(() => job(id).current_version === 2 && messages(id).length === 6);
+  assert.match(runs().at(-1)!.args[1]!, /<feedback>\nmake it shorter/);
+  assert.match(readFileSync(inRepo(path), "utf8"), /shorter/);
+  assert.ok(calls.some((c) => c.body.text === `${slug} v2\n\n⏳ Writing the script`));
+
+  // Cancelled and started again, it comes back as it was.
+  await command(`/cancel ${slug}`);
+  await command(`/go ${slug}`);
+  await until(() => job(id).status === "script_ready" && messages(id).length === 9);
+});
+
 test("headless runs are limited to the film's files and tools", () => {
-  const args = claudeArgs("/repo", { prompt: "p", model: "m", sessionId: null });
+  const args = claudeArgs("/repo", { prompt: "p", model: "m", sessionId: null, access: "film" });
   assert.equal(args[args.indexOf("--permission-mode") + 1], "dontAsk");
   const allowed = args.slice(args.indexOf("--allowedTools") + 1, args.indexOf("--disallowedTools"));
   assert.ok(allowed.includes("Edit(//repo/videos/**)"));
   assert.ok(args.slice(args.indexOf("--disallowedTools")).includes("Edit(//repo/videos/_house*/**)"));
   assert.ok(!allowed.some((rule) => /^(Bash|Edit|Write)$|sudo|push|git \*/.test(rule)));
+  const script = claudeArgs("/repo", { prompt: "p", model: "m", sessionId: "s", access: "script" });
+  assert.ok(!script.some((arg) => arg.includes("Bash")), "a run that opens web pages can't run commands");
+  assert.deepEqual(script.filter((arg) => arg.startsWith("Edit(")), ["Edit(//repo/videos/_scripts/**)", "Edit(//repo/videos/_house*/**)"]);
+  assert.ok(script.includes("--allow-account-switch"));
   assert.equal(claudeEnv().CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1");
 });
 
@@ -265,9 +419,10 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN editing; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
-  assert.equal(upgraded.get(1)!.transcript_ok, 0);
+  const { transcript_ok, expects, request, kind } = upgraded.get(1)!;
+  assert.deepEqual({ transcript_ok, expects, request, kind }, { transcript_ok: 0, expects: null, request: null, kind: "video" });
   upgraded.close();
 });

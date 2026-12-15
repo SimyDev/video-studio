@@ -25,6 +25,16 @@ export async function commitPaths(repo: string, paths: string[], message: string
   return true;
 }
 
+/**
+ * Puts a path back to how it was in an earlier commit, files added since then
+ * included. What was there is committed first, so nothing is lost.
+ */
+export async function putBack(repo: string, path: string, commit: string, why: string): Promise<void> {
+  await commitPaths(repo, [path], `${why}: unfinished work, undone in the next commit`);
+  await git(repo, "restore", `--source=${commit}`, "--staged", "--worktree", "--", path);
+  await commitPaths(repo, [path], `${why}: back to the last finished version`);
+}
+
 /** The newest commit that touched a path. */
 export const lastCommit = (repo: string, path: string): Promise<string> =>
   git(repo, "log", "-1", "--format=%h", "--", path);

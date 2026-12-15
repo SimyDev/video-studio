@@ -1,23 +1,26 @@
-import { readdir, rename, rm, stat } from "node:fs/promises";
+import { readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { join, parse } from "node:path";
 import { PYTHON, runCommand } from "./command.ts";
-import { type Engine, SessionLostError } from "./engine.ts";
-import { commitPaths, lastCommit } from "./git.ts";
+import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
+import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
-import type { Job, JobStatus, JobStore } from "./jobs.ts";
-import { probeVideo, type VideoInfo } from "./probe.ts";
-import { continuePrompt, firstBuildPrompt } from "./prompts.ts";
-import { formatDuration } from "./report.ts";
+import { type Job, type JobStatus, type JobStore, requestOf } from "./jobs.ts";
+import {
+  changePrompt, continuePrompt, firstBuildPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
+} from "./prompts.ts";
+import { parseScript } from "./script.ts";
 import { readWords, transcriptText } from "./transcript.ts";
 
 /** Lets a step send something to the chat while it runs. */
 export interface Outbox {
-  /** Returns the message's ID. */
-  video(path: string, info: VideoInfo, caption: string): Promise<number>;
+  /** Sends the job's current version. */
+  preview(jobId: number, path: string): Promise<void>;
 }
 
 export interface Step {
   status: JobStatus;
+  /** The kind of job this step belongs to. Videos if not given. */
+  kind?: Job["kind"];
   /** True if an earlier run already finished this step. */
   done?(job: Job): boolean;
   /** Must stop promptly when the signal aborts. */
@@ -26,12 +29,23 @@ export interface Step {
   waitAs?: JobStatus;
 }
 
-const FIRST_BUILD_MODEL = "claude-opus-5-5";
-// Telegram allows 1024 characters in a caption.
-const SUMMARY_LENGTH = 850;
+/** For first builds, redos and scripts. */
+const BIG_MODEL = "claude-opus-5-5";
+/** For changes. */
+const SMALL_MODEL = "claude-sonnet-5-5";
+
+/** One version of something the AI makes: how to ask for it, and how to tell that it's really there. */
+interface Work {
+  access: EngineRun["access"];
+  /** What belongs to the job, inside the repo. */
+  path: string;
+  prompt(task: Task): Promise<string> | string;
+  check(): Promise<void>;
+}
 
 export function createSteps(store: JobStore, engine: Engine, repo: string): Step[] {
   const filmDir = (job: Job) => join(repo, "videos", job.slug);
+  const versionMade = (job: Job) => !job.request && store.version(job.id, job.current_version) !== undefined;
 
   const aligning: Step = {
     status: "aligning",
@@ -44,35 +58,65 @@ export function createSteps(store: JobStore, engine: Engine, repo: string): Step
     },
   };
 
+  /** Has the AI make the next version, or finish the one it was stopped in. */
+  async function makeVersion(job: Job, signal: AbortSignal, work: Work): Promise<void> {
+    const request = requestOf(job);
+    const version = job.current_version + 1;
+    if (request?.undo) {
+      const commit = store.version(job.id, job.current_version)?.git_commit;
+      if (commit) await putBack(repo, work.path, commit, job.slug);
+      store.updateRequest(job.id, { undo: false });
+    }
+    const prompt = await work.prompt({ job, repo, version, request });
+    const ask = (text: string, sessionId: string | null) =>
+      engine.run({
+        prompt: text,
+        model: request?.kind === "change" ? SMALL_MODEL : BIG_MODEL,
+        sessionId,
+        access: work.access,
+        signal,
+        onSession(id) {
+          store.setSession(job.id, engine.name, id);
+          store.updateRequest(job.id, { started: true });
+        },
+      });
+    const wasStopped = request ? request.started : job.session_id !== null;
+    let summary: string;
+    try {
+      summary = await ask(wasStopped ? continuePrompt(prompt) : prompt, job.session_id);
+    } catch (error) {
+      if (!(error instanceof SessionLostError)) throw error;
+      summary = await ask(wasStopped ? continuePrompt(prompt) : prompt, null);
+    }
+
+    await work.check();
+    const kind = request?.kind ?? "initial";
+    // The AI commits its own films. This catches anything it left behind.
+    const paths = job.kind === "video" ? [work.path, "memory/feedback-log.md"] : [work.path];
+    await commitPaths(repo, paths, `${job.slug} v${version}: ${{ initial: "first version", change: "changes", redo: "redo" }[kind]}`);
+    store.addVersion(job.id, {
+      version,
+      kind,
+      feedback_text: request?.text ?? null,
+      git_commit: await lastCommit(repo, work.path),
+      summary,
+    });
+  }
+
   const building: Step = {
     status: "building",
-    done: (job) => store.version(job.id, job.current_version) !== undefined,
-    async run(job, signal) {
-      const version = job.current_version + 1;
-      const transcript = transcriptText(await readWords(job.voiceover_path));
-      const first = firstBuildPrompt({ job, transcript, version, repo });
-      const ask = (prompt: string, sessionId: string | null) =>
-        engine.run({
-          prompt,
-          model: FIRST_BUILD_MODEL,
-          sessionId,
-          signal,
-          onSession: (id) => store.setSession(job.id, engine.name, id),
-        });
-      let summary: string;
-      try {
-        summary = await ask(job.session_id ? continuePrompt(job, repo) : first, job.session_id);
-      } catch (error) {
-        if (!(error instanceof SessionLostError)) throw error;
-        summary = await ask(first, null);
-      }
-
-      await checkFilm(job, signal);
-      // The AI commits its own work. This catches anything it left behind.
-      const folder = `videos/${job.slug}`;
-      await commitPaths(repo, [folder, "memory/feedback-log.md"], `${job.slug} v${version}: first build`);
-      store.addVersion(job.id, { version, kind: "initial", git_commit: await lastCommit(repo, folder), summary });
-    },
+    done: versionMade,
+    run: (job, signal) =>
+      makeVersion(job, signal, {
+        access: "film",
+        path: `videos/${job.slug}`,
+        async prompt(task) {
+          if (task.request?.kind === "change") return changePrompt(task);
+          const transcript = transcriptText(await readWords(job.voiceover_path));
+          return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
+        },
+        check: () => checkFilm(job, signal),
+      }),
   };
 
   /** The AI says it's finished. Makes sure there really is a film, made from this recording, that compiles. */
@@ -101,24 +145,33 @@ export function createSteps(store: JobStore, engine: Engine, repo: string): Step
       const [draft] = await drafts();
       if (!draft) throw new Error("the render finished without writing a video");
 
-      const version = job.current_version;
-      const preview = join(out, `preview-v${version}.mp4`);
+      const preview = join(out, `preview-v${job.current_version}.mp4`);
       await rename(join(out, draft), preview);
-      const info = await probeVideo(preview);
-      const summary = store.version(job.id, version)?.summary ?? "";
-      const caption = [
-        `${job.slug} v${version}`,
-        `${formatDuration(info.durationS)}, draft quality`,
-        "",
-        summary.length > SUMMARY_LENGTH ? `${summary.slice(0, SUMMARY_LENGTH - 1)}…` : summary,
-      ].join("\n").trim();
-      const messageId = await outbox.video(preview, info, caption);
-      store.setPreview(job.id, version, preview, messageId);
+      await outbox.preview(job.id, preview);
+      // Last, so a preview that couldn't be sent is tried again.
+      store.setPreview(job.id, job.current_version, preview);
     },
   };
 
-  return [aligning, building, renderingPreview];
+  const writing: Step = {
+    kind: "script",
+    status: "writing",
+    waitAs: "script_ready",
+    done: versionMade,
+    run: (job, signal) =>
+      makeVersion(job, signal, {
+        access: "script",
+        path: scriptPath(job),
+        prompt: (task) => (task.request ? scriptChangePrompt(task) : scriptPrompt(task)),
+        async check() {
+          const text = await readFile(join(repo, scriptPath(job)), "utf8").catch(() => "");
+          if (parseScript(text).lines.length === 0) throw new Error(`the AI finished without a script in ${scriptPath(job)}`);
+        },
+      }),
+  };
+
+  return [aligning, building, renderingPreview, writing];
 }
 
-/** Where a job goes after the last step. */
+/** Where a job goes after its last step, unless that step says otherwise. */
 export const STATUS_AFTER_STEPS: JobStatus = "awaiting_review";

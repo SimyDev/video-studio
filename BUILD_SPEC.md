@@ -98,8 +98,9 @@ Telegram bot.
 
 ## Job states
 `received → queued → aligning → awaiting_transcript → queued → building → rendering_preview → awaiting_review`
-`→ (changes_requested → building → …) → approved → rendering_final → archiving → archived`
+`→ (queued → building → …) → approved → rendering_final → archiving → archived`
 
+- A script from `/script` is a job too: `queued → writing → script_ready`, and again for each change.
 - Any step can go to `failed`: the bot sends me the step, a short error excerpt and **[Retry]**.
 - Jobs with no activity for 7 days → `abandoned` → local media deleted (code and notes kept).
 - **One job runs at a time.** The rest wait in a queue. Rendering is heavy and AI runs count
@@ -121,7 +122,7 @@ Minimum tables:
 - Buttons: **[Start] [Later]** on receipt. **[Approve] [Changes] [Redo]** on every preview.
 - Feedback = a reply to a preview message, or the next text message after I tap **Changes**.
   Map messages to jobs using `preview_message_ids`.
-- Commands: `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel` (the running
+- Commands: `/help`, `/script <topic>`, `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel` (the running
   job) or `/cancel <slug>`, `/disk` (free space).
 - Progress: keep one status message per job and edit it (aligning → building →
   rendering), instead of sending a new message per step.

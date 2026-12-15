@@ -67,7 +67,8 @@ export class Runner {
     this.#current = { id: job.id, abort };
     let status: JobStatus = "queued";
 
-    for (const step of this.#steps) {
+    const steps = this.#steps.filter((step) => (step.kind ?? "video") === job.kind);
+    for (const step of steps) {
       // Read it again: the steps before this one may have changed it.
       const current = this.#store.get(job.id)!;
       if (step.done?.(current)) continue;
@@ -87,14 +88,17 @@ export class Runner {
         return;
       }
       if (abort.signal.aborted) return;
-      if (step.waitAs) {
-        if (!this.#store.transition(job.id, [status], step.waitAs)) return;
-        this.#events.onChange(job.id);
-        this.#events.onWaiting(this.#store.get(job.id)!);
-        return;
-      }
+      if (step.waitAs) return this.#wait(job.id, status, step.waitAs);
     }
 
-    if (this.#store.transition(job.id, [status], this.#statusAfter)) this.#events.onChange(job.id);
+    const last = steps.at(-1)?.waitAs;
+    if (last) this.#wait(job.id, status, last);
+    else if (this.#store.transition(job.id, [status], this.#statusAfter)) this.#events.onChange(job.id);
+  }
+
+  #wait(jobId: number, from: JobStatus, waitAs: JobStatus): void {
+    if (!this.#store.transition(jobId, [from], waitAs)) return;
+    this.#events.onChange(jobId);
+    this.#events.onWaiting(this.#store.get(jobId)!);
   }
 }

@@ -2,24 +2,43 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import Database from "better-sqlite3";
 
-/** The spec's job states, plus `awaiting_transcript` (the transcript check) and `cancelled`. */
+/**
+ * The spec's job states, plus `awaiting_transcript` (the transcript check) and `cancelled`.
+ * A script goes queued → writing → script_ready.
+ */
 export type JobStatus =
   | "received" | "queued" | "aligning" | "awaiting_transcript" | "building" | "rendering_preview" | "awaiting_review"
   | "changes_requested" | "approved" | "rendering_final" | "archiving" | "archived"
-  | "failed" | "cancelled" | "abandoned";
+  | "writing" | "script_ready" | "failed" | "cancelled" | "abandoned";
 
 /** A worker is busy with the job. Only one job is ever in one of these. */
-export const RUNNING: JobStatus[] = ["aligning", "building", "rendering_preview"];
+export const RUNNING: JobStatus[] = ["aligning", "building", "rendering_preview", "writing"];
 /** Waiting for the owner, not for the queue. */
-export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_review"];
+export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_review", "script_ready"];
+/** A finished version can get a Changes or Redo request in these. */
+const ASKABLE: JobStatus[] = ["awaiting_review", "script_ready", "cancelled"];
 /** Start, Retry and /go work from these. */
 export const STARTABLE: JobStatus[] = ["received", "failed", "cancelled"];
 export const CANCELLABLE: JobStatus[] = [
-  "received", "queued", ...RUNNING, "awaiting_transcript", "awaiting_review", "failed",
+  "received", "queued", ...RUNNING, "awaiting_transcript", "awaiting_review", "script_ready", "failed",
 ];
+
+/** Something the owner asked for after seeing a version. Kept until the new version exists. */
+export interface Request {
+  kind: "change" | "redo";
+  text: string;
+  /** The AI has begun, so a retry continues instead of starting. */
+  started: boolean;
+  /** An earlier request was cancelled halfway: its leftovers have to go first. */
+  undo: boolean;
+}
+
+/** What the owner's next text message is for. */
+export type Expects = "transcript" | "change" | "redo";
 
 export interface Job {
   id: number;
+  kind: "video" | "script";
   slug: string;
   title: string;
   status: JobStatus;
@@ -39,8 +58,10 @@ export interface Job {
   error: string | null;
   /** 1 once the owner has confirmed the transcript. */
   transcript_ok: 0 | 1;
-  /** 1 while the next text message is this job's corrected transcript. */
-  editing: 0 | 1;
+  /** Only ever set on one job. */
+  expects: Expects | null;
+  /** JSON of a Request. */
+  request: string | null;
 }
 
 export interface Version {
@@ -95,8 +116,18 @@ const MIGRATION_2 = `
   PRAGMA user_version = 2;
 `;
 
+const MIGRATION_3 = `
+  ALTER TABLE jobs DROP COLUMN editing;
+  ALTER TABLE jobs ADD COLUMN expects TEXT;
+  ALTER TABLE jobs ADD COLUMN request TEXT;
+  ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'video';
+  PRAGMA user_version = 3;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
+
+export const requestOf = (job: Job): Request | null => (job.request ? (JSON.parse(job.request) as Request) : null);
 
 export class JobStore {
   #db: Database.Database;
@@ -106,20 +137,21 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
   }
 
-  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s">): Job {
+  /** A script has no recording, so its path is empty. */
+  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind">>): Job {
     const time = now();
     const { lastInsertRowid } = this.#db
       .prepare(
-        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s)
-         VALUES (?, ?, 'received', ?, ?, ?, ?)`,
+        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind)
+         VALUES (?, ?, 'received', ?, ?, ?, ?, ?)`,
       )
-      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s);
+      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video");
     return this.get(Number(lastInsertRowid))!;
   }
 
@@ -171,20 +203,59 @@ export class JobStore {
   confirmTranscript(id: number): boolean {
     return this.#db.transaction(() => {
       if (!this.transition(id, ["awaiting_transcript"], "queued")) return false;
-      this.#db.prepare("UPDATE jobs SET transcript_ok = 1, editing = 0 WHERE id = ?").run(id);
+      this.#db.prepare("UPDATE jobs SET transcript_ok = 1, expects = NULL WHERE id = ?").run(id);
       return true;
     })();
   }
 
-  /** Makes the next text message this job's corrected transcript, or no job's with null. */
-  setEditing(id: number | null): void {
-    this.#db.prepare("UPDATE jobs SET editing = (id IS ?)").run(id);
+  /** Says what the next text message is for. Only one job can be expecting one. */
+  expect(id: number, what: Expects): void {
+    this.#db.prepare("UPDATE jobs SET expects = CASE WHEN id = ? THEN ? END").run(id, what);
   }
 
-  editing(): Job | undefined {
+  expectNothing(): void {
+    this.#db.prepare("UPDATE jobs SET expects = NULL").run();
+  }
+
+  expecting(): Job | undefined {
+    return this.#db.prepare("SELECT * FROM jobs WHERE expects IS NOT NULL").get() as Job | undefined;
+  }
+
+  /** The job a preview or script message belongs to. */
+  byMessage(messageId: number): Job | undefined {
     return this.#db
-      .prepare("SELECT * FROM jobs WHERE editing = 1 AND status = 'awaiting_transcript'")
-      .get() as Job | undefined;
+      .prepare("SELECT * FROM jobs WHERE EXISTS (SELECT 1 FROM json_each(preview_message_ids) WHERE value = ?)")
+      .get(messageId) as Job | undefined;
+  }
+
+  /**
+   * Queues a new version with what the owner asked for. Adds to a request that's
+   * still waiting or has failed. Returns false if the job can't take one now.
+   */
+  requestVersion(id: number, kind: Request["kind"], text: string): boolean {
+    return this.#db.transaction(() => {
+      const job = this.get(id);
+      if (!job || job.current_version === 0) return false;
+      const old = requestOf(job);
+      const adds = old !== null && kind === old.kind && ((job.status === "queued" && !old.started) || job.status === "failed");
+      if (!adds && !ASKABLE.includes(job.status)) return false;
+      const request: Request = adds
+        ? { ...old, text: [old.text, text].filter(Boolean).join("\n\n") }
+        : { kind, text, started: false, undo: Boolean(old && (old.started || old.undo)) };
+      if (job.status !== "queued") this.transition(id, [job.status], "queued");
+      // A redo starts with a clean slate.
+      const session = kind === "redo" && !adds ? null : job.session_id;
+      this.#db
+        .prepare("UPDATE jobs SET request = ?, session_id = ?, expects = NULL WHERE id = ?")
+        .run(JSON.stringify(request), session, id);
+      return true;
+    })();
+  }
+
+  updateRequest(id: number, changes: Partial<Request>): void {
+    const request = requestOf(this.get(id)!);
+    if (!request) return;
+    this.#db.prepare("UPDATE jobs SET request = ? WHERE id = ?").run(JSON.stringify({ ...request, ...changes }), id);
   }
 
   setSession(id: number, engine: string, sessionId: string): void {
@@ -197,26 +268,31 @@ export class JobStore {
       | undefined;
   }
 
-  /** Records a finished build and makes it the job's current version. */
-  addVersion(jobId: number, v: Pick<Version, "version" | "kind" | "git_commit" | "summary">): void {
+  /** Records a finished version, which settles the request it was made for. */
+  addVersion(
+    jobId: number,
+    v: Pick<Version, "version" | "kind" | "feedback_text" | "git_commit" | "summary">,
+  ): void {
     this.#db.transaction(() => {
       this.#db
         .prepare(
-          `INSERT INTO versions (job_id, version, kind, git_commit, summary, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO versions (job_id, version, kind, feedback_text, git_commit, summary, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(jobId, v.version, v.kind, v.git_commit, v.summary, now());
-      this.#db.prepare("UPDATE jobs SET current_version = ? WHERE id = ?").run(v.version, jobId);
+        .run(jobId, v.version, v.kind, v.feedback_text, v.git_commit, v.summary, now());
+      this.#db.prepare("UPDATE jobs SET current_version = ?, request = NULL WHERE id = ?").run(v.version, jobId);
     })();
   }
 
-  /** The preview was sent: remembers the file, and the message so that replies to it can find the job. */
-  setPreview(jobId: number, version: number, path: string, messageId: number): void {
-    this.#db.transaction(() => {
-      this.#db.prepare("UPDATE versions SET preview_path = ? WHERE job_id = ? AND version = ?").run(path, jobId, version);
-      this.#db
-        .prepare("UPDATE jobs SET preview_message_ids = json_insert(preview_message_ids, '$[#]', CAST(? AS INTEGER)) WHERE id = ?")
-        .run(messageId, jobId);
-    })();
+  setPreview(jobId: number, version: number, path: string): void {
+    this.#db.prepare("UPDATE versions SET preview_path = ? WHERE job_id = ? AND version = ?").run(path, jobId, version);
+  }
+
+  /** Remembers a message that shows the job's work, so that replies to it can find the job. */
+  addMessage(jobId: number, messageId: number): void {
+    this.#db
+      .prepare("UPDATE jobs SET preview_message_ids = json_insert(preview_message_ids, '$[#]', CAST(? AS INTEGER)) WHERE id = ?")
+      .run(messageId, jobId);
   }
 
   close(): void {

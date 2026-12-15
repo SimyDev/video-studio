@@ -1,16 +1,18 @@
-import { mkdir, rm, statfs } from "node:fs/promises";
+import { access, mkdir, readFile, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join, parse } from "node:path";
 import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
 import type { Config } from "./config.ts";
-import { CANCELLABLE, type Job, type JobStatus, type JobStore, RUNNING, STARTABLE } from "./jobs.ts";
+import { CANCELLABLE, type Job, type JobStatus, type JobStore, type Request, RUNNING, STARTABLE, WAITING } from "./jobs.ts";
 import { LoginError } from "./engine.ts";
 import { commitPaths } from "./git.ts";
 import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
-import { NotAudioError, probeAudio } from "./probe.ts";
-import { formatReport } from "./report.ts";
+import { NotAudioError, probeAudio, probeVideo } from "./probe.ts";
+import { scriptPath } from "./prompts.ts";
+import { formatDuration, formatReport } from "./report.ts";
 import { Runner } from "./runner.ts";
+import { parseScript } from "./script.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
 import { STATUS_AFTER_STEPS, type Step } from "./steps.ts";
 import { correctWords, readWords, transcriptText, writeWords } from "./transcript.ts";
@@ -33,6 +35,8 @@ interface IncomingFile {
 
 /** Telegram's limit for one message is 4096 characters. */
 const MAX_EDIT = 4000;
+/** Telegram allows 1024 characters under a video. */
+const MAX_SUMMARY = 850;
 /** Below this share of matching words, a text can't be a correction of the transcript. */
 const MIN_KEPT = 0.5;
 
@@ -47,7 +51,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
 
   const runner = new Runner(store, steps, STATUS_AFTER_STEPS, {
     onChange: publishStatus,
-    onWaiting: (job) => void sendTranscript(job).catch((error) => logError(config, error)),
+    onWaiting: (job) => void sendResult(job).catch((error) => logError(config, error)),
     onFailed: (job, step, error) => {
       logError(config, error);
       const reason = describe(config, error).slice(0, 500);
@@ -63,16 +67,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     },
     onCrash: (error) => logError(config, error),
   }, {
-    video: async (path, info, caption) => {
-      const sent = await bot.api.sendVideo(chatId, new InputFile(path), {
-        caption,
-        width: info.width,
-        height: info.height,
-        duration: Math.round(info.durationS),
-        supports_streaming: true,
-      });
-      return sent.message_id;
-    },
+    preview: (jobId, path) => sendPreview(store.get(jobId)!, path),
   });
 
   // Everything below this only runs for the allowed chat.
@@ -88,13 +83,15 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
   const commands: Command[] = [
     { name: "queue", does: "Show everything that's running, waiting or saved", run: (ctx) => ctx.reply(queueText(store)) },
     { name: "status", does: "Show what's running now and for how long", run: (ctx) => ctx.reply(currentText(store)) },
-    { name: "go", args: "<video>", does: "Start a saved video, or show its transcript again", run: go },
+    { name: "go", args: "<video>", does: "Start a saved video, or show what's waiting for you again", run: go },
+    { name: "script", args: "<topic>", does: "Write a script for you to record", run: script },
     { name: "cancel", args: "[video]", does: "Cancel the running video, or the one you name", run: cancel },
     { name: "disk", does: "Show the server's free space", run: disk },
     { name: "help", does: "List the commands", run: (ctx) => ctx.reply(help) },
   ];
   const help = [
     "Send me a voiceover as a file, with the topic as the caption.",
+    "To change a video or script, reply to it and say what you want.",
     "",
     ...commands.map(({ name, args, does }) => `/${name}${args ? ` ${args}` : ""}: ${does}`),
     "",
@@ -124,10 +121,22 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
   }
 
   async function go(ctx: Context): Promise<void> {
-    const job = await pickJob(ctx, "go", [...STARTABLE, "awaiting_transcript"]);
+    const job = await pickJob(ctx, "go", [...STARTABLE, ...WAITING]);
     if (!job) return;
-    if (job.status === "awaiting_transcript") await sendTranscript(job);
+    if (WAITING.includes(job.status)) await sendResult(job);
     else if (!queueJob(job.id)) await ctx.reply(`${job.slug} is already started.`);
+  }
+
+  async function script(ctx: CommandContext<Context>): Promise<void> {
+    const topic = ctx.match.trim();
+    if (!topic) {
+      await ctx.reply("What should it be about? For example: /script how DoorDash picks a driver");
+      return;
+    }
+    const base = makeSlug(`script ${topic}`);
+    let slug = base;
+    for (let n = 2; store.slugTaken(slug); n++) slug = `${base}-${n}`;
+    queueJob(store.create({ kind: "script", slug, title: topic, voiceover_path: "", duration_s: null }).id);
   }
 
   async function cancel(ctx: CommandContext<Context>): Promise<void> {
@@ -139,10 +148,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
       await ctx.reply(`${job.slug} can't be cancelled any more.`);
       return;
     }
-    if (job.editing) store.setEditing(null);
+    if (job.expects) store.expectNothing();
     runner.abort(job.id);
     if (job.status_message_id !== null) publishStatus(job.id);
-    await ctx.reply(`Cancelled ${job.slug}. The recording is kept, so /go can start it again.`);
+    await ctx.reply(`Cancelled ${job.slug}. ${job.kind === "script" ? "" : "The recording is kept, so "}/go can start it again.`);
   }
 
   bot.callbackQuery(/^start:(\d+)$/, async (ctx) => {
@@ -178,13 +187,48 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
       await ctx.reply("This transcript is too long to correct in one Telegram message. Tell me on the server instead.");
       return;
     }
-    store.setEditing(job.id);
+    store.expect(job.id, "transcript");
     await ctx.reply("Tap the text to copy it, fix it, and send me the whole thing:");
     // Tapping text marked as code copies it.
     await ctx.reply(text, {
       entities: [{ type: "code", offset: 0, length: text.length }],
       reply_markup: new InlineKeyboard().text("It's right after all", `transcript-ok:${job.id}`),
     });
+  });
+
+  bot.callbackQuery(/^(change|redo):(\d+)$/, async (ctx) => {
+    const kind = ctx.match[1] as Request["kind"];
+    const job = store.get(Number(ctx.match[2]));
+    if (!job || RUNNING.includes(job.status)) {
+      await ctx.answerCallbackQuery({ text: "It's being worked on right now" });
+      return;
+    }
+    store.expect(job.id, kind);
+    const buttons = new InlineKeyboard();
+    if (kind === "redo") buttons.text("Just redo it", `redo-now:${job.id}`);
+    await ctx.reply(
+      kind === "redo"
+        ? `I'll start ${job.slug} over with the same recording. What didn't you like, or what should it be instead?`
+        : job.kind === "script"
+          ? `What should I change in ${job.slug}?`
+          : `What should I change in ${job.slug}? Times like 0:14 work.`,
+      { reply_markup: buttons.text("Never mind", "never-mind") },
+    );
+    await ctx.answerCallbackQuery();
+  });
+
+  bot.callbackQuery(/^redo-now:(\d+)$/, async (ctx) => {
+    await setButtons(ctx, undefined);
+    // A second tap, or the reason was already sent.
+    const job = store.get(Number(ctx.match[1]));
+    if (job?.expects === "redo") await request(ctx, job, "redo", "");
+    await ctx.answerCallbackQuery();
+  });
+
+  bot.callbackQuery("never-mind", async (ctx) => {
+    store.expectNothing();
+    await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: "OK, nothing changes" });
   });
 
   bot.on("callback_query", (ctx) => ctx.answerCallbackQuery({ text: "That button is out of date" }));
@@ -206,9 +250,15 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
   });
 
   bot.on("message:text", async (ctx, next) => {
-    const job = store.editing();
-    if (!job || ctx.message.text.startsWith("/")) return next();
-    await correctTranscript(ctx, job, ctx.message.text);
+    const { text, reply_to_message: repliedTo } = ctx.message;
+    if (text.startsWith("/")) return next();
+    const expecting = store.expecting();
+    const job = (repliedTo && store.byMessage(repliedTo.message_id)) ?? expecting;
+    if (!job) return next();
+    const expects = job.id === expecting?.id ? expecting.expects : "change";
+    if (expects !== "transcript") await request(ctx, job, expects!, text);
+    else if (job.status === "awaiting_transcript") await correctTranscript(ctx, job, text);
+    else return next();
   });
 
   bot.on("message", (ctx) => ctx.reply(help));
@@ -224,6 +274,73 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
     store.setStatusMessage(id, null);
     publishStatus(id);
     runner.kick();
+  }
+
+  /** Queues the next version with what was asked for. */
+  async function request(ctx: Context, job: Job, kind: Request["kind"], text: string): Promise<void> {
+    if (store.requestVersion(job.id, kind, text)) {
+      enqueued(job.id);
+      await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.`);
+      return;
+    }
+    if (job.expects) store.expectNothing();
+    await ctx.reply(
+      job.status === "failed"
+        ? `${job.slug} failed before it was finished, so I haven't passed this on. Tap Retry first, or /cancel it and send this again.`
+        : `${job.slug} is being worked on, so I haven't passed this on. Send it again when that's done, or /cancel it first.`,
+    );
+  }
+
+  /** Sends what the job is waiting for an answer to. */
+  async function sendResult(job: Job): Promise<void> {
+    if (job.status === "awaiting_transcript") return sendTranscript(job);
+    if (job.status === "script_ready") return sendScript(job);
+    const path = store.version(job.id, job.current_version)?.preview_path;
+    if (path && (await access(path).then(() => true, () => false))) return sendPreview(job, path);
+    await bot.api.sendMessage(chatId, `The preview of ${job.slug} isn't on the server any more.`);
+  }
+
+  async function sendPreview(job: Job, path: string): Promise<void> {
+    const info = await probeVideo(path);
+    const summary = store.version(job.id, job.current_version)?.summary ?? "";
+    const caption = [
+      `${job.slug} v${job.current_version}`,
+      `${formatDuration(info.durationS)}, draft quality`,
+      "",
+      summary.length > MAX_SUMMARY ? `${summary.slice(0, MAX_SUMMARY - 1)}…` : summary,
+    ].join("\n").trim();
+    const sent = await bot.api.sendVideo(chatId, new InputFile(path), {
+      caption,
+      width: info.width,
+      height: info.height,
+      duration: Math.round(info.durationS),
+      supports_streaming: true,
+      reply_markup: new InlineKeyboard().text("Changes", `change:${job.id}`).text("Redo", `redo:${job.id}`),
+    });
+    store.addMessage(job.id, sent.message_id);
+  }
+
+  /** The words on their own, then the fact check, then what the AI says about it. */
+  async function sendScript(job: Job): Promise<void> {
+    const { title, lines, factCheck } = parseScript(await readFile(join(config.repoDir, scriptPath(job)), "utf8"));
+    const count = lines.join(" ").split(/\s+/).length;
+    const at = (wordsPerMinute: number) => formatDuration((count / wordsPerMinute) * 60);
+    const about = [
+      `${job.slug} v${job.current_version}`,
+      `${count} words: about ${at(150)} at a normal pace, ${at(220)} if you read fast`,
+      "",
+      store.version(job.id, job.current_version)?.summary ?? "",
+      "",
+      "To use it, record it and send me the file.",
+    ].join("\n");
+    const parts = [`${title}\n\n${lines.join("\n\n")}`, factCheck && `Fact check\n\n${factCheck}`, about].filter(Boolean).flatMap(splitText);
+    for (const [i, part] of parts.entries()) {
+      const sent = await bot.api.sendMessage(chatId, part, {
+        link_preview_options: { is_disabled: true },
+        reply_markup: i === parts.length - 1 ? new InlineKeyboard().text("Changes", `change:${job.id}`) : undefined,
+      });
+      store.addMessage(job.id, sent.message_id);
+    }
   }
 
   async function sendTranscript(job: Job): Promise<void> {
@@ -249,7 +366,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[]) {
         return;
       }
       await writeWords(job.voiceover_path, words);
-      store.setEditing(null);
+      store.expectNothing();
       const saved = await addToGlossary(config.repoDir, findNames(words, changed));
       if (saved.length > 0) {
         const names = saved.join(", ");
