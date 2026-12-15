@@ -27,6 +27,22 @@ def fries(d, n):
     for i in range(6): d.rounded_rectangle([(.24 + .09 * i) * n, (.12 + .05 * (i % 3)) * n, (.31 + .09 * i) * n, .6 * n], .02 * n, fill='#f6c445')
     d.polygon([(x * n, y * n) for x, y in ((.16, .44), (.84, .44), (.76, .92), (.24, .92))], fill=RED)
 
+def noodles(d, n):
+    for i in range(5): d.arc([(.16 + .10 * i) * n, .20 * n, (.42 + .10 * i) * n, .66 * n], 180, 360, fill='#f0b541', width=round(.04 * n))
+    d.line([(.60 * n, .06 * n), (.46 * n, .46 * n)], fill=INK, width=round(.035 * n)); d.line([(.74 * n, .08 * n), (.54 * n, .46 * n)], fill=INK, width=round(.035 * n))
+    d.pieslice([.10 * n, .04 * n, .90 * n, .90 * n], 0, 180, fill='#3c62cf'); d.rounded_rectangle([.34 * n, .86 * n, .66 * n, .94 * n], .02 * n, fill='#2c4a9e')
+def dial(d, n):
+    """The three things the crane's scale weighs. Rim, zones and needle are modelled in scene.hpp."""
+    import math
+    at = lambda deg, r: (n * (.5 + r * math.sin(math.radians(deg))), n * (.5 - r * math.cos(math.radians(deg))))
+    x, y = at(-80, .36); r = .085 * n                                  # a map pin, a clock and a rain cloud
+    d.ellipse([x - r, y - 1.3 * r, x + r, y + .7 * r], fill=RED); d.polygon([(x - .86 * r, y + .2 * r), (x + .86 * r, y + .2 * r), (x, y + 1.7 * r)], fill=RED); d.ellipse([x - .38 * r, y - .68 * r, x + .38 * r, y + .08 * r], fill='white')
+    x, y = at(0, .36); d.ellipse([x - 1.15 * r, y - 1.15 * r, x + 1.15 * r, y + 1.15 * r], fill=INK); d.ellipse([x - .88 * r, y - .88 * r, x + .88 * r, y + .88 * r], fill='white')
+    d.line([(x, y - .6 * r), (x, y), (x + .5 * r, y + .2 * r)], fill=RED, width=round(.2 * r))
+    x, y = at(80, .36)
+    for dx, dy, q in ((-.7, .1, .6), (0, -.3, .85), (.75, .1, .6)): d.ellipse([x + (dx - q) * r, y + (dy - q) * r, x + (dx + q) * r, y + (dy + q) * r], fill='#8fa3b8')
+    for dx in (-.7, 0, .7): d.line([(x + dx * r, y + .95 * r), (x + (dx - .2) * r, y + 1.6 * r)], fill='#3c9fe0', width=round(.24 * r))
+
 @lru_cache(None)
 def sheet(look):
     paper = '#' + LOOKS[look]['palette']['SAUCER']                    # labels sit on SAUCER surfaces, so their edges vanish
@@ -42,21 +58,27 @@ def sheet(look):
         x, y, w, h = box_of(name); d.rectangle((x, y, x + w - 1, y + h - 1), fill='#fff8ec'); d.rectangle((x, y, x + w - 1, y + 176), fill='#b8261f')
         txt(x + w / 2, y + 124, title, 60, 'white'); return x, y, w, h
     x, y, w, h = screen('order', 'Your order')
-    for i, (paint, name, price) in enumerate(((burger, 'Burger', '$9'), (fries, 'Fries', '$4'))):
-        yy = y + 214 + i * 190
-        d.rounded_rectangle((x + 26, yy, x + w - 26, yy + 166), 32, fill='#f6e6cf'); im.paste(sprite(128, paint, '#f6e6cf'), (x + 44, yy + 18))
-        txt(x + 196, yy + 102, name, 52, a='ls'); txt(x + w - 46, yy + 102, price, 50, RED, a='rs')
-    txt(x + 40, y + 668, 'Total', 52, a='ls'); txt(x + w - 40, y + 668, '$13', 60, a='rs'); txt(x + w / 2, y + 960, 'example order', 32, GREY, 'round')
+    for i, (paint, name, price) in enumerate(((burger, 'Burger', '$9'), (fries, 'Fries', '$4'))):      # the button sits at 60 to 72% of the height
+        yy = y + 206 + i * 176
+        d.rounded_rectangle((x + 26, yy, x + w - 26, yy + 158), 32, fill='#f6e6cf'); im.paste(sprite(128, paint, '#f6e6cf'), (x + 44, yy + 15))
+        txt(x + 196, yy + 98, name, 52, a='ls'); txt(x + w - 46, yy + 98, price, 50, RED, a='rs')
+    txt(x + 40, y + 860, 'Total', 52, a='ls'); txt(x + w - 40, y + 860, '$13', 60, a='rs'); txt(x + w / 2, y + 960, 'example order', 46, '#6d665f', 'round')
     x, y, w, h = screen('offer', 'New offer')                          # a street map behind the two cards
     d.rectangle((x, y + 177, x + w - 1, y + h - 1), fill='#cfe6c4')
     for a, b in (((0, 420), (w, 360)), ((0, 780), (w, 720)), ((150, 177), (190, h)), ((370, 177), (400, h))): stroke(d, [(x + a[0], y + a[1]), (x + b[0], y + b[1])], 'white', 44)
     d.rectangle((x, y, x + w - 1, y + 176), fill='#b8261f'); txt(x + w / 2, y + 124, 'New offer', 60, 'white')      # over the road ends
     stroke(d, [(x + 170, y + 400), (x + 180, y + 760)], '#3c62cf', 20); stroke(d, [(x + 180, y + 760), (x + 396, y + 728)], '#3c62cf', 20)
-    txt(x + w / 2, y + h - 48, 'example numbers', 32, '#6f8a68', 'round')
+    d.rectangle((x, y + h - 108, x + w - 1, y + h - 1), fill='#fff8ec'); txt(x + w / 2, y + h - 58, 'example numbers', 50, INK, 'round')
     for name, k, v in (('pay', 'Pay', '$8.50'), ('miles', 'Distance', '3.2 mi')):
         x, y, w, h = box_of(name); txt(x + 40, y + 82, k, 56, RED, 'round', 'ls'); txt(x + 36, y + 216, v, 138, a='ls', w=490)
     x, y, w, h = box_of('button'); d.rectangle((x, y, x + w - 1, y + h - 1), fill='#' + LOOKS[look]['palette']['GOOD'].lstrip('#')); txt(x + w / 2, y + h / 2 + 4, 'Place order', 96, 'white', w=w * .86)
     x, y, w, h = box_of('deepred'); txt(x + w / 2, y + h / 2 + 4, 'DeepRed', 170, RED, w=w * .9)
+    put(8, fries); put(9, noodles)
+    for name, title, band, paint in (('ticket', 'Your order', RED, bag), ('other', 'Order 2', '#3c62cf', home)):      # the paper order slips
+        x, y, w, h = box_of(name); d.rectangle((x, y, x + w - 1, y + 92), fill=band); txt(x + w / 2, y + 50, title, 54, 'white', w=w - 30)
+        im.paste(sprite(230, paint, paper), (x + (w - 230) // 2, y + 112))
+        for i, k in enumerate((.74, .52, .64)): stroke(d, [(x + 44, y + 374 + i * 40), (x + 44 + (w - 88) * k, y + 374 + i * 40)], '#cdbfae', 13)
+    x, y, w, h = box_of('dial'); im.paste(sprite(w, dial, paper), (x, y))
     x, y, w, h = box_of('shop'); txt(x + w / 2, y + h / 2 + 4, 'Burgers', 96, w=w * .88)
     return np.asarray(im)
 
