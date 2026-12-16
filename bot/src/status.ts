@@ -1,3 +1,4 @@
+import { BUILDER_TITLES, builderOf } from "./builders.ts";
 import { channelOf } from "./channels.ts";
 import { type Job, type JobStatus, type JobStore, RUNNING, WAITING } from "./jobs.ts";
 import { slugify } from "./media.ts";
@@ -41,7 +42,7 @@ export function statusText(job: Job, statsCheck = true): string {
   if (position >= 0) {
     const lines = steps.map((status, i) => {
       const icon = i < position ? "✅" : i === position ? "⏳" : "▫️";
-      return status === "checking_stats" && !statsCheck ? "⏭️ Stats check is off" : `${icon} ${label(status)}`;
+      return status === "checking_stats" && !statsCheck ? "⏭️ Stats check is off" : `${icon} ${label(status)}${status === "building" && builderOf(job) !== "claude" ? ` with ${BUILDER_TITLES[builderOf(job)]}` : ""}`;
     });
     return [heading, "", ...lines].join("\n");
   }

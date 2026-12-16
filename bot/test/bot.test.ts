@@ -123,6 +123,18 @@ test("the caption can name a look, and an unknown one gets buttons", async () =>
   assert.equal(edit.reply_markup.inline_keyboard.length, 1);
 });
 
+test("tags choose the builder, model, effort and look", async () => {
+  const tagged = async (caption: string) => {
+    writeFileSync(sourceFile, caption);
+    return (await send({ document: wav, caption }))[0]!;
+  };
+  assert.match(await tagged("no tags"), /🤖 Claude · claude-opus-5-5 · default effort$/);
+  assert.match(await tagged("burgers #astra #effort-low #look-deco"), /_burgers\n[^]*Look: deco\n🤖 Astra \(Codex\) · gpt-6\.3-astra · low effort$/);
+  assert.match(await tagged("tacos #compare"), /_tacos\n[^]*🤖 Claude · [^]*🤖 Astra [^]*⚖️ Both build it/);
+  assert.match(await tagged("soup #effort-insane"), /_soup\n[^]*❓ I don't know the effort "insane"/);
+  assert.match(await tagged("goals #sports #look-clay"), /_goals\n[^]*❓ The sports channel only has the sports-data look/);
+});
+
 test("no caption falls back to the file name", async () => {
   assert.match((await send({ document: wav }))[0]!, /_take-1\n/);
 });

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import Database from "better-sqlite3";
+import type { BuilderName, Settings } from "./builders.ts";
 
 /**
  * The spec's job states, plus `awaiting_transcript` (the transcript check) and `cancelled`.
@@ -109,6 +110,7 @@ export interface Job {
   /** The cleaned-up recording, if that's what the film uses. Use takeOf() to get the right one. */
   take_path: string | null;
   duration_s: number | null;
+  /** The AI that builds it: claude or codex. It stays the same, also for changes and redos. Null is from before there was a choice. */
   engine: string | null;
   session_id: string | null;
   current_version: number;
@@ -138,6 +140,18 @@ export interface Job {
   archived_version: number | null;
   /** When the owner was told that its media will be deleted. Cleared by any activity. */
   warned_at: string | null;
+  /** The model and effort the owner asked for. Null means the default. */
+  model: string | null;
+  effort: string | null;
+  /** JSON of a Twin, while the other builder's video still has to be split off. */
+  compare: string | null;
+  /** The same recording, built by the other AI. */
+  twin_id: number | null;
+}
+
+/** The second video of a #compare. */
+export interface Twin {
+  model: string | null;
 }
 
 export interface Version {
@@ -150,6 +164,11 @@ export interface Version {
   /** What the AI said about this version. */
   summary: string | null;
   created_at: string;
+  /** What made it. Null for versions from before this was kept. */
+  builder: BuilderName | null;
+  model: string | null;
+  /** Null if it was the CLI's own default. */
+  effort: string | null;
 }
 
 const SCHEMA = `
@@ -262,6 +281,17 @@ const MIGRATION_11 = `
   PRAGMA user_version = 11;
 `;
 
+const MIGRATION_12 = `
+  ALTER TABLE jobs ADD COLUMN model TEXT;
+  ALTER TABLE jobs ADD COLUMN effort TEXT;
+  ALTER TABLE jobs ADD COLUMN compare TEXT;
+  ALTER TABLE jobs ADD COLUMN twin_id INTEGER REFERENCES jobs (id);
+  ALTER TABLE versions ADD COLUMN builder TEXT;
+  ALTER TABLE versions ADD COLUMN model TEXT;
+  ALTER TABLE versions ADD COLUMN effort TEXT;
+  PRAGMA user_version = 12;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -278,22 +308,55 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11, MIGRATION_12].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
   }
 
   /** A script has no recording, so its path is empty. */
-  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind" | "look" | "channel" | "sponsor">>): Job {
+  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind" | "look" | "channel" | "sponsor" | "engine" | "model" | "effort" | "compare">>): Job {
     const time = now();
     const { lastInsertRowid } = this.#db
       .prepare(
-        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind, look, channel, sponsor)
-         VALUES (?, ?, 'received', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind, look, channel, sponsor, engine, model, effort, compare)
+         VALUES (?, ?, 'received', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video", job.look ?? null, job.channel ?? "tech", job.sponsor ?? null);
+      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video", job.look ?? null, job.channel ?? "tech", job.sponsor ?? null,
+        job.engine ?? null, job.model ?? null, job.effort ?? null, job.compare ?? null);
     return this.get(Number(lastInsertRowid))!;
+  }
+
+  /**
+   * Splits off the video that the other builder makes from the same recording.
+   * Everything the owner already confirmed counts for both. It comes right
+   * after this one in the queue.
+   */
+  addTwin(id: number, twin: Pick<Job, "slug" | "voiceover_path" | "take_path" | "engine">, settings: (id: number) => string[]): Job {
+    return this.#db.transaction(() => {
+      const job = this.get(id)!;
+      const time = now();
+      const { lastInsertRowid } = this.#db
+        .prepare(
+          `INSERT INTO jobs (slug, title, status, created_at, updated_at, queued_at, voiceover_path, take_path, duration_s, kind, look, channel, sponsor, script,
+             transcript_ok, engine, model, effort, twin_id)
+           SELECT ?, title, 'queued', created_at, ?, queued_at, ?, ?, duration_s, kind, look, channel, sponsor, script, transcript_ok, ?, ?, effort, id FROM jobs WHERE id = ?`,
+        )
+        .run(twin.slug, time, twin.voiceover_path, twin.take_path, twin.engine, (JSON.parse(job.compare!) as Twin).model, id);
+      const twinId = Number(lastInsertRowid);
+      this.#db.prepare("UPDATE jobs SET compare = NULL, twin_id = ? WHERE id = ?").run(twinId, id);
+      const to = settings(twinId);
+      settings(id).forEach((key, i) => {
+        const value = this.setting(key);
+        if (value !== null) this.set(to[i]!, value);
+      });
+      return this.get(twinId)!;
+    })();
+  }
+
+  /** For the next versions. Null leaves one as it is. */
+  setModel(id: number, model: string | null, effort: string | null): void {
+    this.#db.prepare("UPDATE jobs SET model = COALESCE(?, model), effort = COALESCE(?, effort) WHERE id = ?").run(model, effort, id);
   }
 
   get(id: number): Job | undefined {
@@ -611,14 +674,15 @@ export class JobStore {
   addVersion(
     jobId: number,
     v: Pick<Version, "version" | "kind" | "feedback_text" | "git_commit" | "summary">,
+    by?: Settings,
   ): void {
     this.#db.transaction(() => {
       this.#db
         .prepare(
-          `INSERT INTO versions (job_id, version, kind, feedback_text, git_commit, summary, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO versions (job_id, version, kind, feedback_text, git_commit, summary, created_at, builder, model, effort)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(jobId, v.version, v.kind, v.feedback_text, v.git_commit, v.summary, now());
+        .run(jobId, v.version, v.kind, v.feedback_text, v.git_commit, v.summary, now(), by?.builder ?? null, by?.model ?? null, by?.effort ?? null);
       this.#db.prepare("UPDATE jobs SET current_version = ?, request = NULL WHERE id = ?").run(v.version, jobId);
     })();
   }

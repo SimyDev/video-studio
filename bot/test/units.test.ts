@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,7 +11,9 @@ import { looksLikeAudio, makeSlug, safeExtension } from "../src/media.ts";
 import { NotAudioError, parseProbe } from "../src/probe.ts";
 import { formatDuration, formatReport, qualityWarnings } from "../src/report.ts";
 import type { Job } from "../src/jobs.ts";
-import { aiTime, timed, timingsFile, timingSummary } from "../src/timings.ts";
+import { codexArgs } from "../src/codex.ts";
+import { askedBuilder, chooseBuilder, loadDefaults, type Settings, settingsFor } from "../src/builders.ts";
+import { aiTime, stepTimes, timed, timingsFile, timingSummary } from "../src/timings.ts";
 import { parseCut, parsePhrase, parseStatsSwitch, tellsOfRepeat } from "../src/review.ts";
 
 const probe = (stream: object, format = {}) => parseProbe(JSON.stringify({ streams: [stream], format }));
@@ -71,6 +73,10 @@ test("looks named in a caption or feedback", () => {
   assert.deepEqual(askedLook("pizza (look: “deco”)"), { text: "pizza", look: "deco", unknown: null });
   assert.deepEqual(askedLook("pizza, look: pixar"), { text: "pizza", look: null, unknown: "pixar" });
   assert.equal(askedLook("look: voxel\n\nno, look: clay").look, "clay");
+  assert.deepEqual(askedLook("doordash #look-Blueprint dispatch"), { text: "doordash dispatch", look: "blueprint", unknown: null });
+  assert.deepEqual(askedLook("#look-voxel pizza ovens"), { text: "pizza ovens", look: "voxel", unknown: null });
+  assert.deepEqual(askedLook("pizza #look-pixar"), { text: "pizza", look: null, unknown: "pixar" });
+  for (const look of LOOKS) assert.equal(askedLook(`x #look-${look}`).look, look);
   for (const text of ["how restaurants look clean", "overlook: a hotel", "make it look better"]) assert.deepEqual(askedLook(text), { text, look: null, unknown: null });
 });
 
@@ -163,13 +169,16 @@ test("timings: every run gets a line, and the summary adds them up", async (t) =
   t.mock.method(console, "log", () => {});
   const repo = mkdtempSync(join(tmpdir(), "timings-"));
   const job = { slug: "a" } as Job;
+  const by: Settings = { builder: "codex", model: "gpt-6.3-astra", effort: "high" };
   const signal = new AbortController().signal;
   assert.equal(timingSummary(repo, "a"), "", "nothing was timed yet");
-  assert.equal(await timed(repo, job, 1, "ai_build", signal, async () => 7), 7);
-  await assert.rejects(timed(repo, job, 1, "draft_render", signal, async () => { throw new Error("broken"); }), /broken/);
-  await assert.rejects(timed(repo, job, 1, "draft_render", AbortSignal.abort(), async () => { throw new Error("cancelled"); }), /cancelled/);
+  assert.equal(await timed(repo, job, 1, by, "ai_build", signal, async () => 7), 7);
+  await assert.rejects(timed(repo, job, 1, by, "draft_render", signal, async () => { throw new Error("broken"); }), /broken/);
+  await assert.rejects(timed(repo, job, 1, by, "draft_render", AbortSignal.abort(), async () => { throw new Error("cancelled"); }), /cancelled/);
   const lines = readFileSync(timingsFile(repo), "utf8").trim().split("\n");
-  assert.deepEqual(lines.map((line) => line.split(",").at(-1)), ["result", "done", "failed", "stopped"]);
+  assert.deepEqual(lines.map((line) => line.split(",").slice(6).join()), ["result,builder,model,effort", ...["done", "failed", "stopped"].map((result) => `${result},codex,gpt-6.3-astra,high`)]);
+  assert.equal(stepTimes(repo, "a", 1), "⏱️ AI build 0:00 · Draft render 0:00 (min:sec)");
+  assert.equal(stepTimes(repo, "a", 2), "");
 
   const row = (slug: string, version: number, step: string, seconds: number, result = "done") => `${slug},${version},${step},x,x,${seconds},${result}`;
   const before = [row("a", 1, "transcribe", 130), row("a", 1, "ai_build", 840), row("ab", 1, "ai_build", 9999), row("a", 1, "draft_render", 60, "failed"), row("a", 1, "draft_render", 300), row("a", 2, "ai_edit", 200), row("a", 2, "archive", 40)];
@@ -178,8 +187,67 @@ test("timings: every run gets a line, and the summary adds them up", async (t) =
   assert.equal(aiTime(repo, "a", 2), "3:20");
   writeFileSync(timingsFile(repo), [lines[0], ...before, row("a", 3, "ai_edit", 60), row("a", 3, "archive", 5)].join("\n"));
   assert.equal(timingSummary(repo, "a"), "⏱️ Timing (min:sec)\nAI edit: 1:00\nArchive: 0:05\nTotal: 1:05", "a reopened video: only what came after");
+
+  // A file from before there were builders keeps its rows.
+  writeFileSync(timingsFile(repo), `slug,version,step,start,end,duration_s,result\n${before[0]}\n`);
+  await timed(repo, job, 2, { builder: "claude", model: "m", effort: null }, "ai_edit", signal, async () => {});
+  const wide = readFileSync(timingsFile(repo), "utf8").split("\n");
+  assert.deepEqual([wide[0], wide[1], wide.length], [lines[0], `${before[0]},,,`, 4]);
+  assert.match(wide[2]!, /^a,2,ai_edit,.*,done,claude,m,default$/);
   rmSync(repo, { recursive: true });
 
   // A log that can't be written doesn't stop anything.
-  assert.equal(await timed("/dev/null", job, 1, "archive", signal, async () => "ok"), "ok");
+  assert.equal(await timed("/dev/null", job, 1, by, "archive", signal, async () => "ok"), "ok");
+});
+
+test("builder tags, and what they add up to", () => {
+  const none = { builder: null, models: {}, effort: null, compare: false, problems: [] };
+  for (const text of ["how claude works", "#astral #modeling", "a#claude, #1 tip", "c# compare"]) assert.deepEqual(askedBuilder(text), { ...none, text });
+  assert.deepEqual(askedBuilder("doordash #Astra #effort-HIGH, why?"), { ...none, text: "doordash, why?", builder: "codex", effort: "high" });
+  assert.deepEqual(askedBuilder("#compare #model-opus-5-5 #model-gpt-6.3-astra. Pizza").models, { claude: "claude-opus-5-5", codex: "gpt-6.3-astra" });
+  assert.equal(askedBuilder("#model-sonnet x").models.claude, "sonnet");
+  const wrong = askedBuilder("x #model-gemini #effort-ultra");
+  assert.deepEqual([wrong.text, wrong.problems.length], ["x", 2]);
+
+  const usual = loadDefaults({});
+  const choose = (text: string, env = {}) => {
+    const defaults = loadDefaults(env);
+    const { problems, twin, ...job } = chooseBuilder(askedBuilder(text), defaults);
+    return { ...settingsFor({ ...job, kind: "video" }, undefined, defaults), twin, problems: problems.length };
+  };
+  assert.deepEqual(choose("x"), { builder: "claude", model: "claude-opus-5-5", effort: null, twin: null, problems: 0 });
+  assert.deepEqual(choose("x #astra"), { builder: "codex", model: "gpt-6.3-astra", effort: "high", twin: null, problems: 0 });
+  assert.deepEqual(choose("x #model-gpt-6.3-astra #effort-low"), { builder: "codex", model: "gpt-6.3-astra", effort: "low", twin: null, problems: 0 });
+  assert.deepEqual(choose("x #claude #model-gpt-6.3-astra"), { builder: "claude", model: "claude-opus-5-5", effort: null, twin: null, problems: 1 });
+  const env = { BUILDER: "codex", CLAUDE_MODEL: "opus", CLAUDE_EFFORT: "medium", CODEX_MODEL: "gpt-6.3-astra", CODEX_EFFORT: "low" };
+  assert.deepEqual(choose("x", env), { builder: "codex", model: "gpt-6.3-astra", effort: "low", twin: null, problems: 0 });
+  assert.deepEqual(choose("x #claude #effort-high", env), { builder: "claude", model: "opus", effort: "high", twin: null, problems: 0 });
+  assert.deepEqual(choose("x #compare", env), { builder: "claude", model: "opus", effort: "medium", twin: { model: null }, problems: 0 });
+
+  // A change goes to the job's own builder, whatever the default is. Without a model set, a small one is enough for Claude.
+  const job = { engine: "claude", model: null, effort: null, kind: "video" } as const;
+  assert.equal(settingsFor(job, "change", usual).model, "claude-sonnet-5-5");
+  assert.deepEqual(settingsFor(job, "change", loadDefaults(env)), { builder: "claude", model: "opus", effort: "medium" });
+  assert.equal(settingsFor({ ...job, engine: "codex" }, "change", usual).builder, "codex");
+  assert.equal(settingsFor({ ...job, engine: "codex", kind: "script" }, undefined, usual).builder, "claude");
+  for (const bad of [{ BUILDER: "gemini" }, { CLAUDE_MODEL: "gpt-6.3-astra" }, { CODEX_EFFORT: "huge" }]) assert.throws(() => loadDefaults(bad), /in \.env is/);
+  assert.equal(loadDefaults({ BUILDER: " Astra ", CLAUDE_MODEL: "" }).builder, "codex");
+});
+
+test("Codex runs can only write in the film's folder, and never ask", () => {
+  const repo = mkdtempSync(join(tmpdir(), "codex-"));
+  mkdirSync(join(repo, "videos/sports/a/data"), { recursive: true });
+  writeFileSync(join(repo, ".env"), "x");
+  const run = { prompt: "p", model: "m", effort: "low", sessionId: null, folder: "videos/sports/a", readOnly: ["channels", "videos/sports/a/data"] };
+  const args = codexArgs(repo, run);
+  const film = args.find((arg) => arg.startsWith("permissions.film="))!;
+  assert.deepEqual([args[0], args.at(-1), args[args.indexOf("--model") + 1]], ["exec", "p", "m"]);
+  for (const value of ['approval_policy="never"', 'default_permissions="film"', 'model_reasoning_effort="low"']) assert.equal(args[args.indexOf(value) - 1], "-c", value);
+  assert.deepEqual([...film.matchAll(/"([^"]+)"="write"/g)].map((m) => m[1]), [join(repo, run.folder)]);
+  assert.ok(film.includes(`"${join(repo, ".env")}"="deny"`) && film.includes(`"${join(repo, run.folder, "data")}"="read"`) && film.includes("network={enabled=false}"));
+  assert.ok(!args.some((arg) => /danger|bypass|yolo|--sandbox/.test(arg)));
+  const again = codexArgs(repo, { ...run, sessionId: "s" });
+  assert.deepEqual([again.slice(0, 2), again.slice(-2)], [["exec", "resume"], ["s", "p"]]);
+  assert.ok(again.includes(film) && again.includes('model_reasoning_effort="low"'), "a continued run doesn't remember these");
+  rmSync(repo, { recursive: true });
 });

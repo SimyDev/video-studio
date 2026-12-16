@@ -1,7 +1,7 @@
 # Video Studio: rules for building videos
 
 `CLAUDE.md` is a link to this file, so Claude and Codex follow the same rules. `BUILD_SPEC.md` describes the whole system.
-These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`.
+These rules are for work in `videos/`, whichever AI does it. If your prompt says that the bot does a step, skip that step. Bot work (`bot/`) follows `BUILD_SPEC.md`.
 There are two channels. Everything here is for the **tech** channel, the default. Videos in `videos/sports/` are for the **sports** channel: read "The sports channel" at the end first, because it replaces part of this.
 
 ## Before building
@@ -20,7 +20,7 @@ There are two channels. Everything here is for the **tech** channel, the default
 
 ## Looks
 - The look is the part that may change with the topic. About 4 in 5 videos use the default, the rest are experiments. The default is whatever `videos/_house/film.py` has in `STYLES` (clay for now). Only the owner changes it.
-- The owner picks another look in the caption or in feedback, like `look: blueprint`. The looks are graphite, clay, blueprint, print, riviera, voxel, woodshop and deco.
+- The owner picks another look in the caption or in feedback, like `#look-blueprint` or `look: blueprint`. The looks are graphite, clay, blueprint, print, riviera, voxel, woodshop and deco.
 - **Never use another look unasked.** When the topic clearly fits one, you may suggest it in your closing message, which goes out with the preview.
 - Each look gets its own house film, `videos/_house-<look>`, the first time a video uses it. The bot makes it before you start. Without the bot: `.venv/bin/python bot/python/house_film.py <look>`. Don't make them ahead of time.
 - A new one is only a copy of `videos/_house` with the look changed, so check every model and caption in it. Fix problems in the video's own folder, and say in your summary what the house film should take over.

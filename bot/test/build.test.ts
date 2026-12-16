@@ -11,6 +11,7 @@ import { after, before, test } from "node:test";
 import type { Bot } from "grammy";
 import { createBot } from "../src/bot.ts";
 import { PYTHON, REPO } from "../src/command.ts";
+import { CodexEngine } from "../src/codex.ts";
 import { claudeArgs, claudeEnv, ClaudeEngine } from "../src/engine.ts";
 import { JobStore } from "../src/jobs.ts";
 import { shortName } from "../src/names.ts";
@@ -95,6 +96,25 @@ if mode != 'lazy':
 say(type='result', subtype='success', is_error=False, result='A film about ' + mode, num_turns=3, duration_ms=60000, permission_denials=[])
 `;
 
+// Like the real one, it only touches the folder it's started in.
+const CODEX = `#!${PYTHON}
+import json, os, pathlib, re, sys
+here = pathlib.Path(${JSON.stringify(root)}); a = sys.argv[1:]; p = a[-1]
+with open(here / 'codex-runs.jsonl', 'a') as f: f.write(json.dumps(dict(args=a, cwd=os.getcwd(), env=dict(os.environ))) + '\\n')
+say = lambda **k: print(json.dumps(k), flush=True)
+mode = (here / 'codex-mode').read_text()
+if mode == 'logout': sys.exit('Error: Not logged in. Run \`codex login\` or set CODEX_API_KEY.')
+if 'resume' in a and mode == 'lost': sys.exit('Error: thread/resume failed: no rollout found for thread id x (code -32600)')
+say(type='thread.started', thread_id='t-' + pathlib.Path.cwd().name); say(type='turn.started')
+if mode == 'limit':
+    say(type='error', message='You have hit your usage limit.'); say(type='turn.failed', error=dict(message='You have hit your usage limit.')); sys.exit(1)
+with open('notes.md', 'a') as f: f.write('codex ' + mode + '\\n')
+say(type='item.completed', item=dict(type='agent_message', text='Working on it.'))
+say(type='item.completed', item=dict(type='agent_message', text='An Astra film,\\nabout ' + mode + '.'))
+say(type='turn.completed', usage={})
+`;
+const codexRuns = () => readFileSync(join(root, "codex-runs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { args: string[]; cwd: string; env: Record<string, string> });
+
 async function until(check: () => unknown) {
   for (let i = 0; i < 2000; i++) {
     if (check()) return;
@@ -166,6 +186,7 @@ before(async () => {
   git("commit", "-qm", "start");
 
   put(join(root, "bin/claude"), CLAUDE, 0o755);
+  put(join(root, "bin/codex"), CODEX, 0o755);
   process.env.PATH = join(root, "bin") + delimiter + process.env.PATH;
   put(join(root, "home/.ssh/id_ed25519"), "key");
   put(join(root, "home/video-data/1:secret/x"), "");
@@ -175,7 +196,7 @@ before(async () => {
   const dbPath = join(root, "jobs.db");
   store = new JobStore(dbPath);
   const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, mediaDir: media, dbPath, repoDir: repo, nasPath: nas, warnFreeGb: 0, minFreeGb: 0 };
-  ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas, nasTypes)));
+  ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas, nasTypes, { codex: new CodexEngine(repo) })));
   await bot.init();
 });
 
@@ -224,7 +245,7 @@ test("start, fix a name, confirm, build, preview", async () => {
   assert.equal(readFileSync(join(repo, "videos/2026-12-15_drivers/README.md"), "utf8").includes("house\n"), false);
 
   const video = calls.find((c) => c.method === "sendVideo")!.body.raw as string;
-  assert.match(video, /2026-12-15_drivers v1\n0:01, draft quality\n\nA film about ok/);
+  assert.match(video, /2026-12-15_drivers v1\n0:01, draft quality\n🤖 Claude · claude-opus-5-5 · default effort\n⏱️ Transcribe \d:\d\d · AI build \d:\d\d · Draft render \d:\d\d \(min:sec\)\n\nA film about ok/);
   const version = store.version(id, 1)!;
   assert.match(version.preview_path!, /preview-v1\.mp4$/);
   assert.equal(version.git_commit, git("log", "-1", "--format=%h"));
@@ -353,7 +374,7 @@ test("a reply to a preview makes the next version in the same session", async ()
   assert.match(buttons, new RegExp(`"Changes","callback_data":"change:${id}"[^]*"Redo","callback_data":"redo:${id}"`));
 
   await reply(first!, "add a smooth pan at 0:32");
-  assert.ok(sent().includes("Got it. That's for v2 of 2026-12-15_edited."));
+  assert.ok(sent().includes("Got it. That's for v2 of 2026-12-15_edited.\n\n🤖 Claude · claude-sonnet-5-5 · default effort"));
   await until(() => job(id).status === "awaiting_review" && job(id).current_version === 2);
   const { args } = runs().at(-1)!;
   assert.match(args[1]!, /^Make version 2[^]*<feedback>\nadd a smooth pan at 0:32\n<\/feedback>\n\nChange that/);
@@ -529,9 +550,9 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   const closing = sent().slice(-2);
   assert.match(closing[0]!, /^📦[^]*⏱️ Timing \(min:sec\)\n[^]*Final render: 0:\d\d[^]*Archive: 0:\d\d \(\d+ runs, \d+ failed\)\nTotal: \d+:\d\d$/);
   const timings = readFileSync(inRepo("logs/timings.csv"), "utf8").trim().split("\n");
-  assert.equal(timings[0], "slug,version,step,start,end,duration_s,result");
-  assert.match(timings.at(-1)!, /^2026-12-15_approved,2,archive,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d+\.\d,done$/);
-  assert.ok(timings.some((line) => line.startsWith("2026-12-15_approved,2,final_render,") && line.endsWith(",done")));
+  assert.equal(timings[0], "slug,version,step,start,end,duration_s,result,builder,model,effort");
+  assert.match(timings.at(-1)!, /^2026-12-15_approved,2,archive,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d+\.\d,done,claude,claude-sonnet-5-5,default$/);
+  assert.ok(timings.some((line) => line.startsWith("2026-12-15_approved,2,final_render,") && line.endsWith(",done,claude,claude-sonnet-5-5,default")));
   assert.match(closing[1]!, /^No new lessons/);
   const folder = join(nas, "2026-12/2026-12-15_approved");
   assert.equal(job(id).nas_path, folder);
@@ -680,6 +701,9 @@ test("headless runs are limited to the film's files and tools", () => {
   assert.ok(args.slice(args.indexOf("--disallowedTools")).includes("Edit(//repo/videos/_house*/**)"));
   assert.ok(allowed.includes("Bash(git -C /repo status *)") && args.includes("Bash(*.env)"));
   assert.ok(!allowed.some((rule) => /^(Bash|Edit|Write)$|sudo|push|git \*/.test(rule)));
+  assert.ok(!args.includes("--effort"));
+  const hard = claudeArgs("/repo", { prompt: "p", model: "m", effort: "high", sessionId: null, access: "film" });
+  assert.equal(hard[hard.indexOf("--effort") + 1], "high");
   const script = claudeArgs("/repo", { prompt: "p", model: "m", sessionId: "s", access: "script" });
   assert.ok(!script[script.indexOf("--tools") + 1]!.includes("Bash"), "a run that opens web pages can't run commands");
   assert.deepEqual(script.filter((arg) => arg.startsWith("Edit(")), ["Edit(//repo/videos/_scripts/**)", "Edit(//repo/videos/_house*/**)"]);
@@ -819,6 +843,87 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   assert.equal(job(broken).take_path, null);
 });
 
+test("Codex builds a film in its own folder, the bot does the rest, and feedback goes back to it", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const mode = (name: string) => writeFileSync(join(root, "codex-mode"), name);
+  const take = join(media, "2026-12-15_astra", "voiceover.wav");
+  put(take, "sound of astra");
+  const { id } = store.create({ slug: "2026-12-15_astra", title: "about astra", voiceover_path: take, duration_s: 3, engine: "codex", effort: "low" });
+  const claudeRuns = runs().length;
+  mode("logout");
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript");
+  await tap(`transcript-ok:${id}`);
+  await until(() => job(id).status === "failed");
+  await until(() => /Codex isn't logged in[^]*codex login/.test(sent().at(-1)!));
+  mode("limit");
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "failed" && /hit your usage limit/.test(job(id).error!));
+  mode("ok");
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_review");
+
+  const film = inRepo("videos/2026-12-15_astra");
+  const [first, , third] = codexRuns();
+  assert.equal(first!.cwd, film);
+  assert.equal(first!.env.TMPDIR, join(film, "out/tmp"));
+  for (const secret of ["BOT_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]) assert.ok(!(secret in first!.env), secret);
+  assert.ok(first!.args.includes('model_reasoning_effort="low"') && !first!.args.includes("resume"));
+  assert.match(first!.args.at(-1)!, /bot made it from `videos\/_house`[^]*astra-3d-custom/);
+  assert.doesNotMatch(first!.args.at(-1)!, /start_film\.py 2026/);
+  assert.deepEqual([third!.args[1], third!.args.at(-2)], ["resume", "t-2026-12-15_astra"], "after a limit it carries on");
+  assert.equal(readFileSync(join(film, "voice/take.wav"), "utf8"), "sound of astra");
+  const caption = calls.findLast((c) => c.method === "sendVideo")!.body.raw as string;
+  assert.match(caption, /2026-12-15_astra v1\n0:01, draft quality\n🤖 Astra \(Codex\) · gpt-6\.3-astra · low effort\n⏱️ [^\n]*AI build[^]*\n\nAn Astra film,\nabout ok\./);
+  assert.equal(git("status", "--porcelain", "--", film, "memory"), "", "the bot commits for it");
+  assert.match(readFileSync(inRepo("memory/feedback-log.md"), "utf8"), /\n\n## 2026-12-15_astra\n- \d{4}-\d\d-\d\d, v1\. Asked for: "about astra"\. Astra \(Codex\) says: An Astra film, about ok\. Waiting for feedback\.\n/);
+
+  // Tags for the other builder do nothing here. The effort counts from now on.
+  await reply(messages(id)[0]!, "make it blue #claude #effort-high");
+  assert.ok(sent().some((text) => /v2 of 2026-12-15_astra\.\n\n🤖 Astra \(Codex\) · gpt-6\.3-astra · high effort\n❓ This video stays with Astra/.test(text)));
+  await until(() => job(id).current_version === 2 && job(id).status === "awaiting_review");
+  const change = codexRuns().at(-1)!.args;
+  assert.ok(change.includes("resume") && change.includes('model_reasoning_effort="high"'));
+  assert.match(change.at(-1)!, /<feedback>\nmake it blue\n<\/feedback>/);
+  mode("again");
+  await tap(`redo:${id}`);
+  await tap(`redo-now:${id}`);
+  await until(() => job(id).current_version === 3 && job(id).status === "awaiting_review");
+  assert.ok(!codexRuns().at(-1)!.args.includes("resume"), "a redo is a new session");
+  assert.match(readFileSync(join(film, "notes.md"), "utf8"), /codex ok\ncodex ok\ncodex again\n/);
+  assert.equal(readFileSync(inRepo("memory/feedback-log.md"), "utf8").match(/^- .*v[123]\. Asked for.*Astra/gm)!.length, 3);
+  assert.equal(runs().length, claudeRuns, "Claude had nothing to do with it");
+  assert.deepEqual(store.versions(id).map(({ builder, model, effort }) => [builder, model, effort].join()), ["codex,gpt-6.3-astra,low", "codex,gpt-6.3-astra,high", "codex,gpt-6.3-astra,high"]);
+  assert.ok(readFileSync(inRepo("logs/timings.csv"), "utf8").includes(",done,codex,gpt-6.3-astra,high\n"));
+});
+
+test("#compare: one transcript, two videos, each with its own feedback", async () => {
+  writeFileSync(join(root, "mode"), "ok");
+  writeFileSync(join(root, "codex-mode"), "ok");
+  const take = join(media, "2026-12-15_both", "voiceover.wav");
+  put(take, "sound of both");
+  const { id } = store.create({ slug: "2026-12-15_both", title: "about both", voiceover_path: take, duration_s: 3, engine: "claude", compare: JSON.stringify({ model: null }) });
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript");
+  assert.equal(job(id).twin_id, null);
+  await tap(`transcript-ok:${id}`);
+  await until(() => job(id).status === "awaiting_review" && job(id).twin_id && job(job(id).twin_id!).status === "awaiting_review");
+  const twin = job(job(id).twin_id!);
+  assert.deepEqual([twin.slug, twin.engine, twin.twin_id, job(id).engine, job(id).compare], ["2026-12-15_both-astra", "codex", id, "claude", null]);
+  assert.ok(sent().some((text) => /^⚖️ This is two videos now/.test(text)));
+  for (const slug of ["2026-12-15_both", twin.slug]) assert.equal(readFileSync(inRepo(`videos/${slug}/voice/take.wav`), "utf8"), "sound of both");
+  const captions = calls.filter((c) => c.method === "sendVideo").slice(-2).map((c) => c.body.raw as string);
+  assert.match(captions[0]!, /2026-12-15_both v1\n[^]*🤖 Claude[^]*Compare with 2026-12-15_both-astra/);
+  assert.match(captions[1]!, /2026-12-15_both-astra v1\n[^]*🤖 Astra[^]*Compare with 2026-12-15_both\n/);
+
+  await reply(messages(twin.id)[0]!, "bigger text");
+  await until(() => job(twin.id).current_version === 2 && job(twin.id).status === "awaiting_review");
+  assert.equal(job(id).current_version, 1);
+  assert.equal(codexRuns().at(-1)!.cwd, inRepo(`videos/${twin.slug}`));
+  await tap(`cancel:${twin.id}`);
+  assert.equal(git("status", "--porcelain", "--", "videos/2026-12-15_both", `videos/${twin.slug}`, "memory"), "");
+});
+
 test("an older jobs database is brought up to date", async () => {
   const path = join(root, "old.db");
   const { default: Database } = await import("better-sqlite3");
@@ -826,7 +931,7 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("DROP TABLE library; DROP TABLE chat; DROP TABLE asks; ALTER TABLE jobs DROP COLUMN channel; ALTER TABLE jobs DROP COLUMN script; ALTER TABLE jobs DROP COLUMN sponsor; ALTER TABLE jobs DROP COLUMN archived_path; ALTER TABLE jobs DROP COLUMN archived_version; ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("ALTER TABLE jobs DROP COLUMN twin_id; ALTER TABLE jobs DROP COLUMN compare; ALTER TABLE jobs DROP COLUMN model; ALTER TABLE jobs DROP COLUMN effort; ALTER TABLE versions DROP COLUMN builder; ALTER TABLE versions DROP COLUMN model; ALTER TABLE versions DROP COLUMN effort; DROP TABLE library; DROP TABLE chat; DROP TABLE asks; ALTER TABLE jobs DROP COLUMN channel; ALTER TABLE jobs DROP COLUMN script; ALTER TABLE jobs DROP COLUMN sponsor; ALTER TABLE jobs DROP COLUMN archived_path; ALTER TABLE jobs DROP COLUMN archived_version; ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
   const { transcript_ok, expects, request, kind, channel } = upgraded.get(1)!;

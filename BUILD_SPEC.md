@@ -24,7 +24,7 @@ Telegram bot.
 
 ## The flow
 1. I record a voiceover on my phone or laptop and send the file to the Telegram bot, with
-   the topic as the caption (e.g. "doordash drivers"). I can add a look: "doordash drivers, look: blueprint".
+   the topic as the caption (e.g. "doordash drivers"). I can add tags for the look and the builder: "doordash drivers #look-blueprint #astra".
 2. The bot saves it on the USAB, checks it with ffprobe, and replies with its format and
    length plus **[Start] [Later]**.
 3. **Start** → the AI creates a film folder from the house film, aligns my recording
@@ -104,8 +104,8 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 | Video | `3d-animated-video` skill | C++17 software renderer + Python (NumPy, Pillow) + FFmpeg with libx264. CPU only. Each video is a film folder made by the skill's `new_film.py`. |
 | Voice alignment | the skill's `voice.py` | Uses `faster-whisper` ("small" model, CPU, int8, ~480 MB download on first use) for word timings. Subtitles are rendered by the kit. |
 | Audio clean-up | DeepFilterNet's `deep-filter` 0.5.6 + FFmpeg `loudnorm` | One program in `bot/tools/` (not in git). `bot/scripts/get-deep-filter.sh` downloads it and checks its checksum. Fillers and stutters are found with the same Whisper model, prompted to write down every sound. |
-| Caption fonts | fontconfig fallbacks | The kit looks for macOS fonts first, then `fc-match` fallbacks listed in `fonts.py`. Install the fallback fonts for the house look on the USAB so captions match my Mac renders. |
-| AI engine | Claude Code, headless (`claude -p`) | Behind an `Engine` interface so Codex (`codex exec`, GPT-6.3 Astra) can be added later. Save the session ID per job and resume it for feedback. Model: Opus 5.5 for first builds and redos, Sonnet 5.5 for small changes. |
+| Caption fonts | fontconfig fallbacks | The kit looks for macOS fonts first, then `fc-match` fallbacks listed in `fonts.py`. Install the fallback fonts for the house look on the USAB so captions match my Mac renders. Barlow (blueprint, and small print labels), Libre Bodoni (riviera) and Cinzel (deco) are in `~/.local/share/fonts/video-studio/`, from Google Fonts under the Open Font License. The other looks use fonts from Ubuntu. |
+| AI builder | Claude Code (`claude -p`) or Codex (`codex exec`, GPT-6.3 Astra) | Chosen per video, behind one `Engine` interface: see AI builders. Save the session ID per job and resume it for feedback. |
 | Job tracking | SQLite (better-sqlite3) | `~/video-data/jobs.db` |
 | Media checks | ffprobe / ffmpeg | |
 | Services | systemd | Units for the bot and the Bot API server, timers for backup and cleanup. Everything must come back after a reboot. |
@@ -158,7 +158,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 - Mitch is in the first shot as part of the hook (no intro before it), in the last shot with an outro under
   1.5 s, and in between only when he fits the story.
 - Captions use the same font and place in every look. Only their colors may change.
-- I set a look in the caption or in feedback: `look: blueprint`. An unknown name gets buttons with the eight
+- I set a look in the caption or in feedback: `#look-blueprint` or `look: blueprint`. An unknown name gets buttons with the eight
   looks. Without one, the default is used, and the AI may suggest another look in the preview message when
   the topic clearly fits it.
 - The bot makes a look's house film (`bot/python/house_film.py`) the first time a video uses it, as a copy of
@@ -180,7 +180,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 
 Minimum tables:
 - `jobs`: id, slug, title, status, created_at, updated_at, voiceover_path, duration_s,
-  engine, session_id, current_version, preview_message_ids, nas_path, look, channel, sponsor, script, archived_path, archived_version, error
+  engine, model, effort, compare, twin_id, session_id, current_version, preview_message_ids, nas_path, look, channel, sponsor, script, archived_path, archived_version, error
 - `versions`: job_id, version, kind (initial | change | redo), feedback_text, git_commit,
   preview_path, created_at
 
@@ -287,18 +287,39 @@ permission and session-resume flags.
 - **Cleanup:** delete media for abandoned jobs after 7 days, plus temp and render caches. Warn me a
   day before, with **[Keep it]**. Never delete without that warning.
 - **Timings:** every run of transcribe, AI build, AI edit, draft render, final render and archive gets a line in `logs/timings.csv` (gitignored):
-  slug, version, step, start, end, duration in seconds, and `done`, `failed` or `stopped`. Times are Chicago time. Sending to Telegram isn't counted.
+  slug, version, step, start, end, duration in seconds, `done`, `failed` or `stopped`, and the builder, model and effort. Times are Chicago time. Sending to Telegram isn't counted.
   The message that a video is on the NAS ends with a summary. A crash or power cut loses the line of the step that was running.
 - **Start message:** the bot says "Back online" whenever it starts, and whether the server rebooted.
 - **Disk guard:** warn me in Telegram below 30 GB free. Refuse to start new jobs below 15 GB.
 
+## AI builders
+- Two AIs can build a film: Claude Code and Codex. The defaults are in `.env`: `BUILDER` (claude or codex), `CLAUDE_MODEL`, `CLAUDE_EFFORT`,
+  `CODEX_MODEL`, `CODEX_EFFORT`. With `CLAUDE_MODEL` empty, it's Opus 5.5 for first builds and redos and Sonnet 5.5 for changes.
+- Tags in a caption win over them: `#claude`, `#astra` (or `#codex`), `#model-<name>`, `#effort-<low|medium|high|xhigh|max>`. A model without
+  a builder tag picks the builder that has it. An unknown name is reported, and the default is used.
+- **A video stays with the builder that made it,** also for changes, redos and retries, whatever the default is by then. In feedback,
+  `#model-…` and `#effort-…` count from that version on, and a tag for the other builder only gets an explanation.
+- `#compare`: I check the transcript, script and stats once. Right before the build, the bot copies all of it to a second video, `<slug>-astra`.
+  Claude builds the first and Codex the second, one after the other. They're two separate videos after that. Approving one leaves the other
+  alone, and the bot says how to cancel it.
+- Every preview says builder, model, effort and how long each step took.
+- Both get the same AGENTS.md, kit, house films, channel settings and stats, and the bot checks both films the same way. Collecting stats,
+  scripts, post texts, lessons and chat always go to Claude.
+- **Codex's sandbox:** its workspace-write sandbox, set up as a permission profile (`bot/src/codex.ts`), and `approval_policy="never"`. It can
+  only write in the film's own folder, commands have no network, and `.env`, SSH keys and logins can't be read. Plain `--sandbox workspace-write`
+  can't hide files. The effort goes in as `model_reasoning_effort`. `codex exec resume` doesn't remember any of this, so it's passed every time.
+- So for Codex, the bot runs `start_film.py`, commits, and writes `memory/feedback-log.md`.
+- Codex also reads my `astra-3d` and `astra-3d-custom` skills in `~/.agents/skills`, for art direction in tech videos. The repo's rules win.
+
 ## Secrets and auth (`.env`, gitignored)
 `BOT_TOKEN`, `ALLOWED_CHAT_ID`, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`,
 `CLAUDE_CODE_OAUTH_TOKEN`, `NAS_ARCHIVE_PATH`, and optionally `SPORTS_API_KEY`
+Not secret, but also there: `BUILDER`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `CODEX_MODEL`, `CODEX_EFFORT`
 
 - Claude Code logs in with a long-lived token from `claude setup-token`.
 - **Never set `ANTHROPIC_API_KEY`** anywhere on this machine. It would bill API credits
   instead of my subscription.
+- Codex logs in with `codex login --device-auth` on my ChatGPT plan. Never set `OPENAI_API_KEY` or `CODEX_API_KEY`, for the same reason.
 
 ## Phases
 0. **Prerequisites (me):** bot token, my chat ID, Telegram api_id/api_hash, NAS share +
@@ -364,5 +385,5 @@ permission and session-resume flags.
     *Test: a 30–45 s take with `#sports` and a sample CSV, and a tech video that still works as before.*
 14. **Script files:** see "Script files" above. `bot/src/scriptfile.ts`, `bot/python/compare_script.py`.
     *Test: `videos/_scripts/sports-test-script.md` and a recording of it, in one album.*
-15. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
-    `astra-3d-custom` Codex skills are the starting point for its instructions.
+15. **AI builders:** Codex (GPT-6.3 Astra) next to Claude, tags per video, `#compare`, labels on previews and timings.
+    *Test: one video with `#compare`, then a change to each of the two.*

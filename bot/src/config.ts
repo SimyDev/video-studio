@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { type Defaults, loadDefaults } from "./builders.ts";
 import { REPO } from "./command.ts";
 
 export interface Config {
@@ -17,6 +18,8 @@ export interface Config {
   warnFreeGb: number;
   /** Don't start new jobs below this much. */
   minFreeGb: number;
+  /** Which AI builds the videos, and how. Claude, if not given. */
+  builders?: Defaults;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -40,5 +43,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     nasPath: env.NAS_ARCHIVE_PATH?.trim() || "/mnt/video-archive",
     warnFreeGb: Number(env.DISK_WARN_GB) || 30,
     minFreeGb: Number(env.DISK_STOP_GB) || 15,
+    builders: loadDefaults(env),
   };
 }

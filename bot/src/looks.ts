@@ -8,10 +8,10 @@ import { commitPaths, lastCommit } from "./git.ts";
 export const LOOKS = ["clay", "graphite", "blueprint", "print", "riviera", "voxel", "woodshop", "deco"];
 export const HOUSE = "videos/_house";
 
-const LOOK = /[\s,;.(]*\blook\s*:\s*["'“”]?([\p{L}\d_-]+)["'“”]?\)?/giu;
+const LOOK = /(?:[\s,;.(]*\blook\s*:\s*["'“”]?|(?:(?<=^)|[\s,;.(]+)#look-)([\p{L}\d_-]+)["'“”]?\)?/giu;
 
 export interface Asked {
-  /** The text without "look: …". */
+  /** The text without "look: …" and "#look-…". */
   text: string;
   /** The look it names, if it's one there is. The last one counts. */
   look: string | null;
@@ -19,7 +19,7 @@ export interface Asked {
   unknown: string | null;
 }
 
-/** "doordash dispatch, look: Blueprint" -> doordash dispatch, blueprint */
+/** "doordash dispatch, look: Blueprint" or "doordash dispatch #look-blueprint" -> doordash dispatch, blueprint */
 export function askedLook(text: string): Asked {
   const name = [...text.matchAll(LOOK)].at(-1)?.[1]!.toLowerCase() ?? null;
   const known = name !== null && LOOKS.includes(name);

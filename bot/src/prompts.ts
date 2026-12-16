@@ -18,6 +18,8 @@ export interface FilmTask extends Task {
   defaultLook: string;
   /** The script file that came with the recording, as text for the AI. */
   plan?: string;
+  /** Codex builds it. It can only write in the film's folder, so the bot does the rest. */
+  byCodex?: boolean;
   /** I switched the stats check off, so nobody compared the numbers with anything. */
   unchecked?: boolean;
 }
@@ -35,9 +37,11 @@ const NO_STATS_CHECK =
   " \`kit.py\` has to pass too. I switched the stats check off, so it doesn't compare the numbers with anything. What it says about typed numbers are notes. Its notes about shots that stand still count as things to fix.";
 
 /** For every headless film run, first or continued. */
-const filmRules = ({ job, repo, version, unchecked }: FilmTask, say: string) => {
+const filmRules = (task: FilmTask, say: string) => {
+  const { job, repo, version, unchecked } = task;
   const film = filmPath(job);
   const { films, stats } = channelOf(job);
+  if (task.byCodex) return codexRules(task, say);
   return `${ALONE} Rules for this run:
 
 - Only these commands are allowed: \`.venv/bin/python …\` from the repo root, \`cd ${film} && ${film.replace(/[^/]+/g, "..")}/.venv/bin/python …\`, \`ffmpeg\`, \`ffprobe\`, \`git -C ${repo} add …\`, \`git -C ${repo} commit …\` (never with \`cd\` in the same command), and read-only commands like \`ls\`, \`cat\`, \`head\`, \`grep\`, \`find\`, \`wc\` and \`git -C ${repo} status|log|diff|show …\`. A \`cd\` stays in effect for the commands after it. Keep commands simple: no redirects, environment variables or loops. Change files only with the Edit and Write tools.
@@ -48,6 +52,28 @@ const filmRules = ({ job, repo, version, unchecked }: FilmTask, say: string) => 
 
 ${CLOSING} Say ${say}, anything you cut from the recording, any claim in the film you couldn't back up, anything that was refused, and any change you'd suggest to the house film.`;
 };
+
+/** The same rules for Codex, which works in the film's folder. The sandbox holds it to them. */
+function codexRules({ job, version, unchecked }: FilmTask, say: string): string {
+  const film = filmPath(job);
+  const { films, stats, style } = channelOf(job);
+  const up = film.replace(/[^/]+/g, "..");
+  return `${ALONE} Rules for this run:
+
+- You're in \`${film}\`, and that's the only folder you can change. You can read the rest of the repo, which is at \`${up}\`. Paths in AGENTS.md and in this message that start with \`videos/\`, \`memory/\`, \`channels/\`, \`data/\`, \`bot/\` or \`.claude/\` are from there. Commands have no network; web search works. Run the kit with \`${up}/.venv/bin/python …\`. Temporary files go in \`out/tmp\`.
+- ${REFUSED}
+- The bot does these steps of AGENTS.md for you, so skip them: \`start_film.py\`, anything with \`git\` that changes something, and \`memory/feedback-log.md\`. Don't run \`export.py\` or \`validate.py\` either: the bot renders the draft and sends it.
+- The style comes from this repo, and only from here: AGENTS.md, ${style ? "the channel's settings" : "the kit in `.claude/skills/3d-animated-video/` (read its `SKILL.md`)"}, the house film and \`memory/\`. ${
+    style
+      ? "Don't use the \`astra-3d\` skills: this channel has no 3D."
+      : "Also read your \`astra-3d\` and \`astra-3d-custom\` skills, for art direction, staging and craft. Where they say something else, about length, narration, the host, the renderer, the project folder or the output, this repo wins. Don't start a project or a renderer of theirs."
+  }
+- Never weaken a check, like the ones in \`kit.py\`, to get past it. If you think the house film, \`${films}/_house\`, should change, say what and why in your closing message, and I'll decide.
+- Your check is the review sheets: make them with \`review.py\`, open every one as an image and judge it, fix what's wrong, and look again.${stats ? (unchecked ? NO_STATS_CHECK : STATS_CHECK) : ""}
+- Add version ${version} to \`notes.md\`: what changed and why.
+
+${CLOSING} Say ${say}, anything you cut from the recording, any claim in the film you couldn't back up, anything that was refused, and any change you'd suggest to the house film.`;
+}
 
 /** My own words. A title that's from the script file isn't one of them: it's with the rest of the file. */
 const captionOf = (job: Job): string => (job.script ? (JSON.parse(job.script) as ScriptState).caption || "(I didn't write one.)" : job.title);
@@ -67,11 +93,11 @@ ${transcript}
 const startCommand = ({ job, house }: FilmTask, extra = "") =>
   `\`.venv/bin/python bot/python/start_film.py ${job.slug} --take ${takeOf(job)} --from ${house}${extra}\``;
 
-const lookWish = ({ job, look, house, defaultLook, unchecked }: FilmTask) =>
+const lookWish = ({ job, look, house, defaultLook, unchecked, byCodex }: FilmTask) =>
   channelOf(job).style
     ? channelRules(job, unchecked)
     : look === null
-    ? `I didn't set a look, so use the default, ${defaultLook}. Only if my own words above ask for another one, add \`--looks <name>\` to the command.`
+    ? `I didn't set a look, so use the default, ${defaultLook}. Only if my own words above ask for another one, ${byCodex ? "set `STYLES` in `film.py` to it" : "add `--looks <name>` to the command"}.`
     : look === defaultLook
     ? `The look is ${look}, the default.`
     : `The look is ${look}, and \`${house}\` is its house film. It may never have been tuned for this look, so check every model and caption in it and fix what's wrong in this video's own folder. Say in your closing message what the house film should take over.`;
@@ -107,9 +133,13 @@ ${words(job, transcript, task.plan)}
 
 ${lookWish(task)}
 
-Start the folder with this command, from the repo root:
+${
+    task.byCodex
+      ? `The folder is ready: the bot made it from \`${task.house}\`, with the recording and its word times in \`voice/\`.`
+      : `Start the folder with this command, from the repo root:
 ${startCommand(task)}
-It copies the recording and its word times into \`voice/\`. If \`${filmPath(job)}${channelOf(job).stats ? "/film.py" : ""}\` already exists, an earlier attempt stopped halfway: continue in it.
+It copies the recording and its word times into \`voice/\`. If \`${filmPath(job)}${channelOf(job).stats ? "/film.py" : ""}\` already exists, an earlier attempt stopped halfway: continue in it.`
+  }
 
 If \`videos/_scripts/\` has a script on this topic, its fact check is useful. The words are the ones in the recording, not the script's.
 
@@ -149,11 +179,15 @@ ${request!.text || "(I didn't say why.)"}
 
 ${words(job, transcript, task.plan)}
 
-First read \`${filmPath(job)}/notes.md\` and \`README.md\`, to see what was made and what I didn't like. Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one. ${channelOf(job).style ? "The captions and the style" : "Mitch, the captions, the hook and the outro"} stay as AGENTS.md says. ${lookWish(task)}
+First read \`${filmPath(job)}/notes.md\` and ${task.byCodex ? `the old README (\`git show HEAD:${filmPath(job)}/README.md\`)` : "`README.md`"}, to see what was made and what I didn't like. Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one. ${channelOf(job).style ? "The captions and the style" : "Mitch, the captions, the hook and the outro"} stay as AGENTS.md says. ${lookWish(task)}
 
-Then start the folder over with this command, from the repo root:
+${
+    task.byCodex
+      ? `The bot has already started the folder over from \`${task.house}\`. It kept \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\`; everything else is the house film's.`
+      : `Then start the folder over with this command, from the repo root:
 ${startCommand(task, " --redo")}
-It keeps \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\` and replaces everything else with the house film. If you already ran it, don't run it again.
+It keeps \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\` and replaces everything else with the house film. If you already ran it, don't run it again.`
+  }
 
 ${filmRules(task, "how this film differs from the last one")}`;
 }

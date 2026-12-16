@@ -8,10 +8,14 @@ import { log } from "./log.ts";
 export interface EngineRun {
   prompt: string;
   model: string;
+  /** How hard the AI thinks. Its CLI's own default if there's none. */
+  effort?: string | null;
   /** Continue this session, or null to start one. */
   sessionId: string | null;
   /** What the run may touch. */
   access: "film" | "stats" | "script" | "post" | "none";
+  /** The film's folder, inside the repo. The only place where Codex can write. */
+  folder?: string;
   /** Paths inside the repo that nothing it starts can change. */
   readOnly?: string[];
   /** For a quick question: what the AI is, instead of a coding agent, and the JSON it has to answer with. Nothing is kept of it. */
@@ -21,7 +25,7 @@ export interface EngineRun {
   onSession(sessionId: string): void;
 }
 
-/** An AI that works in the repo without anyone to ask. Claude Code today, Codex later. */
+/** An AI that works in the repo without anyone to ask. Claude Code here, Codex in codex.ts. */
 export interface Engine {
   name: string;
   /** Returns its closing message. Throws if the run fails. */
@@ -32,7 +36,13 @@ export interface Engine {
 export class SessionLostError extends Error {}
 
 /** The AI can't log in. The message says what to run. */
-export class LoginError extends Error {}
+export class LoginError extends Error {
+  who: string;
+  constructor(message: string, who = "Claude") {
+    super(message);
+    this.who = who;
+  }
+}
 
 function loginError(): LoginError {
   return new LoginError(
@@ -42,7 +52,7 @@ function loginError(): LoginError {
   );
 }
 
-const TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
+export const TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
 
 /** What a headless run may do without asking. Everything else is refused. */
 function permissions(repo: string, access: EngineRun["access"]): { tools: string; allowed: string[] } {
@@ -77,13 +87,14 @@ function permissions(repo: string, access: EngineRun["access"]): { tools: string
 
 export function claudeArgs(
   repo: string,
-  run: Pick<EngineRun, "prompt" | "model" | "sessionId" | "access" | "form">,
+  run: Pick<EngineRun, "prompt" | "model" | "effort" | "sessionId" | "access" | "form">,
 ): string[] {
   const { tools, allowed } = permissions(repo, run.access);
   return [
     "-p", run.prompt,
     ...(run.sessionId ? ["--resume", run.sessionId, "--allow-account-switch"] : []),
     "--model", run.model,
+    ...(run.effort ? ["--effort", run.effort] : []),
     ...(run.form ? ["--system-prompt", run.form.system, "--json-schema", JSON.stringify(run.form.schema), "--no-session-persistence"] : []),
     "--output-format", "stream-json", "--verbose",
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
@@ -117,20 +128,24 @@ export function sandboxed(repo: string, command: string, args: string[], readOnl
 }
 
 /** The bot's secrets stay with the bot. An API key would bill credits instead of the subscription. */
-export function claudeEnv(): NodeJS.ProcessEnv {
+export function builderEnv(): NodeJS.ProcessEnv {
   const env = kitEnv();
   for (const name of Object.keys(env)) {
-    const isClaudes = /^(CLAUDE|ANTHROPIC)/.test(name) && name !== "CLAUDE_CODE_OAUTH_TOKEN";
-    if (isClaudes || /^(BOT_TOKEN|ALLOWED_CHAT_ID|TELEGRAM_|NAS_)|_API_KEY$/.test(name)) delete env[name];
+    if (/^(CLAUDE|ANTHROPIC|CODEX|OPENAI|BOT_TOKEN|ALLOWED_CHAT_ID|TELEGRAM_|NAS_)|_API_KEY$/.test(name)) delete env[name];
   }
+  return { ...env, PYTHONDONTWRITEBYTECODE: "1" };
+}
+
+export function claudeEnv(): NodeJS.ProcessEnv {
+  const env = builderEnv();
   // An empty line in .env would hide the machine's own login.
-  if (!env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) delete env.CLAUDE_CODE_OAUTH_TOKEN;
+  const token = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  if (token?.trim()) env.CLAUDE_CODE_OAUTH_TOKEN = token;
   return {
     ...env,
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", // memory/ in the repo is the only memory, and changes to it are confirmed
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
     BASH_DEFAULT_TIMEOUT_MS: "600000",
-    PYTHONDONTWRITEBYTECODE: "1",
   };
 }
 

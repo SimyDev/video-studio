@@ -3,6 +3,7 @@ import { access, mkdir, readFile, rm, stat, statfs, writeFile } from "node:fs/pr
 import { isAbsolute, join, parse } from "node:path";
 import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
 import type { Assistant } from "./assistant.ts";
+import { askedBuilder, type AskedBuilder, BUILDER_TITLES, builderOf, chooseBuilder, describeSettings, loadDefaults, settingsFor } from "./builders.ts";
 import { askedChannel, askedSponsor, channel, channelNames, channelOf, channels, DEFAULT_CHANNEL, filmPath } from "./channels.ts";
 import type { Config } from "./config.ts";
 import {
@@ -32,7 +33,7 @@ import { startMessage } from "./startup.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
 import { addTalk, lineOf } from "./talk.ts";
 import { scriptProgress, statsDone, STATUS_AFTER_STEPS, type Step } from "./steps.ts";
-import { aiTime, timingSummary } from "./timings.ts";
+import { aiTime, stepTimes, timingSummary } from "./timings.ts";
 import { correctWords, readWords, transcriptText, type Word, writeWords } from "./transcript.ts";
 
 /** Everything the bot can be told. /help and Telegram's command menu are both made from this list. */
@@ -85,8 +86,8 @@ interface SentScript {
 
 /** Telegram's limit for one message is 4096 characters. */
 const MAX_EDIT = 4000;
-/** Telegram allows 1024 characters under a video. */
-const MAX_SUMMARY = 850;
+/** Telegram allows this many characters under a video. */
+const MAX_CAPTION = 1024;
 /** Below this share of matching words, a text can't be a correction of the transcript. */
 const MIN_KEPT = 0.5;
 
@@ -97,6 +98,7 @@ function splitText(text: string): string[] {
 export function createBot(config: Config, store: JobStore, steps: Step[], nameScript: (topic: string) => Promise<string> = async (topic) => plainName(topic), assistant?: Assistant) {
   const bot = new Bot(config.botToken, { client: { apiRoot: config.apiRoot } });
   const chatId = config.allowedChatId;
+  const builders = config.builders ?? loadDefaults({});
   bot.api.config.use(logReplies);
   const library = new Library(store, config.repoDir, config.nasTypes);
   // What the bot says is part of the conversation, so "do that again" has something to refer to.
@@ -130,7 +132,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       const reason = describe(config, error).slice(0, 500);
       const text =
         error instanceof LoginError
-          ? `🔑 Claude isn't logged in, so ${job.slug} is on hold.\n\n${reason}`
+          ? `🔑 ${error.who} isn't logged in, so ${job.slug} is on hold.\n\n${reason}`
           : `❌ ${job.slug} failed while ${label(step).toLowerCase()}:\n\n${reason}`;
       bot.api
         .sendMessage(chatId, text, {
@@ -150,6 +152,14 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     final: (jobId, video, sheet) => sendFinal(store.get(jobId)!, video, sheet),
     archived: (jobId) => sendArchived(store.get(jobId)!).catch((error) => logError(config, error)),
     lessons: (jobId, error) => sendLessons(store.get(jobId)!, error).catch((e) => logError(config, e)),
+    split: async (jobId, twinId) => {
+      const [job, twin] = [store.get(jobId)!, store.get(twinId)!];
+      const line = (one: Job) => `${one.slug}\n${describeSettings(settingsFor(one, undefined, builders))}`;
+      await bot.api
+        .sendMessage(chatId, `⚖️ This is two videos now, built one after the other:\n\n${line(job)}\n\n${line(twin)}\n\nEach gets its own preview. Reply to one to change only that one.`)
+        .catch((e) => logError(config, e));
+      publishStatus(twinId);
+    },
   });
 
   // Everything below this only runs for the allowed chat.
@@ -197,7 +207,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     "With a script file: send the .md and the recording together, or the .md first and the recording within 10 minutes. To correct one, send the .md again with the same Video ID.",
     "Stats for a video: send a CSV or JSON file with the source and date as its caption. To pick the video, reply to one of its messages.",
     "For another look than the usual one, name it there, like: doordash dispatch, look: blueprint",
+    "As a tag it works too: #look-blueprint",
     `Looks: ${LOOKS.join(", ")}`,
+    `For another builder than ${BUILDER_TITLES[builders.builder]}: #claude or #astra. Also #model-<name> and #effort-<low|medium|high>.`,
+    "With #compare, both build the same recording, one after the other, and you get two previews. Changes always go to the one that made the video.",
     "",
     "Or just write what you want, like: what was that video about restaurants? Send me yesterday's video. Do the DoorDash one over with more color.",
     "I ask before I do anything slow, costly or permanent.",
@@ -791,10 +804,18 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       enqueued(id);
       await setButtons(ctx, undefined);
       await ctx.answerCallbackQuery({ text: "Approved. Final render next" });
+      await askAboutTwin(ctx, id);
       return;
     }
     await ctx.answerCallbackQuery({ show_alert: true, text: whyNotApproved(store.get(id), version) });
   });
+
+  /** One of a #compare was chosen. The other is a video of its own, so nothing happens to it by itself. */
+  async function askAboutTwin(ctx: Context, id: number): Promise<void> {
+    const twin = store.get(store.get(id)?.twin_id ?? -1);
+    if (!twin || twin.approved || !CANCELLABLE.includes(twin.status)) return;
+    await ctx.reply(`⚖️ ${twin.slug}, the other one of this comparison, is still there (${label(twin.status)}). If you don't need it any more: /cancel ${twin.slug}`);
+  }
 
   const whyNotApproved = (job: Job | undefined, version: number): string =>
     !job
@@ -897,8 +918,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       whyNot,
       askWhat,
       async approve(ctx, job, version) {
-        if (store.approve(job.id, version)) enqueued(job.id);
-        else await ctx.reply(`${job.slug}: ${whyNotApproved(store.get(job.id), version)}`);
+        if (store.approve(job.id, version)) {
+          enqueued(job.id);
+          await askAboutTwin(ctx, job.id);
+        } else await ctx.reply(`${job.slug}: ${whyNotApproved(store.get(job.id), version)}`);
       },
       script: writeScript,
       async lessons(ctx, job) {
@@ -1107,8 +1130,14 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   }
 
   /** Queues the next version with what was asked for. */
-  async function request(ctx: Context, job: Job, kind: Request["kind"], text: string): Promise<void> {
+  async function request(ctx: Context, job: Job, kind: Request["kind"], said: string): Promise<void> {
     const from = channelOf(job);
+    const tags = job.kind === "video" ? askedBuilder(said) : null;
+    const text = tags?.text ?? said;
+    if (tags && said && !text && kind === "change") {
+      await ctx.reply(`That has only tags in it. Tell me what to change in ${job.slug} too, in the same message.`);
+      return;
+    }
     const wish = askedSponsor(text, from);
     if (wish.unknown) {
       await ctx.reply(noSponsor(wish.unknown, job));
@@ -1116,15 +1145,28 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     }
     if (store.requestVersion(job.id, kind, text)) {
       if (wish.sponsor !== undefined) store.setSponsor(job.id, wish.sponsor);
+      const own = builderOf(job);
+      if (tags) store.setModel(job.id, tags.models[own] ?? null, tags.effort);
+      const making = job.kind === "video" ? `\n\n${[describeSettings(settingsFor(store.get(job.id)!, kind, builders)), ...(tags ? staysWith(tags, own) : [])].join("\n")}` : "";
       enqueued(job.id);
       const { look, unknown } = job.kind === "video" && !from.style ? askedLook(text) : { look: null, unknown: null };
       const about = look ? ` In the ${look} look.` : unknown ? ` I don't know a look called "${unknown}", so it's passed on just as you wrote it. The looks are ${LOOKS.join(", ")}.` : "";
-      await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.${about}`);
+      await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.${about}${making}`);
       return;
     }
     if (job.expects) store.expectNothing();
     await ctx.reply(whyNot(job, kind) ?? `${job.slug} can't be changed right now.`);
   }
+
+  /** Why some tags in feedback do nothing: a video stays with the builder that made it. */
+  const staysWith = (tags: AskedBuilder, own: "claude" | "codex"): string[] => {
+    const other = own === "claude" ? "codex" : "claude";
+    const asksOther = tags.compare || tags.builder === other || tags.models[other] !== undefined;
+    return [
+      ...tags.problems,
+      ...(asksOther ? [`This video stays with ${BUILDER_TITLES[own]}, which made it. For one by ${BUILDER_TITLES[other]}, send the recording again with ${other === "codex" ? "#astra" : "#claude"}.`] : []),
+    ].map((line) => `❓ ${line}`);
+  };
 
   const noSponsor = (name: string, job: Pick<Job, "channel">) => {
     const { name: of, sponsor } = channelOf(job);
@@ -1224,16 +1266,21 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   async function sendPreview(job: Job, path: string, version = job.current_version): Promise<void> {
     const info = await probeVideo(path);
-    const summary = store.version(job.id, version)?.summary ?? "";
+    const made = store.version(job.id, version);
+    const summary = made?.summary ?? "";
     const { style, stats, name: of } = channelOf(job);
     const look = style ? null : ((await filmLook(join(config.repoDir, filmPath(job)))) ?? "unknown");
     const extra = look === null ? `, ${of}${job.sponsor ? `, sponsored by ${job.sponsor}` : ""}` : look === (await defaultLook(config.repoDir)) ? "" : `, ${look} look`;
-    const caption = [
+    const twin = job.twin_id === null ? undefined : store.get(job.twin_id);
+    const head = [
       `${job.slug} v${version}`,
       `${formatDuration(info.durationS)}, draft quality${extra}`,
-      "",
-      summary.length > MAX_SUMMARY ? `${summary.slice(0, MAX_SUMMARY - 1)}…` : summary,
-    ].join("\n").trim();
+      made?.builder && made.model ? describeSettings({ builder: made.builder, model: made.model, effort: made.effort }) : `🤖 ${BUILDER_TITLES[builderOf(job)]}`,
+      stepTimes(config.repoDir, job.slug, version),
+      twin ? `⚖️ Compare with ${twin.slug}` : "",
+    ].filter(Boolean).join("\n");
+    const room = MAX_CAPTION - head.length - 2;
+    const caption = `${head}\n\n${summary.length > room ? `${summary.slice(0, room - 1)}…` : summary}`.trim();
     const sent = await bot.api.sendVideo(chatId, new InputFile(path), {
       caption,
       width: info.width,
@@ -1511,10 +1558,14 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       }
 
       // What's written with the recording counts over what's written with the script file.
-      const tagged = askedChannel([sent?.caption, ctx.message?.caption].filter(Boolean).join(" "));
+      const tags = askedBuilder([sent?.caption, ctx.message?.caption].filter(Boolean).join(" "));
+      const { twin, problems, ...choice } = chooseBuilder(tags, builders);
+      const tagged = askedChannel(tags.text);
       const from = channel(tagged.channel ?? (store.setting(NEXT_CHANNEL) || (script && scriptChannel(script)) || DEFAULT_CHANNEL));
       const wish = askedSponsor(tagged.text, from);
-      const asked = from.style ? { text: wish.text, look: null, unknown: null } : askedLook(wish.text);
+      // A channel with a style of its own has no looks, so there it's only a tag that has to go.
+      const asked = from.style ? { text: /#look-/i.test(wish.text) ? askedLook(wish.text).text : wish.text, look: null, unknown: null } : askedLook(wish.text);
+      if (from.style && asked.text !== wish.text && !wish.text.toLowerCase().includes(`#look-${from.style}`)) problems.push(`The ${from.name} channel only has the ${from.style} look, so I'm using that.`);
       const topic = asked.text || script?.title || parse(file.file_name ?? "").name;
       const videoId = script ? folderName(script.videoId) : "";
       const taken = (s: string) => store.slugTaken(s) || (script !== null && [`${from.films}/${s}`, scriptDir({ slug: s })].some((path) => existsSync(join(config.repoDir, path))));
@@ -1534,6 +1585,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         look: asked.look,
         channel: from.name,
         sponsor: wish.sponsor ?? null,
+        ...choice,
+        compare: twin && JSON.stringify(twin),
       });
       store.set(NEXT_CHANNEL, "");
       if (sent && script) {
@@ -1541,11 +1594,16 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         job = store.get(job.id)!;
       }
       if (paired === undefined) store.set(PENDING_SCRIPT, "");
-      const about = from.name === DEFAULT_CHANNEL ? [] : [`Channel: ${from.name}`, ...(job.sponsor ? [`Sponsor: ${job.sponsor}`] : [])];
+      const second = twin && settingsFor({ ...job, engine: "codex", model: twin.model }, undefined, builders);
+      const about = [
+        ...(from.name === DEFAULT_CHANNEL ? [] : [`Channel: ${from.name}`, ...(job.sponsor ? [`Sponsor: ${job.sponsor}`] : [])]),
+        describeSettings(settingsFor(job, undefined, builders)),
+        ...(second ? [describeSettings(second), "⚖️ Both build it, one after the other. You check the transcript once."] : []),
+      ];
       const pairing = !sent || !script ? (late ? `\n\n📄 ${late.name} came more than 10 minutes before this, so I haven't paired them. If they belong together, /cancel this one and send both again.` : "") : `\n\n📎 Paired with ${await aboutScript(sent, script, from)}${
         videoId && job.slug !== videoId ? `\n\nThere's already something called ${videoId}, so this one's folders are called ${job.slug}.` : ""
       }`;
-      const report = `${formatReport(job.slug, info, asked.look, about)}${pairing.slice(0, MAX_EDIT - 1000)}${wish.unknown ? `\n\n❓ ${noSponsor(wish.unknown, job)}` : ""}`;
+      const report = `${formatReport(job.slug, info, asked.look, about)}${pairing.slice(0, MAX_EDIT - 1000)}${wish.unknown ? `\n\n❓ ${noSponsor(wish.unknown, job)}` : ""}${problems.map((problem) => `\n\n❓ ${problem}`).join("")}`;
       const buttons = startButtons(job.id);
       if (!asked.unknown) await ctx.reply(report, { reply_markup: buttons });
       else {

@@ -3,12 +3,14 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
+import { BIG_MODEL, type Defaults, loadDefaults, type Settings, settingsFor, SMALL_MODEL } from "./builders.ts";
 import { type Channel, channelOf, filmPath } from "./channels.ts";
 import { clean, cleanTake, readPlan, saveWords } from "./cleaned.ts";
 import { deleteMedia } from "./cleanup.ts";
 import { dayOf } from "./dates.ts";
 import { PYTHON, runCommand } from "./command.ts";
 import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
+import { FEEDBACK_LOG, logVersion } from "./feedbacklog.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
 import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf, takeOf } from "./jobs.ts";
@@ -25,6 +27,7 @@ import {
 } from "./stats.ts";
 import { timed } from "./timings.ts";
 import { readWords, transcriptText } from "./transcript.ts";
+import { splitOff } from "./twin.ts";
 
 /** Lets a step send something to the chat while it runs. */
 export interface Outbox {
@@ -38,6 +41,8 @@ export interface Outbox {
   archived(jobId: number): Promise<void>;
   /** Shows the job's unanswered lessons, or why there are none. Never fails. */
   lessons(jobId: number, error?: unknown): Promise<void>;
+  /** Says that a #compare is two videos now. Never fails. */
+  split(jobId: number, twinId: number): Promise<void>;
 }
 
 export interface Step {
@@ -71,18 +76,18 @@ export const scriptProgress = (job: Job): string => `script:${job.id}`;
 /** "1" if the version that's being made got past the stats step with the check switched off. */
 const withoutCheck = (job: Job): string => `stats-off:${job.id}`;
 
+/** What the bot remembers about a job outside its row. */
+const settingsOf = (id: number): string[] => [`stats:${id}`, `stats-made:${id}`, `script:${id}`, `stats-off:${id}`];
+
 const LESSONS_LIMIT_MS = 5 * 60_000;
 /** How much earlier feedback the AI sees when it looks for patterns. */
 const OTHER_FEEDBACK = 60;
 
-/** For first builds, redos, scripts and lessons. */
-const BIG_MODEL = "claude-opus-5-5";
-/** For changes. */
-const SMALL_MODEL = "claude-sonnet-5-5";
-
 /** One version of something the AI makes: how to ask for it, and how to tell that it's really there. */
 interface Work {
   access: EngineRun["access"];
+  /** The film's folder, for a film. */
+  folder?: string;
   readOnly?: string[];
   /** What belongs to the job, inside the repo. */
   path: string;
@@ -90,9 +95,21 @@ interface Work {
   check(): Promise<void>;
 }
 
+/** The other AI that can build videos, and what's used when the owner doesn't say. */
+export interface Builders {
+  codex?: Engine;
+  defaults?: Defaults;
+}
+
+/** `engine` is Claude. It also does everything around the films: stats, scripts, post texts and lessons. */
 export function createSteps(
-  store: JobStore, engine: Engine, repo: string, nasPath: string, nasTypes = ["cifs", "smb3"],
+  store: JobStore, engine: Engine, repo: string, nasPath: string, nasTypes = ["cifs", "smb3"], { codex, defaults = loadDefaults({}) }: Builders = {},
 ): Step[] {
+  /** What made the job's current version. */
+  const madeBy = (job: Job): Settings => {
+    const made = store.version(job.id, job.current_version);
+    return made?.builder && made.model ? { builder: made.builder, model: made.model, effort: made.effort } : settingsFor(job, made?.kind === "initial" ? undefined : made?.kind, defaults);
+  };
   const filmDir = (job: Job) => join(repo, filmPath(job));
   const houseOf = ({ films }: Channel) => `${films}/_house`;
   const versionMade = (job: Job) => !job.request && store.version(job.id, job.current_version) !== undefined;
@@ -101,7 +118,7 @@ export function createSteps(
     status: "aligning",
     waitAs: "awaiting_transcript",
     done: (job) => job.transcript_ok === 1,
-    run: (job, signal, outbox) => timed(repo, job, job.current_version + 1, "transcribe", signal, async () => {
+    run: (job, signal, outbox) => timed(repo, job, job.current_version + 1, settingsFor(job, undefined, defaults), "transcribe", signal, async () => {
       const kit = join(repo, ".claude/skills/3d-animated-video/assets/starter");
       const hint = nameHint(job.title, await readGlossary(repo));
       try {
@@ -231,7 +248,7 @@ export function createSteps(
 
   /** Has the AI make the next version, or finish the one it was stopped in. */
   const makeVersion = (job: Job, signal: AbortSignal, work: Work): Promise<void> =>
-    timed(repo, job, job.current_version + 1, requestOf(job)?.kind === "change" ? "ai_edit" : "ai_build", signal, () => makeIt(job, signal, work));
+    timed(repo, job, job.current_version + 1, settingsFor(job, requestOf(job)?.kind, defaults), requestOf(job)?.kind === "change" ? "ai_edit" : "ai_build", signal, () => makeIt(job, signal, work));
 
   async function makeIt(job: Job, signal: AbortSignal, work: Work): Promise<void> {
     const request = requestOf(job);
@@ -241,17 +258,22 @@ export function createSteps(
       if (commit) await putBack(repo, work.path, commit, job.slug);
       store.updateRequest(job.id, { undo: false });
     }
+    const by = settingsFor(job, request?.kind, defaults);
+    const ai = by.builder === "codex" ? codex : engine;
+    if (!ai) throw new Error("Codex isn't set up for this bot");
     const prompt = await work.prompt({ job, repo, version, request });
     const ask = (text: string, sessionId: string | null) =>
-      engine.run({
+      ai.run({
         prompt: text,
-        model: request?.kind === "change" ? SMALL_MODEL : BIG_MODEL,
+        model: by.model,
+        effort: by.effort,
         sessionId,
         access: work.access,
+        folder: work.folder,
         readOnly: work.readOnly,
         signal,
         onSession(id) {
-          store.setSession(job.id, engine.name, id);
+          store.setSession(job.id, ai.name, id);
           store.updateRequest(job.id, { started: true });
         },
       });
@@ -266,8 +288,9 @@ export function createSteps(
 
     await work.check();
     const kind = request?.kind ?? "initial";
-    // The AI commits its own films. This catches anything it left behind.
-    const paths = job.kind === "video" ? [work.path, "memory/feedback-log.md"] : [work.path];
+    if (by.builder === "codex") await logVersion(repo, job, version, request, summary, by);
+    // Claude commits its own films, and this catches anything it left behind. Codex can't: it only writes in the film's folder.
+    const paths = job.kind === "video" ? [work.path, FEEDBACK_LOG] : [work.path];
     await commitPaths(repo, paths, `${job.slug} v${version}: ${{ initial: "first version", change: "changes", redo: "redo" }[kind]}`);
     store.addVersion(job.id, {
       version,
@@ -275,13 +298,26 @@ export function createSteps(
       feedback_text: request?.text ?? null,
       git_commit: await lastCommit(repo, work.path),
       summary,
-    });
+    }, by);
+  }
+
+  /** Does what Claude does itself with start_film.py. Only once: after that, the work in the folder counts. */
+  async function startFilm(job: Job, house: string, signal: AbortSignal): Promise<void> {
+    const request = requestOf(job);
+    const exists = existsSync(join(filmDir(job), "film.py"));
+    if (request ? request.kind === "change" || request.started : exists) return;
+    await runCommand(PYTHON, [join(repo, "bot/python/start_film.py"), job.slug, "--take", takeOf(job), "--from", house, ...(request ? ["--redo"] : [])], { cwd: repo, signal });
   }
 
   const building: Step = {
     status: "building",
     done: versionMade,
-    async run(job, signal) {
+    async run(job, signal, outbox) {
+      if (job.compare) {
+        const twin = await splitOff(store, repo, job, settingsOf);
+        await outbox.split(job.id, twin.id);
+      }
+      const byCodex = settingsFor(job, undefined, defaults).builder === "codex";
       const from = channelOf(job);
       const own = from.style !== null;
       const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
@@ -289,13 +325,15 @@ export function createSteps(
       if (unchecked) await markUnchecked(repo, job, true); // it has to be there before the AI starts, to be read-only
       await makeVersion(job, signal, {
         access: "film",
+        folder: filmPath(job),
         readOnly: own ? ["channels", ...(unchecked ? [`${filmPath(job)}/data/sources`, uncheckedFile(job)] : [`${filmPath(job)}/data`]), ...(plan ? [scriptDir(job)] : [])] : plan ? [scriptDir(job)] : undefined,
         path: filmPath(job),
         async prompt(plain) {
           if (own) {
             await markUnchecked(repo, job, unchecked); // again, because going back to an older version brings its data folder back too
             await ensureStats(repo, job);
-            const task = { ...plain, look: null, house: houseOf(from), defaultLook: from.style!, plan, unchecked };
+            const task = { ...plain, look: null, house: houseOf(from), defaultLook: from.style!, plan, unchecked, byCodex };
+            if (byCodex) await startFilm(job, task.house, signal);
             if (task.request?.kind === "change") return changePrompt(task);
             const transcript = transcriptText(await readWords(takeOf(job)));
             return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
@@ -303,7 +341,8 @@ export function createSteps(
           const asked = askedLook(plain.request?.text ?? "").look;
           const look = asked ?? job.look;
           // The AI sees the house films read-only, so a new look's has to be there before it starts.
-          const task = { ...plain, look, house: await houseFilm(repo, look, signal), defaultLook: await defaultLook(repo), plan };
+          const task = { ...plain, look, house: await houseFilm(repo, look, signal), defaultLook: await defaultLook(repo), plan, byCodex };
+          if (byCodex) await startFilm(job, task.house, signal);
           if (task.request?.kind === "change") return changePrompt({ ...task, look: asked });
           const transcript = transcriptText(await readWords(takeOf(job)));
           return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
@@ -338,7 +377,7 @@ export function createSteps(
       const out = join(film, "out");
       const drafts = async () => (await readdir(out).catch(() => [])).filter((f) => f.endsWith("-draft.mp4"));
       for (const old of await drafts()) await rm(join(out, old));
-      await timed(repo, job, job.current_version, "draft_render", signal, () => runCommand(PYTHON, ["export.py", "--draft"], { cwd: film, signal }));
+      await timed(repo, job, job.current_version, madeBy(job), "draft_render", signal, () => runCommand(PYTHON, ["export.py", "--draft"], { cwd: film, signal }));
       const [draft] = await drafts();
       if (!draft) throw new Error("the render finished without writing a video");
 
@@ -391,7 +430,7 @@ export function createSteps(
     async run(job, signal, outbox) {
       const sheet = join(filmDir(job), "out", "check.jpg");
       // After a restart the render may be done and only the sending left.
-      if (!past(job, "render") || !existsSync(finalFile(job))) await timed(repo, job, job.current_version, "final_render", signal, () => renderFinal(job, sheet, signal));
+      if (!past(job, "render") || !existsSync(finalFile(job))) await timed(repo, job, job.current_version, madeBy(job), "final_render", signal, () => renderFinal(job, sheet, signal));
       await outbox.final(job.id, finalFile(job), sheet);
       signal.throwIfAborted();
       store.setStage(job.id, "copy");
@@ -423,7 +462,7 @@ export function createSteps(
     approved: true,
     done: (job) => past(job, "clean"),
     async run(job, signal, outbox) {
-      await timed(repo, job, job.current_version, "archive", signal, () => archive(job, signal));
+      await timed(repo, job, job.current_version, madeBy(job), "archive", signal, () => archive(job, signal));
       await outbox.archived(job.id);
       store.setStage(job.id, "learn");
     },
