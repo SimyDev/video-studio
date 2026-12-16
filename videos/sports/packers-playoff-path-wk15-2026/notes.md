@@ -4,6 +4,29 @@
 
 ## Versions
 
+### v4, 2026-12-16
+Started over. Asked for: "a completely different aesthetic". No caption. 19 shots, 66.4 s, all of the recording used. The stats check was off.
+
+**Different from v1 to v3**
+- A type-scale poster in place of charts with lines, tiles, dots or a field. Every record is two numbers drawn as big as the games they count, at the same scale in every shot. Miami's 1-12 is a tiny 1 next to a huge 12, and Green Bay and the Rams at 7-6 are exactly the same size. The 26-13 score is sized by points.
+- Slanted colour slabs, stamps (labels on slabs) and big headline words. The playoff cut is a vertical line between standings columns, with Seattle's column tinted. "Somebody has to lose" is the frame split green and blue, with the seam swaying.
+- No recurring tiles and no dashed playoff line. The four games are four shots of their own, one per scene-list row.
+- "Run the table" makes the Packers' wins grow from 7 to 11, one W per opponent, while the 6 stays.
+
+**Voice and screen differ.** The voice and captions say "6-7" for Green Bay (0:04) and for the Rams (0:13). `stats.json` has 7-6 for both, so 7-6 is on screen.
+
+**Left the scene list**
+- Row 1: "1 spot out" is "Only 1 game back". 9th is two places below the last spot.
+- Row 2: a type-scale record card, not `PlayerCard`. Row 3: three columns with the cut, not `RankingTable`. Row 4: the score is "November · Final", not "Week 12", because the voice says November.
+- Row 5: two type-scale records, not `ComparisonBars`. The head-to-head is "1 head-to-head win" for the Rams, not 1-0, because there is no stat for the 0.
+- Rows 7 to 10: one shot each (`miami`, `bears`, `houston`, `detroit`). Week numbers are left out, because no stat has them.
+- Row 12 is two shots (`help`, `twist`). Row 16 is three (`left`, `christmas`, `ask`).
+- Row 13: "Week 16" comes from `closing_weeks_first`. Row 14: there are no weekly numbers, so the wins climb 7 to 11 in place of a line chart. Row 15: three columns, not `ComparisonBars`.
+
+**Not backed up by a source file:** Christmas in Chicago, Seattle as defending champions, the Rams game being in November, and Miami being home (the label of `gb_home_games_left` names MIA, HOU and DET as home, so Chicago is away). "Like a win", "Could decide it all" and "Can't do it alone" are the voiceover's opinion. Nothing was looked up online. No change to `data/stats.json`.
+
+**For the house film, if wanted:** a type-scale record (`Record` in `scale.py`), and `stamp`/`slab`. `review.py strip` could also take a shot name.
+
 ### v3, 2026-12-16
 Started over with no reason given and no caption. 16 shots, 66.4 s, all of the recording used. The stats check was off.
 
