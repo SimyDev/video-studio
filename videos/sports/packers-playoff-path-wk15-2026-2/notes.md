@@ -105,3 +105,28 @@ All 202 words and their times match the confirmed file. ContinuousVoice preserve
 Reviewed the stills, cuts, safe areas, close-ups and 18 motion strips covering all 16 shots. Lowered the jump to clear the headline, shielded Chicago's label from the snow, brought the opponent clear of the right edge and showed all four games from the recap's first frame. Reopened the final sheets and checked all 32 keys against the shot list. The unmodified kit passed with no stillness notes. The bot renders the draft.
 
 The sports house could reuse the schedule with word-timed opponent and record reveals, a seed table with a playoff cutoff and an option for continuous playback of edited takes.
+
+### v5 · 2026-12-16
+
+Rebuilt from `videos/sports/_house`. The feedback favored the arcade aesthetic and asked for new colors. Deep green, gold and white replace plum and lime, with ice blue for opponents. The caption highlight follows the gold accent. The channel fonts, caption layout, automatic source tags, music and two-team comparison bars stay in place. No host, sponsor, logos or end card.
+
+A helmet and a heart that relights on “not dead” replace the side-scrolling jump. Four hearts illuminate under a spinning ball. The stadium lights come on at Lambeau. A heart traces the dashed projection, a gold bus passes through snowy Chicago and the viewer gets an IN or OUT choice. All art and chart layouts are local to `pixels.py` and `cabinet.py`.
+
+**Scene decisions**
+
+All 16 entries run in order across 17 shots. All 32 stats come from the unchanged file. Stats checking was off.
+
+- Rows 1–3 use “1 game back” because ninth is two seed positions below seventh. The highlight moves from Seattle to Green Bay to LA. The voice and captions say 6–7 for Green Bay at 0:04 and the Rams at 0:14. Both graphic records are 7–6. The one-game gap and 11–6 projection follow the graphic records.
+- Rows 4–5 show the November final, then tied wins and losses. Only LA’s head-to-head win is in the allowed material, so the card gives that win without a separate Green Bay zero.
+- Rows 6–11 introduce the win-out scenario and build one schedule on four opponent cues, then highlight the home games. The voice and source files omit individual Green Bay week numbers. Opponents identify those weeks in the table and the projected line.
+- Rows 12–13 separate the step from the Seattle and LA dates, then show the upcoming game without scores. A tie is possible. Rows 14–15 show the conditional finish and current wins on a common scale. Rival losses can help without adding wins to Green Bay's record. The supplied data do not establish that winning out is necessary or sufficient. Row 16 gives the remaining games, Christmas trip and prediction their own beats.
+
+The [Packers schedule](https://www.packers.com/schedule/2026/) supports the November final and Christmas trip. The [Seattle schedule announcement](https://www.seahawks.com/news/seahawks-2026-schedule-announced-highlighted-by-christmas-night-game) identifies the defending champion and the two Rams games. The [wild-card rules](https://www.nfl.com/standings/tie-breaking-procedures) support LA’s edge. [Rule 16](https://media.nfl.com/content/dam/communications/Official%20Playing%20Rules/2026%20Official%20Playing%20Rules.pdf#page=72) allows a regular-season tie. No web figures were added.
+
+**Checks**
+
+All 202 words and start and end times match the confirmed word file. FullRecording preserves all 3,098,400 decoded samples of the 64.55-second take in sequence without trims or fades at cuts. The mix measured −14.1 LUFS. With the hold the film runs 65.71 seconds at 1080 × 1920 and 30 fps.
+
+Opened the stills, cuts, safe areas and 17 motion strips. Moved sparkles off text, made the projection dashes clearer, separated the stadium lights from the opponent labels and corrected Chicago's record cue. Voice.said treats both 1-12 and 11-2 as 112, so Chicago uses the second match. Reopened the revised sheets and verified the timing. The unmodified kit passed without stillness notes. The bot handles the draft render.
+
+The sports house could reuse the seed table with a playoff line and the schedule reveals. Preserving record separators in cue matching would prevent the Miami and Chicago collision. A continuous track option would protect pre-edited audio from per-shot fades.
