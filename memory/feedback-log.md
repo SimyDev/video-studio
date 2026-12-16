@@ -18,3 +18,4 @@ Every request and what changed, newest last. History only, not rules: see `prefe
 
 ## packers-playoff-path-wk15-2026 (sports)
 - 2026-12-16, v1. Asked for: the 16-row scene list from the script file, with a cleaned-up recording, the stats check off and no other wishes. Built: 19 shots, 66.4 s, from `videos/sports/_house`, nothing said cut. The voice says 6-7 for the Packers and the Rams, the charts show 7-6 from `stats.json`. Left the list in rows 1, 5, 12, 14, 15 and 16, see the film's `notes.md`. Waiting for feedback.
+- 2026-12-16, v2. Asked for: a redo "with a light theme", because v1 wasn't liked enough to fix. Built: 16 shots, 66.4 s, same words, light background set for this film only. New pictures for every line around a football field seen from above, with the last four games as one drive to the end zone. The voice still says 6-7 where the screen shows 7-6. Waiting for feedback.

@@ -1,11 +1,13 @@
-"""How the Packers can still make the playoffs. Sports channel, style sports-data.
+"""How the Packers can still make the playoffs, on a light theme. Sports channel, style sports-data.
 Format, narration, shots and sound effects live here and nowhere else. Numbers live in data/stats.json."""
-from kit import Shot, run
-from voice import Voice
-from stats import say, stat
-from charts import ComparisonBars, Headline, Scoreboard, StatCard
-from draw import ACCENT, SECOND
-from race import Ask, Big, Duel, Schedule, Seeds, Steps, Strip, Switch, TeamBars, TeamCard, Tiles, Weeks, WinPath
+from kit import COLORS, Shot, run
+# The light theme of this film. It has to be set before charts and draw are imported, because they read the colours once.
+COLORS.update(background='#F6F8FB', panel='#E2E8F1', line='#C6D0DF', quiet='#8D9AB1', muted='#52607A', ink='#10192B', accent='#CF430C', second='#1D5FD0')
+from voice import Voice                                                     # noqa: E402
+from stats import say, stat                                                 # noqa: E402
+from charts import Headline                                                 # noqa: E402
+from draw import ACCENT, INK, SECOND                                        # noqa: E402
+from field import WHITE, Baubles, Clash, Dominoes, Drive, Elevator, FirstStep, Houses, Kick, Queue, Route, Split, Stacks, Standings, Swing, Switch, Tally   # noqa: E402
 
 TITLE = 'How the Packers Can Still Make the Playoffs'
 SIZE, FPS, SUPERSAMPLE = (1080, 1920), 30, 4 / 3
@@ -13,8 +15,8 @@ STYLES = ['sports-data']
 SPONSOR = None                  # a name under "sponsors" in channels/sports.json, only when the owner asks for it
 NOT_STATS = {
     'Step 1': 'a step in the story', 'Step 2': 'a step in the story',
-    'Week 12': 'when the Rams game was, from the scene list', 'Wk 15': 'a week of the schedule, from the scene list', 'Wk 16': 'a week of the schedule, from the scene list',
-    'Wk 17': 'a week of the schedule, from the scene list', 'Wk 18': 'a week of the schedule, from the scene list',
+    'Week 12': 'when the Rams game was, from the scene list', 'Week 15': 'a week of the schedule, from the scene list', 'Week 16': 'a week of the schedule, from the scene list',
+    'Week 17': 'a week of the schedule, from the scene list', 'Week 18': 'a week of the schedule, from the scene list',
 }
 
 # One entry per shot, in the words of the recording. voice/take.wav sets every time below.
@@ -25,10 +27,7 @@ V = Voice([
     ('rams',      'and got the Rams, also 6-7. And back in November, they beat Green Bay, 26-13.'),
     ('tie',       'So in a two-way tie, LA comes out on top,'),
     ('path',      "but here's the path. Step 1, win out. That's four games."),
-    ('miami',     "Miami first, they're 1-12."),
-    ('bears',     'Then the Bears on the road on Christmas. Chicago is 11-2,'),
-    ('houston',   'then Houston, 5-8.'),
-    ('detroit',   'and it ends with Detroit at 10-3.'),
+    ('drive',     "Miami first, they're 1-12. Then the Bears on the road on Christmas. Chicago is 11-2, then Houston, 5-8. and it ends with Detroit at 10-3."),
     ('home',      'the good news. three of those four are at Lambeau Field, baby.'),
     ('help',      'Get help. Now we got step two to getting to the playoffs. First of all, they need help.'),
     ('twist',     "And here's the twist. The Seattle Seahawks and the Rams play each other twice in the last three weeks."),
@@ -42,93 +41,87 @@ V = Voice([
 VOICE, DURATION = V, V.duration
 S, W = V.start, V.said
 
-GB, LAR, SEA = ACCENT, SECOND, '#4E9A2E'        # the Packers keep the channel's accent, Seattle gets its green
+GB, LAR, SEA = ACCENT, SECOND, '#16795A'        # the Packers have the channel's accent, opponents are blue, Seattle is green
+NEVER = 999
 record = lambda team: say('{}-{}', stat(f'{team}_wins'), stat(f'{team}_losses'))
 place = lambda team: say('{}TH', stat(f'{team}_nfc_rank'))
 
-GAMES = [('Wk 15', 'Miami', 'Home', record('mia'), stat('mia_win_pct')), ('Wk 16', 'Chicago', 'Away · Christmas', record('chi'), stat('chi_win_pct')),
-         ('Wk 17', 'Houston', 'Home', record('hou'), stat('hou_win_pct')), ('Wk 18', 'Detroit', 'Home', record('det'), stat('det_win_pct'))]
-def game(shot, i, title, name, said, place_at=0):
-    """One row of the schedule, opened on its team's name."""
-    return Shot(shot, S(shot), (Headline(title), Schedule(GAMES, i, at=W(shot, name), said=W(shot, said), place_at=place_at)))
-
 SHOTS = [
     Shot('hook', 0, (
-        Headline('Out of the playoffs'),
-        Big(place('gb'), 'Packers in the NFC', at=-.5, y=930, lines=((W('hook', 'out'), say('Only {} game back', stat('sea_lead_over_gb'))), (W('hook', 'dead'), 'Not dead. Not yet.'))))),
+        Queue(place('gb'), 'Packers in the NFC', stat('sea_nfc_rank'), ('LAR', LAR), ('GB', GB),
+              ((-1, 'OUT OF THE PLAYOFFS'), (W('hook', 'right'), say('ONLY {} GAME BACK', stat('sea_lead_over_gb'))), (W('hook', 'dead'), 'NOT DEAD. NOT YET.')), awake=W('hook', 'dead')),)),
     Shot('record', S('record'), (
-        TeamCard('GB', 'GREEN BAY', 'Packers', record('gb'), place('gb'), 'Place in the NFC', record_at=W('record', '6-7'), place_at=W('record', '9th')),)),
+        Tally('GREEN BAY', record('gb'), stat('gb_wins'), stat('gb_losses'), say('{} IN THE NFC', place('gb')), record_at=W('record', '6-7'), place_at=W('record', '9th')),)),
     Shot('seattle', S('seattle'), (
         Headline('The last spot'),
-        Seeds([(place('sea'), 'Seattle', record('sea'), SEA, S('seattle'), W('seattle', 'Seattle')), (place('lar'), 'LA Rams', record('lar'), LAR, S('seattle') + .15, 999),
-               (place('gb'), 'Green Bay', record('gb'), GB, S('seattle') + .3, W('seattle', 'one'))],
-              cut=1, cut_at=W('seattle', 'spot'), tag=(0, 'Defending champs', W('seattle', 'defending')), record_at={0: W('seattle', '8-5') - .05}),
-        Strip(1130, 1330, W('seattle', 'one'), "Seattle's lead", 'over Green Bay', say('{} GAME', stat('sea_lead_over_gb')), SEA))),
+        Standings([(place('sea'), 'SEA', 'SEATTLE', record('sea'), SEA, W('seattle', 'Seattle'), W('seattle', '8-5') - .05), (place('lar'), 'LAR', 'LA RAMS', record('lar'), LAR, NEVER, 0),
+                   (place('gb'), 'GB', 'GREEN BAY', record('gb'), GB, W('seattle', 'one'), 0)],
+                  line_at=W('seattle', 'spot'), tag=('Defending champs', W('seattle', 'defending')), gap=say('{}', stat('sea_lead_over_gb')), gap_at=W('seattle', 'one')))),
     Shot('rams', S('rams'), (
-        Switch(((0, Headline('Then the Rams')), (W('rams', 'back'), Headline('They beat Green Bay')))),
-        Scoreboard('Rams', 'Packers', (stat('lar_score_vs_gb'), stat('gb_score_vs_lar')), status='Week 12', colors=(LAR, GB), score_at=W('rams', '26-13') - .1, box=(60, 430, 960, 1100)),
-        Strip(1130, 1330, W('rams', 'also'), 'Rams this season', 'Same as Green Bay', record('lar'), LAR))),
+        Split(('RAMS', LAR, stat('lar_score_vs_gb')), ('PACKERS', GB, stat('gb_score_vs_lar')), record('lar'), 'Same record as Green Bay',
+              record_at=W('rams', 'also'), open_at=W('rams', 'back'), score_at=W('rams', '26-13'), status='Week 12'),)),
     Shot('tie', S('tie'), (
         Headline('Tied? LA wins it'),
-        ComparisonBars('Rams', 'Packers', [('Wins', stat('lar_wins'), stat('gb_wins')), ('Losses', stat('lar_losses'), stat('gb_losses'))], colors=(LAR, GB), low=('Losses',), at=S('tie') - .4, box=(60, 430, 960, 1080)),
-        Strip(1060, 1290, W('tie', 'LA'), 'Head-to-head', 'Rams won in November', say('{} WIN', stat('lar_gb_h2h_wins')), LAR))),
+        Stacks([('Rams', stat('lar_wins'), LAR, record('lar'), say('{} HEAD-TO-HEAD WIN', stat('lar_gb_h2h_wins')), (INK, WHITE), W('tie', 'LA') + .1), ('Packers', stat('gb_wins'), GB, record('gb'), '', (INK, WHITE), NEVER)],
+               at=S('tie') - .1, wide=380))),
     Shot('path', S('path'), (
-        Switch(((0, Headline("Here's the path")), (W('path', 'Step'), Headline('Step 1')))),
-        Switch(((0, Big('WIN OUT', at=W('path', 'win'), size=340, y=860)), (W('path', 'four') - .1, Big(say('{} GAMES', stat('gb_games_left')), at=W('path', 'four'), size=340, y=860)))),
-        Tiles([('W', '', W('path', 'win') + i * .14, GB) for i in range(stat('gb_games_left').value)], y=1110, r=92, at=S('path') - .1, pulse=W('path', 'games')))),
-    game('miami', 0, 'Start with Miami', 'Miami', '1-12'),
-    game('bears', 1, 'Then the Bears', 'Bears', '11-2', place_at=W('bears', 'Christmas')),
-    game('houston', 2, 'Then Houston', 'Houston', '5-8'),
-    game('detroit', 3, 'Detroit to finish', 'Detroit', '10-3'),
+        Switch(((0, Headline("Here's the path")), (W('path', 'Step'), Headline('Step 1: win out')))),
+        FirstStep(stat('gb_games_left'), ((W('path', 'win'), 'WIN OUT'), (W('path', 'four'), say('{} GAMES', stat('gb_games_left')))), lit_at=W('path', 'four') - .25))),
+    Shot('drive', S('drive'), (
+        Switch(((0, Headline('Home to Miami')), (W('drive', 'Bears') - .2, Headline('On the road')), (W('drive', 'Houston') - .2, Headline('Home to Houston')), (W('drive', 'Detroit') - .2, Headline('Home to Detroit')))),
+        # '11-2' is the 2nd hit: the lookup drops the dash, so it reads 1-12 and 11-2 as the same word
+        Drive([('Week 15', 'MIA', 'MIAMI', 'Home', record('mia'), stat('mia_win_pct'), W('drive', 'Miami'), W('drive', '1-12'), '', NEVER),
+               ('Week 16', 'CHI', 'CHICAGO', 'Away', record('chi'), stat('chi_win_pct'), W('drive', 'Bears'), W('drive', '11-2', 2), 'Christmas', W('drive', 'Christmas')),
+               ('Week 17', 'HOU', 'HOUSTON', 'Home', record('hou'), stat('hou_win_pct'), W('drive', 'Houston'), W('drive', '5-8'), '', NEVER),
+               ('Week 18', 'DET', 'DETROIT', 'Home', record('det'), stat('det_win_pct'), W('drive', 'Detroit'), W('drive', '10-3'), '', NEVER)]))),
     Shot('home', S('home'), (
         Headline('The good news'),
-        Big(say('{} OF {}', stat('gb_home_games_left'), stat('gb_games_left')), 'At Lambeau Field', at=W('home', 'three'), size=370, y=860),
-        Tiles([('MIA', 'Home', W('home', 'three'), GB), ('CHI', 'Away', W('home', 'four'), None), ('HOU', 'Home', W('home', 'three') + .15, GB), ('DET', 'Home', W('home', 'three') + .3, GB)],
-              y=1110, at=S('home') - .3, r=92, pulse=W('home', 'Lambeau')))),
+        Houses(say('{} OF {}', stat('gb_home_games_left'), stat('gb_games_left')), 'at Lambeau Field',
+               [('MIA', True, W('home', 'three')), ('CHI', False, W('home', 'four')), ('HOU', True, W('home', 'three') + .15), ('DET', True, W('home', 'three') + .3)], at=W('home', 'three'), label_at=W('home', 'Lambeau')))),
     Shot('help', S('help'), (
-        Headline('Get help'),
-        Steps([('Step 1', 'WIN OUT', say('{} games', stat('gb_games_left')), 999, GB, S('help')), ('Step 2', 'GET HELP', 'Seattle and LA must lose', W('help', 'step'), GB, W('help', 'need')),
-               ('The goal', 'PLAYOFFS', '', W('help', 'playoffs'), GB, 999)]))),
+        Switch(((0, Headline('Get help')), (W('help', 'step'), Headline('Step 2: get help')))),
+        Elevator([('SEA', SEA, False, 'Has to lose', 610, 1010), ('LAR', LAR, False, 'Has to lose', 960, 1120), ('GB', GB, True, 'Has to win', 1120, 600)], line_at=W('help', 'playoffs'), at=W('help', 'need')))),
     Shot('twist', S('twist'), (
         Headline("Here's the twist"),
-        Duel('Seahawks', 'Rams', (SEA, LAR), shown=(W('twist', 'Seattle'), W('twist', 'Rams')), y0=400, y1=560),
-        Big(say('{} GAMES', stat('sea_lar_games_left')), 'Against each other', at=W('twist', 'twice'), size=340, y=950, color=SEA),
-        Weeks([('Wk 16', 'SEA vs LAR', W('twist', 'last')), ('Wk 17', '', W('twist', 'three')), ('Wk 18', 'SEA vs LAR', W('twist', 'weeks'))], 1070, 1250))),
+        Clash(('SEA', SEA, W('twist', 'Seattle')), ('LAR', LAR, W('twist', 'Rams')), W('twist', 'each'), say('{} GAMES', stat('sea_lar_games_left')), W('twist', 'twice'), 'against each other',
+              [('Week 16', True, W('twist', 'last')), ('Week 17', False, W('twist', 'three')), ('Week 18', True, W('twist', 'weeks'))]))),
     Shot('lose', S('lose'), (
         Headline('Somebody has to lose'),
-        Duel('Seahawks', 'Rams', (SEA, LAR), marks=((0, '?', '?'), (W('lose', 'Somebody'), 'L', 'W'), (W('lose', 'has'), 'W', 'L'), (W('lose', 'lose'), '?', '?')), status='Wk 16'))),
+        Swing(('SEAHAWKS', SEA), ('RAMS', LAR), ((W('lose', 'Somebody'), .26), (W('lose', 'has'), .74), (W('lose', 'lose'), .5)), 'Week 16'))),
     Shot('finish', S('finish'), (
         Headline('Run the table'),
-        WinPath(stat('gb_wins'), stat('gb_max_wins'), stat('gb_games_left'), ['MIA', 'CHI', 'HOU', 'DET'], record('gb'), say('{}-{}', stat('gb_max_wins'), stat('gb_max_losses')),
-                at=W('finish', 'Green'), until=W('finish', 'finish'), end_at=W('finish', '11-6')))),
+        Route(stat('gb_wins'), stat('gb_max_wins'), stat('gb_games_left'), ['MIA', 'CHI', 'HOU', 'DET'], record('gb'), say('{}-{}', stat('gb_max_wins'), stat('gb_max_losses')),
+              at=S('finish') + .1, until=W('finish', '11-6'), end_at=W('finish', '11-6')))),
     Shot('losses', S('losses'), (
         Headline('Wins so far'),
-        TeamBars([('Seattle', stat('sea_wins'), SEA, 'A LOSS HELPS', W('losses', 'loss')), ('LA Rams', stat('lar_wins'), LAR, 'A LOSS HELPS', W('losses', 'loss', 2)), ('Green Bay', stat('gb_wins'), GB, 'LIKE A WIN', W('losses', 'Packers'))], at=S('losses') - .3))),
+        Stacks([('Seattle', stat('sea_wins'), SEA, stat('sea_wins').show(), 'LOSS', (INK, WHITE), W('losses', 'loss')), ('Rams', stat('lar_wins'), LAR, stat('lar_wins').show(), 'LOSS', (INK, WHITE), W('losses', 'loss', 2)),
+                ('Packers', stat('gb_wins'), GB, stat('gb_wins').show(), 'LIKE A WIN', ('#F9D2C0', INK), W('losses', 'Packers'))], at=S('losses') - .25, block=78))),
     Shot('left', S('left'), (
         Headline('No room for error'),
-        StatCard(stat('gb_games_left'), label='Games left', at=W('left', 'Four') - .7, box=(60, 500, 960, 1120)),
-        Tiles([(name, '', W('left', 'four', 2) + i * .12, GB) for i, name in enumerate(('MIA', 'CHI', 'HOU', 'DET'))], y=1150, at=S('left') - .2, pulse=W('left', 'zero', 2)))),
+        Dominoes(say('{} GAMES', stat('gb_games_left')), ['MIA', 'CHI', 'HOU', 'DET'], up_at=W('left', 'Four'), fall_at=W('left', 'zero', 2), note='Lose, and it can all go'))),
     Shot('christmas', S('christmas'), (
         Headline('Christmas in Chicago'),
-        Duel('Packers', 'Bears', (GB, SECOND), marks=((W('christmas', 'Christmas'), record('gb'), ''), (W('christmas', 'Chicago'), record('gb'), record('chi'))), status='Wk 16 · Christmas', size=230, y0=440))),
-    Shot('ask', S('ask'), (Ask('CAN THEY DO IT?', ("THEY'RE IN", "THEY'RE OUT"), at=W('ask', 'Drop')),)),
+        Baubles([('Packers', record('gb'), GB, S('christmas') + .1), ('Bears', record('chi'), LAR, W('christmas', 'Chicago'))], 'Week 16', 'IT COULD DECIDE IT ALL', W('christmas', 'decide')))),
+    Shot('ask', S('ask'), (Kick('CAN THEY DO IT?', 'DROP YOUR PREDICTION', at=W('ask', 'Drop')),)),
 ]
 
 SFX = [
     ('pop', .05, dict(gain=.05, pitch=300)), ('tap', W('hook', 'dead'), dict(gain=.10, pitch=180)),
-    ('tap', W('record', '6-7'), dict(gain=.09, pitch=220)), ('tap', W('record', '9th'), dict(gain=.09, pitch=180)),
-    *run('click', S('seattle'), .15, 3, gain=.05, pitch=380, up=30), ('whoosh', W('seattle', 'spot'), dict(dur=.4, gain=.05)), ('tap', W('seattle', 'one'), dict(gain=.10, pitch=200)),
-    ('click', W('rams', 'also'), dict(gain=.06, pitch=360)), ('tap', W('rams', '26-13'), dict(gain=.14, pitch=110)),
-    ('tap', W('tie', 'LA'), dict(gain=.12, pitch=130)),
-    ('whoosh', W('path', "here's"), dict(dur=.8, gain=.05)), *run('pop', W('path', 'win'), .14, 4, gain=.05, pitch=360, up=40), ('tap', W('path', 'four'), dict(gain=.09, pitch=220)),
-    *[('tap', W(s, k), dict(gain=.09, pitch=p)) for s, k, p in (('miami', '1-12', 260), ('bears', '11-2', 150), ('houston', '5-8', 240), ('detroit', '10-3', 160))],
+    *run('click', S('record'), .07, 9, gain=.04, pitch=340, up=18), ('tap', W('record', '6-7'), dict(gain=.10, pitch=200)), ('tap', W('record', '9th'), dict(gain=.09, pitch=160)),
+    ('whoosh', W('seattle', 'spot'), dict(dur=.4, gain=.05)), ('pop', W('seattle', 'Seattle'), dict(gain=.06, pitch=380)), ('tap', W('seattle', 'one'), dict(gain=.10, pitch=190)),
+    ('click', W('rams', 'also'), dict(gain=.07, pitch=340)), ('whoosh', W('rams', 'back'), dict(dur=.6, gain=.06)), ('tap', W('rams', '26-13'), dict(gain=.14, pitch=110)),
+    *run('click', S('tie'), .06, 7, gain=.04, pitch=320, up=20), ('tap', W('tie', 'LA') + .1, dict(gain=.14, pitch=120)),
+    ('whoosh', W('path', "here's"), dict(dur=.9, gain=.05)), ('tap', W('path', 'win'), dict(gain=.10, pitch=190)), *run('pop', W('path', 'four') - .2, .12, 4, gain=.05, pitch=340, up=45),
+    *[('whoosh', W('drive', k) - .3, dict(dur=.5, gain=.05)) for k in ('Bears', 'Houston', 'Detroit')],
+    *[('tap', W('drive', k, n), dict(gain=.10, pitch=p)) for k, n, p in (('1-12', 1, 260), ('11-2', 2, 130), ('5-8', 1, 230), ('10-3', 1, 150))], ('chime', W('drive', 'Christmas'), dict(gain=.04)),
     *run('pop', W('home', 'three'), .15, 3, gain=.05, pitch=400, up=50), ('chime', W('home', 'Lambeau'), dict(gain=.05)),
-    ('click', W('help', 'step'), dict(gain=.07, pitch=330)), ('click', W('help', 'playoffs'), dict(gain=.07, pitch=420)),
-    ('whoosh', S('twist'), dict(dur=.6, gain=.06)), ('tap', W('twist', 'twice'), dict(gain=.12, pitch=150)), *run('click', W('twist', 'last'), .2, 3, gain=.05, pitch=360, up=30),
-    *[('click', W('lose', k), dict(gain=.07, pitch=p)) for k, p in (('Somebody', 300), ('has', 340), ('lose', 220))],
-    *run('pop', W('finish', 'Green') + .37, .37, 4, gain=.05, pitch=340, up=50), ('chime', W('finish', '11-6'), dict(gain=.05)),
-    ('tap', W('losses', 'loss'), dict(gain=.09, pitch=170)), ('tap', W('losses', 'loss', 2), dict(gain=.09, pitch=170)), ('pop', W('losses', 'Packers'), dict(gain=.06, pitch=460)),
-    ('tap', W('left', 'Four'), dict(gain=.10, pitch=160)), *run('click', W('left', 'four', 2), .12, 4, gain=.05, pitch=360, up=24),
-    ('tap', W('christmas', 'Christmas'), dict(gain=.12, pitch=130)), ('pop', W('ask', 'Drop'), dict(gain=.06, pitch=420)),
+    ('click', W('help', 'step'), dict(gain=.07, pitch=330)), ('whoosh', W('help', 'need') - .1, dict(dur=.6, gain=.06)),
+    ('tap', W('twist', 'each'), dict(gain=.14, pitch=100)), ('tap', W('twist', 'twice'), dict(gain=.10, pitch=170)), *run('click', W('twist', 'last'), .2, 3, gain=.05, pitch=360, up=30),
+    *[('whoosh', W('lose', k) - .08, dict(dur=.3, gain=.05)) for k in ('Somebody', 'has', 'lose')],
+    *run('pop', S('finish') + .5, .42, 4, gain=.05, pitch=340, up=50), ('chime', W('finish', '11-6'), dict(gain=.05)),
+    ('tap', W('losses', 'loss'), dict(gain=.10, pitch=150)), ('tap', W('losses', 'loss', 2), dict(gain=.10, pitch=150)), ('pop', W('losses', 'Packers'), dict(gain=.06, pitch=460)),
+    ('tap', W('left', 'Four'), dict(gain=.09, pitch=180)), *[('tap', W('left', 'zero', 2) + .3 + i * .17, dict(gain=.10, pitch=170 - 18 * i)) for i in range(4)],
+    ('chime', W('christmas', 'Christmas'), dict(gain=.05)), ('pop', W('christmas', 'Chicago'), dict(gain=.06, pitch=300)),
+    ('whoosh', S('ask'), dict(dur=.9, gain=.06)), ('tap', W('ask', 'Drop'), dict(gain=.09, pitch=200)),
 ]
 FINALE = W('ask', 'prediction')
