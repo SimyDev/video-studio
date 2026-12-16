@@ -80,3 +80,28 @@ All 202 words and times match the confirmed file exactly. The local FullTake tra
 Reviewed the stills, cuts, safe zones and 12 motion strips. Removed premature zeroes, gave the opening football more clearance, emphasized the spoken records and trimmed stray sleeve and flagpole ends around the lower text. Rechecked the revised images. The kit passed with no stillness notes. The bot handles the draft render.
 
 The house could adopt the schedule with word-timed row reveals and a continuous take option to preserve pre-edited audio.
+
+### v4 · 2026-12-16
+
+Rebuilt from `videos/sports/_house` to try a different channel identity. The pink print poster and catch from v3 give way to a side-scrolling football game. A lime runner jumps a break in the field on “not dead.” The crowd does a wave, four stars light up for the games left and the road game turns the field into a snowy Christmas scene. A star tracks the projected record. The closing jump pauses before the landing so the viewer gets to call it.
+
+The new Canvas art in `arcade.py` and layouts in `levels.py` use dark plum, white and lime with lavender for opponents. The film keeps the house fonts, caption placement and word highlighting, automatic source credits, two-team comparison bars and music. The click pitches rise on each schedule reveal. No host, logos, sponsor or end card.
+
+**Scene plan and numbers**
+
+All 16 rows play in order. Rows 7–10 form one continuous schedule, row 12 has separate help and matchup beats and row 16 has separate games-left, Christmas and prediction beats. That makes 16 shots. All 32 stats come from the existing unchecked file. No data changed.
+
+- Rows 1–3 show “1 game back.” Ninth is two places below seventh, so the requested “1 spot out” conflicts with the seeds. The supplied standings show 7–6 for both Green Bay and LA. The recording and captions say 6–7 at 0:04 and 0:14 respectively. The one-game gap and projected 11–6 finish agree with the graphic records.
+- Rows 4–5 give the Week 12 score, the tied wins and losses and LA's head-to-head win. The allowed material has no separate Green Bay head-to-head zero.
+- Rows 6–11 give the four opponents, records and venues, then the home count. The schedule and row 14 identify weeks by opponent. The voice and data/sources do not give Green Bay's individual week numbers.
+- Rows 12–13 show the two Seattle–LA weeks, then a scoreless matchup. A tie is possible. Rows 14–15 show a conditional dashed projection and compare current wins on the same scale. A rival loss can help without adding a win to Green Bay's record. The supplied data establish neither that Green Bay must win out nor that doing so guarantees a berth. Row 16 leaves the outcome open.
+
+The [Packers schedule](https://www.packers.com/schedule/2026/) supports the November score, venues and Christmas game. Seattle's [season opener coverage](https://www.seahawks.com/news/seahawks-kick-off-2026-season-knowing-we-have-to-start-from-the-bottom-all-over-again) and [schedule announcement](https://www.seahawks.com/news/seahawks-2026-schedule-announced-highlighted-by-christmas-night-game) support the defending champion label and repeated Rams matchup. The NFL's [wild-card tiebreaker](https://www.nfl.com/standings/tie-breaking-procedures) supports LA's two-team edge. The [regular season overtime rule](https://media.nfl.com/content/dam/communications/Official%20Playing%20Rules/2026%20Official%20Playing%20Rules.pdf#page=72) allows a tie. No graphic numbers came from the web.
+
+**Checks**
+
+All 202 words and their times match the confirmed file. ContinuousVoice preserves all 3,098,400 decoded samples of the 64.55-second recording in sequence without trims or shot fades. The mixed track measured −14.1 LUFS. Film duration with the hold is 65.71 seconds at 1080 × 1920, 30 fps.
+
+Reviewed the stills, cuts, safe areas, close-ups and 18 motion strips covering all 16 shots. Lowered the jump to clear the headline, shielded Chicago's label from the snow, brought the opponent clear of the right edge and showed all four games from the recap's first frame. Reopened the final sheets and checked all 32 keys against the shot list. The unmodified kit passed with no stillness notes. The bot renders the draft.
+
+The sports house could reuse the schedule with word-timed opponent and record reveals, a seed table with a playoff cutoff and an option for continuous playback of edited takes.
