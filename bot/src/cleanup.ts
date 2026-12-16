@@ -31,7 +31,8 @@ export async function abandonQuietJobs(store: JobStore, repo: string, now = Date
       // A little under a day, so a run that's a few minutes early still counts.
     } else if (now - warned > NOTICE - 3600_000 && Date.parse(job.updated_at) < now - ABANDON_AFTER) {
       // False means it was started again a moment ago.
-      if (!store.transition(job.id, [job.status], "abandoned")) continue;
+      // A reopened video is still on the NAS as it was approved, so it just goes back to that.
+      if (!(job.archived_path ? store.closeAgain(job.id, job.status) : store.transition(job.id, [job.status], "abandoned"))) continue;
       await deleteMedia(repo, job);
       report.deleted.push(job);
     }

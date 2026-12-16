@@ -31,7 +31,7 @@ export async function nightly(config: Config, store: JobStore, nasTypes?: string
     for (const job of warned) {
       await api.sendMessage(
         config.allowedChatId,
-        `🧹 ${job.slug} has been quiet for 6 days. Tomorrow night I'll delete its recording and renders from the server. They are not on the NAS.`,
+        `🧹 ${job.slug} has been quiet for 6 days. Tomorrow night I'll delete its recording and renders from the server. ${job.archived_path ? `v${job.archived_version} stays on the NAS.` : "They are not on the NAS."}`,
         { reply_markup: new InlineKeyboard().text("Keep it", `keep:${job.id}`) },
       );
     }

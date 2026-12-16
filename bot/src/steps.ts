@@ -3,12 +3,13 @@ import { copyFile, readdir, readFile, rename, rm, stat, writeFile } from "node:f
 import { dirname, join, parse } from "node:path";
 import { clean, cleanTake, readPlan, saveWords } from "./cleaned.ts";
 import { deleteMedia } from "./cleanup.ts";
-import { CommandError, PYTHON, runCommand } from "./command.ts";
+import { PYTHON, runCommand } from "./command.ts";
 import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
 import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf, takeOf } from "./jobs.ts";
 import { askedLook, defaultLook, filmLook, houseFilm, recordLook } from "./looks.ts";
+import { runArchive } from "./nas.ts";
 import { parseLessons, PREFERENCES, readRules } from "./lessons.ts";
 import {
   changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
@@ -29,9 +30,6 @@ export interface Outbox {
   /** Shows the job's unanswered lessons, or why there are none. Never fails. */
   lessons(jobId: number, error?: unknown): Promise<void>;
 }
-
-/** Nothing is wrong with the job, but the NAS can't take it now. It's tried again later. */
-export class NasError extends Error {}
 
 export interface Step {
   status: JobStatus;
@@ -260,15 +258,7 @@ export function createSteps(
     store.setStage(job.id, "send");
   }
 
-  /** Runs archive.py, which refuses to work with anything but the real share. */
-  async function nas(args: string[], signal: AbortSignal): Promise<void> {
-    try {
-      await runCommand(PYTHON, [join(repo, "bot/python/archive.py"), nasTypes.join(","), nasPath, ...args], { signal });
-    } catch (error) {
-      if (error instanceof CommandError && error.code === 75) throw new NasError(error.message);
-      throw error;
-    }
-  }
+  const nas = (args: string[], signal: AbortSignal) => runArchive(repo, nasTypes, nasPath, args, signal);
 
   const archiving: Step = {
     status: "archiving",
@@ -292,7 +282,9 @@ export function createSteps(
           ...extras.map((f) => [`voice/${f.name}`, join(voice, f.name)]),
           ...(job.take_path ? [["voice/cuts.json", join(dirname(job.take_path), "plan.json")]] : []),
         ];
-        await nas([folder, ...files.map(([name, path]) => `${name}=${path}`)], signal);
+        // A reopened video: what was approved before stays next to the new version.
+        const keep = job.archived_version !== null && job.archived_version < job.current_version ? ["--keep", `v${job.archived_version}`] : [];
+        await nas([folder, ...keep, ...files.map(([name, path]) => `${name}=${path}`)], signal);
         store.setArchived(job.id, join(nasPath, folder));
       }
       // The copies were compared. This asks once more, right before deleting: after a restart the share may be gone.

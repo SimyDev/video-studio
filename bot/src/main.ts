@@ -1,3 +1,4 @@
+import { Assistant } from "./assistant.ts";
 import { createBot, describe } from "./bot.ts";
 import { loadConfig } from "./config.ts";
 import { ClaudeEngine } from "./engine.ts";
@@ -18,7 +19,7 @@ try {
 const store = new JobStore(config.dbPath);
 const engine = new ClaudeEngine(config.repoDir);
 const steps = createSteps(store, engine, config.repoDir, config.nasPath);
-const { bot, runner, publishCommands, announce } = createBot(config, store, steps, (topic) => shortName(engine, topic));
+const { bot, runner, publishCommands, announce } = createBot(config, store, steps, (topic) => shortName(engine, topic), new Assistant(engine));
 
 function shutDown(): void {
   runner.stop();

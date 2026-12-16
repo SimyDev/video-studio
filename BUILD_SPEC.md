@@ -126,7 +126,7 @@ Telegram bot.
 
 Minimum tables:
 - `jobs`: id, slug, title, status, created_at, updated_at, voiceover_path, duration_s,
-  engine, session_id, current_version, preview_message_ids, nas_path, look, error
+  engine, session_id, current_version, preview_message_ids, nas_path, look, archived_path, archived_version, error
 - `versions`: job_id, version, kind (initial | change | redo), feedback_text, git_commit,
   preview_path, created_at
 
@@ -142,6 +142,18 @@ Minimum tables:
   Map messages to jobs using `preview_message_ids`.
 - Commands: `/help`, `/script <topic>`, `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel` (the running
   job) or `/cancel <slug>`, `/disk` (free space).
+- **Plain messages:** anything that isn't a command, a file or a reply goes to a fast model (Haiku 5.5)
+  with my last few messages. It has no tools and can only return JSON: one of the bot's actions, and which
+  video it's about. The bot's own code does the rest.
+  - Reading things (status, queue, rules, disk, send, find, show, answer) happens right away. Everything slow,
+    costly or permanent first says what it will do, with **[Do it] [Never mind]**.
+  - If several videos fit, it asks with buttons (title · date). If the bot can't do something, it says so.
+  - **Search:** SQLite full-text search (`library` table) over titles, topics, posts, transcripts, scripts,
+    looks and feedback, with filters for days and status. Days are in America/Chicago, weeks start on Monday.
+  - **Send:** the final from the NAS as a file with its post text, or the newest preview.
+  - **Reopen:** a change or redo of an archived video copies its recording back from the NAS first. The
+    approved version stays there, as `final-v<N>.mp4` once a newer one is archived. If nothing happens for 7
+    days, it goes back to being archived.
 - Progress: keep one status message per job and edit it (aligning → building →
   rendering), instead of sending a new message per step.
 
@@ -198,7 +210,7 @@ permission and session-resume flags.
   and the job's `~/video-media/<slug>/`. If the NAS can't be reached, keep the files,
   retry every 30 minutes, and tell me.
 - Never archive old drafts. They can be recreated from git + the voiceover.
-- To re-edit an archived video later, copy its voiceover back from the NAS into `voice/`.
+- To re-edit an archived video later, ask the bot to change it or do it over. It copies the recording back.
 
 ## Learning memory
 - `memory/preferences.md`: short, confirmed rules only. Read on every run.
@@ -278,5 +290,9 @@ permission and session-resume flags.
     *Test: a take with an "um", a repeated sentence and a long pause.*
 11. **Mascot, brand and looks:** see "Brand and looks" above.
     *Test: one video with "look: blueprint" in the caption, and one without a look.*
-12. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
+12. **Plain-language requests:** see "Plain messages" above. `bot/src/assistant.ts` (the AI's form), `talk.ts`
+    (asking, confirming, doing), `library.ts` (search), `reopen.ts`.
+    *Test: "can you please do the doordash video over again with my mascot", "send me the video we made
+    today", "what was that video about doordash?"*
+13. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
     `astra-3d-custom` Codex skills are the starting point for its instructions.

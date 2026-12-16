@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { access, mkdir, readFile, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join, parse } from "node:path";
 import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
+import type { Assistant } from "./assistant.ts";
 import type { Config } from "./config.ts";
 import {
   clean, cleanTake, describePlan, listeningCopies, markedTranscript, type Plan, quote, readPlan, replaceWords, saveWords, splitMarked, spokenWords, writePlan,
@@ -13,6 +14,7 @@ import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
 import { askedLook, defaultLook, filmLook, LOOKS } from "./looks.ts";
 import { addPreference, PREFERENCES, readRules, removeRule, type Rule } from "./lessons.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
+import { Library } from "./library.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
 import { plainName } from "./names.ts";
 import { NotAudioError, probeAudio, probeVideo } from "./probe.ts";
@@ -22,6 +24,7 @@ import { Runner } from "./runner.ts";
 import { parsePost, parseScript } from "./script.ts";
 import { startMessage } from "./startup.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
+import { addTalk, lineOf } from "./talk.ts";
 import { STATUS_AFTER_STEPS, type Step } from "./steps.ts";
 import { correctWords, readWords, transcriptText, writeWords } from "./transcript.ts";
 
@@ -64,10 +67,19 @@ function splitText(text: string): string[] {
   return text.match(/[^]{1,4000}(?=\s|$)/g)?.map((part) => part.trim()) ?? [text];
 }
 
-export function createBot(config: Config, store: JobStore, steps: Step[], nameScript: (topic: string) => Promise<string> = async (topic) => plainName(topic)) {
+export function createBot(config: Config, store: JobStore, steps: Step[], nameScript: (topic: string) => Promise<string> = async (topic) => plainName(topic), assistant?: Assistant) {
   const bot = new Bot(config.botToken, { client: { apiRoot: config.apiRoot } });
   const chatId = config.allowedChatId;
   bot.api.config.use(logReplies);
+  const library = new Library(store, config.repoDir, config.nasTypes);
+  // What the bot says is part of the conversation, so "do that again" has something to refer to.
+  bot.api.config.use(async (prev, method, payload, signal) => {
+    const result = await prev(method, payload, signal);
+    const { text, caption } = payload as { text?: string; caption?: string };
+    const said = { sendMessage: text, sendVideo: `[video] ${caption}`, sendDocument: `[file] ${caption}` }[method as string];
+    if (result.ok && said) store.addLine({ who: "bot", text: lineOf(said) });
+    return result;
+  });
 
   /** Every try in a row would say the same. */
   const toldAboutNas = new Set<number>();
@@ -139,6 +151,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     "For another look than the usual one, name it there, like: doordash dispatch, look: blueprint",
     `Looks: ${LOOKS.join(", ")}`,
     "",
+    "Or just write what you want, like: what was that video about restaurants? Send me yesterday's video. Do the DoorDash one over with more color.",
+    "I ask before I do anything slow, costly or permanent.",
+    "",
     "To change a video or script, reply to it and say what you want.",
     "",
     ...commands.map(({ name, args, does }) => `/${name}${args ? ` ${args}` : ""}: ${does}`),
@@ -193,6 +208,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     const check = () => checkDisk().catch((error) => logError(config, error));
     void check();
     setInterval(check, DISK_CHECK_MS).unref();
+    void library.refreshAll().catch((error) => logError(config, error)); // the NAS may be off; the next start tries again
   }
 
   const ruleText = ({ section, text }: Rule) => `${section}\n\n${text}`;
@@ -206,7 +222,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   async function go(ctx: Context): Promise<void> {
     const job = await pickJob(ctx, "go", [...STARTABLE, ...WAITING]);
-    if (!job) return;
+    if (job) await start(ctx, job);
+  }
+
+  async function start(ctx: Context, job: Job): Promise<void> {
     if (WAITING.includes(job.status)) await sendResult(job);
     else if (await noRoom(ctx, job)) return;
     else if (!queueJob(job.id)) await ctx.reply(`${job.slug} is already started.`);
@@ -218,7 +237,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   }
 
   async function script(ctx: CommandContext<Context>): Promise<void> {
-    const topic = ctx.match.trim();
+    await writeScript(ctx, ctx.match.trim());
+  }
+
+  async function writeScript(ctx: Context, topic: string): Promise<void> {
     if (!topic) {
       await ctx.reply("What should it be about? For example: /script how DoorDash picks a driver");
       return;
@@ -237,7 +259,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     // Only one job ever runs, so a plain /cancel can only mean that one.
     const running = ctx.match.trim() ? undefined : store.withStatus(...RUNNING)[0];
     const job = running ?? (await pickJob(ctx, "cancel", CANCELLABLE));
-    if (!job) return;
+    if (job) await cancelJob(ctx, job);
+  }
+
+  async function cancelJob(ctx: Context, job: Job): Promise<void> {
     if (!store.transition(job.id, CANCELLABLE, "cancelled")) {
       await ctx.reply(`${job.slug} can't be cancelled any more.`);
       return;
@@ -383,6 +408,11 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       await ctx.answerCallbackQuery({ text: job?.nas_path ? "It's already archived" : "It's being worked on right now" });
       return;
     }
+    await askWhat(ctx, job, kind);
+    await ctx.answerCallbackQuery();
+  });
+
+  async function askWhat(ctx: Context, job: Job, kind: Request["kind"]): Promise<void> {
     store.expect(job.id, kind);
     const buttons = new InlineKeyboard();
     if (kind === "redo") buttons.text("Just redo it", `redo-now:${job.id}`);
@@ -394,8 +424,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
           : `What should I change in ${job.slug}? Times like 0:14 work.`,
       { reply_markup: buttons.text("Never mind", "never-mind") },
     );
-    await ctx.answerCallbackQuery();
-  });
+  }
 
   bot.callbackQuery(/^approve:(\d+):(\d+)$/, async (ctx) => {
     const [id, version] = [Number(ctx.match[1]), Number(ctx.match[2])];
@@ -405,18 +434,17 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       await ctx.answerCallbackQuery({ text: "Approved. Final render next" });
       return;
     }
-    const job = store.get(id);
-    await ctx.answerCallbackQuery({
-      show_alert: true,
-      text: !job
-        ? "That video is gone"
-        : job.approved
-          ? "It's already approved"
-          : version < job.current_version
-            ? `There's a newer version: v${job.current_version}. Only the newest one can be approved.`
-            : "It can't be approved right now",
-    });
+    await ctx.answerCallbackQuery({ show_alert: true, text: whyNotApproved(store.get(id), version) });
   });
+
+  const whyNotApproved = (job: Job | undefined, version: number): string =>
+    !job
+      ? "That video is gone"
+      : job.approved
+        ? "It's already approved"
+        : version < job.current_version
+          ? `There's a newer version: v${job.current_version}. Only the newest one can be approved.`
+          : "It can't be approved right now";
 
   bot.callbackQuery(/^keep:(\d+)$/, async (ctx) => {
     const kept = store.keep(Number(ctx.match[1]));
@@ -499,6 +527,47 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await ctx.answerCallbackQuery({ text: "OK, nothing changes" });
   });
 
+  const talk =
+    assistant &&
+    addTalk(bot, config, store, library, assistant, {
+      status: (ctx) => ctx.reply(currentText(store)),
+      queue: (ctx) => ctx.reply(queueText(store)),
+      rules,
+      disk,
+      help: (ctx) => ctx.reply(help),
+      start,
+      cancel: cancelJob,
+      request,
+      whyNot,
+      askWhat,
+      async approve(ctx, job, version) {
+        if (store.approve(job.id, version)) enqueued(job.id);
+        else await ctx.reply(`${job.slug}: ${whyNotApproved(store.get(job.id), version)}`);
+      },
+      script: writeScript,
+      async lessons(ctx, job) {
+        if (store.learnAgain(job.id)) enqueued(job.id);
+        else await ctx.reply(`${job.slug} is being worked on.`);
+      },
+      async removeRule(ctx, rule) {
+        if (!(await removeRule(config.repoDir, rule.id))) return ctx.reply("That rule is already gone.");
+        await commitPaths(config.repoDir, [PREFERENCES], `Preferences: removed "${rule.text}"`);
+        return ctx.reply(`🗑 Removed:\n\n${rule.text}`);
+      },
+      noRoom,
+      sendResult,
+      sendPreview,
+      sendFinal: sendFinalFile,
+      async sendText(text, code) {
+        const all = code ? `${text}\n\n${code}` : text;
+        if (all.length > MAX_EDIT) for (const part of splitText(all)) await bot.api.sendMessage(chatId, part);
+        // Tapping text marked as code copies it.
+        else await bot.api.sendMessage(chatId, all, code ? { entities: [{ type: "code", offset: text.length + 2, length: code.length }] } : undefined);
+      },
+      describe: (error) => describe(config, error),
+      logError: (error) => logError(config, error),
+    });
+
   bot.on("callback_query", (ctx) => ctx.answerCallbackQuery({ text: "That button is out of date" }));
 
   bot.on("message:voice", (ctx) =>
@@ -520,13 +589,16 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   bot.on("message:text", async (ctx, next) => {
     const { text, reply_to_message: repliedTo } = ctx.message;
     if (text.startsWith("/")) return next();
+    const other = () => (talk ? talk.hear(ctx, text) : next());
     const expecting = store.expecting();
     const job = (repliedTo && store.byMessage(repliedTo.message_id)) ?? expecting;
-    if (!job) return next();
+    if (!job) return other();
     const expects = job.id === expecting?.id ? expecting.expects : "change";
-    if (expects !== "transcript") await request(ctx, job, expects!, text);
+    // A reply to a video that's finished: offers to reopen it.
+    if (expects !== "transcript" && job.status === "archived" && talk) talk.offer(ctx, job, text);
+    else if (expects !== "transcript") await request(ctx, job, expects!, text);
     else if (job.status === "awaiting_transcript") await correctTranscript(ctx, job, text);
-    else return next();
+    else return other();
   });
 
   bot.on("message", (ctx) => ctx.reply(help));
@@ -554,15 +626,19 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       return;
     }
     if (job.expects) store.expectNothing();
-    await ctx.reply(
-      job.nas_path
+    await ctx.reply(whyNot(job, kind) ?? `${job.slug} can't be changed right now.`);
+  }
+
+  function whyNot(job: Job, kind: Request["kind"]): string | null {
+    return store.canRequest(job, kind)
+      ? null
+      : job.status === "archived"
         ? `${job.slug} is already archived, so it can't be changed here.`
         : job.status === "abandoned"
         ? `${job.slug} was quiet for a week, so its recording is deleted. Send the recording again to start over.`
         : job.status === "failed"
         ? `${job.slug} failed before it was finished, so I haven't passed this on. Tap Retry first, or /cancel it and send this again.`
-        : `${job.slug} is being worked on, so I haven't passed this on. Send it again when that's done, or /cancel it first.`,
-    );
+        : `${job.slug} is being worked on, so I haven't passed this on. Send it again when that's done, or /cancel it first.`;
   }
 
   /** Sends what the job is waiting for an answer to. */
@@ -606,18 +682,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       logError(config, error); // only a picture, so carry on with the video
     }
     try {
-      await bot.api.sendDocument(chatId, new InputFile(video, `${job.slug}.mp4`), {
-        caption: `${name}, full quality`,
-        disable_content_type_detection: true,
-      });
-      const { title, text, notes } = parsePost(await readFile(join(config.repoDir, "videos", job.slug, "post.md"), "utf8"));
-      // Tapping text marked as code copies it: the title on its own, and the caption with its hashtags.
-      await bot.api.sendMessage(chatId, `${title}\n\n${text}`, {
-        entities: [
-          { type: "code", offset: 0, length: title.length },
-          { type: "code", offset: title.length + 2, length: text.length },
-        ],
-      });
+      const { notes } = await sendFinalFile(job, video, job.current_version);
       if (notes) for (const part of splitText(`Before posting\n\n${notes}`)) await bot.api.sendMessage(chatId, part);
     } catch (error) {
       logError(config, error);
@@ -625,6 +690,23 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         .sendMessage(chatId, `I couldn't send everything for ${name}: ${describe(config, error)}. The video and its post text will be on the NAS.`)
         .catch((e) => logError(config, e));
     }
+  }
+
+  async function sendFinalFile(job: Job, video: string, version: number): Promise<{ notes: string }> {
+    await bot.api.sendDocument(chatId, new InputFile(video, `${job.slug}.mp4`), {
+      caption: `${job.slug} v${version}, full quality`,
+      disable_content_type_detection: true,
+    });
+    const { title, text, notes } = parsePost(await readFile(join(config.repoDir, "videos", job.slug, "post.md"), "utf8").catch(() => ""));
+    if (!text) return { notes };
+    // Tapping text marked as code copies it: the title on its own, and the caption with its hashtags.
+    await bot.api.sendMessage(chatId, `${title}\n\n${text}`, {
+      entities: [
+        { type: "code", offset: 0, length: title.length },
+        { type: "code", offset: title.length + 2, length: text.length },
+      ],
+    });
+    return { notes };
   }
 
   async function sendArchived(job: Job): Promise<void> {
@@ -635,12 +717,12 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     );
   }
 
-  async function sendPreview(job: Job, path: string): Promise<void> {
+  async function sendPreview(job: Job, path: string, version = job.current_version): Promise<void> {
     const info = await probeVideo(path);
-    const summary = store.version(job.id, job.current_version)?.summary ?? "";
+    const summary = store.version(job.id, version)?.summary ?? "";
     const look = (await filmLook(join(config.repoDir, "videos", job.slug))) ?? "unknown";
     const caption = [
-      `${job.slug} v${job.current_version}`,
+      `${job.slug} v${version}`,
       `${formatDuration(info.durationS)}, draft quality${look === (await defaultLook(config.repoDir)) ? "" : `, ${look} look`}`,
       "",
       summary.length > MAX_SUMMARY ? `${summary.slice(0, MAX_SUMMARY - 1)}…` : summary,
@@ -652,7 +734,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       duration: Math.round(info.durationS),
       supports_streaming: true,
       reply_markup: new InlineKeyboard()
-        .text("Approve", `approve:${job.id}:${job.current_version}`)
+        .text("Approve", `approve:${job.id}:${version}`)
         .text("Changes", `change:${job.id}`)
         .text("Redo", `redo:${job.id}`),
     });
@@ -819,6 +901,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   function publishStatus(jobId: number): void {
     publishing = publishing
       .then(() => sendStatus(jobId))
+      .then(() => library.refresh(jobId))
       .catch((error) => logError(config, error));
   }
 

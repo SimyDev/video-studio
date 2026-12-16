@@ -47,6 +47,26 @@ export interface Lesson {
   created_at: string;
 }
 
+/** Something the bot offered to do, waiting for Do it or Never mind. */
+export interface Ask {
+  id: number;
+  /** JSON of what to do. */
+  choice: string;
+  job_id: number | null;
+  /** What the job was like when it was asked. If that changed, the answer no longer counts. */
+  state: string;
+  open: 0 | 1;
+  created_at: string;
+}
+
+/** One line of the conversation. */
+export interface Line {
+  who: "me" | "bot";
+  text: string;
+}
+
+const CHAT_KEPT = 50;
+
 /** What's left to do for an approved video, in order. */
 export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean", "learn", "done"] as const;
 export type ApprovedStage = (typeof APPROVED_STAGES)[number];
@@ -86,6 +106,9 @@ export interface Job {
   approved: ApprovedStage | null;
   /** The look the owner asked for, or the one its newest version has. Null means the default. */
   look: string | null;
+  /** Where its newest archived version is. Unlike nas_path, it stays when the video is reopened. */
+  archived_path: string | null;
+  archived_version: number | null;
   /** When the owner was told that its media will be deleted. Cleared by any activity. */
   warned_at: string | null;
 }
@@ -184,6 +207,23 @@ const MIGRATION_8 = `
   PRAGMA user_version = 8;
 `;
 
+const MIGRATION_9 = `
+  ALTER TABLE jobs ADD COLUMN archived_path TEXT;
+  ALTER TABLE jobs ADD COLUMN archived_version INTEGER;
+  UPDATE jobs SET archived_path = nas_path, archived_version = current_version WHERE nas_path IS NOT NULL;
+  CREATE VIRTUAL TABLE library USING fts5(title, topic, headline, post, transcript, script, look, feedback, tokenize = 'porter unicode61');
+  CREATE TABLE chat (id INTEGER PRIMARY KEY, who TEXT NOT NULL, text TEXT NOT NULL);
+  CREATE TABLE asks (
+    id INTEGER PRIMARY KEY,
+    choice TEXT NOT NULL,
+    job_id INTEGER REFERENCES jobs (id),
+    state TEXT NOT NULL,
+    open INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  );
+  PRAGMA user_version = 9;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -200,7 +240,7 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
@@ -300,6 +340,19 @@ export class JobStore {
       .get(messageId) as Job | undefined;
   }
 
+  /** Whether a request would be added to one that's still waiting or has failed. */
+  #adds(job: Job, kind: Request["kind"]): boolean {
+    const old = requestOf(job);
+    return old !== null && kind === old.kind && ((job.status === "queued" && !old.started) || job.status === "failed");
+  }
+
+  canRequest(job: Job, kind: Request["kind"]): boolean {
+    if (job.current_version === 0 || job.nas_path) return false;
+    // The final render can fail in a way that only a change to the film fixes.
+    const finalFailed = job.status === "failed" && job.approved !== null;
+    return this.#adds(job, kind) || finalFailed || ASKABLE.includes(job.status);
+  }
+
   /**
    * Queues a new version with what the owner asked for. Adds to a request that's
    * still waiting or has failed. Returns false if the job can't take one now.
@@ -307,13 +360,10 @@ export class JobStore {
   requestVersion(id: number, kind: Request["kind"], text: string): boolean {
     return this.#db.transaction(() => {
       const job = this.get(id);
-      if (!job || job.current_version === 0 || job.nas_path) return false;
+      if (!job || !this.canRequest(job, kind)) return false;
       const old = requestOf(job);
-      const adds = old !== null && kind === old.kind && ((job.status === "queued" && !old.started) || job.status === "failed");
-      // The final render can fail in a way that only a change to the film fixes.
-      const finalFailed = job.status === "failed" && job.approved !== null && job.nas_path === null;
-      if (!adds && !finalFailed && !ASKABLE.includes(job.status)) return false;
-      const request: Request = adds
+      const adds = this.#adds(job, kind);
+      const request: Request = old && adds
         ? { ...old, text: [old.text, text].filter(Boolean).join("\n\n") }
         : { kind, text, started: false, undo: Boolean(old && (old.started || old.undo)) };
       if (job.status !== "queued") this.transition(id, [job.status], "queued");
@@ -347,7 +397,66 @@ export class JobStore {
 
   /** The files are safe on the NAS. From here on, only the local ones are left to delete. */
   setArchived(id: number, path: string): void {
-    this.#db.prepare("UPDATE jobs SET nas_path = ?, approved = 'clean' WHERE id = ?").run(path, id);
+    this.#db.prepare("UPDATE jobs SET nas_path = ?, archived_path = ?, archived_version = current_version, approved = 'clean' WHERE id = ?").run(path, path, id);
+  }
+
+  /** Its files are back from the NAS, so it can get a new version. What was archived stays there. */
+  reopen(id: number): boolean {
+    return this.#db.transaction(() => {
+      if (!this.transition(id, ["archived"], "awaiting_review")) return false;
+      this.#db.prepare("UPDATE jobs SET nas_path = NULL, approved = NULL, request = NULL WHERE id = ?").run(id);
+      return true;
+    })();
+  }
+
+  /** A reopened video that nobody finished goes back to being archived, with what was approved before. */
+  closeAgain(id: number, from: JobStatus): boolean {
+    return this.#db.transaction(() => {
+      if (!this.transition(id, [from], "archived")) return false;
+      this.#db.prepare("UPDATE jobs SET nas_path = archived_path, approved = 'done', request = NULL, expects = NULL WHERE id = ?").run(id);
+      return true;
+    })();
+  }
+
+  versions(jobId: number): Version[] {
+    return this.#db.prepare("SELECT * FROM versions WHERE job_id = ? ORDER BY version").all(jobId) as Version[];
+  }
+
+  all(): Job[] {
+    return this.#db.prepare("SELECT * FROM jobs ORDER BY id").all() as Job[];
+  }
+
+  /** Remembers what was said, for "do that again". */
+  addLine({ who, text }: Line): void {
+    const { lastInsertRowid } = this.#db.prepare("INSERT INTO chat (who, text) VALUES (?, ?)").run(who, text);
+    this.#db.prepare("DELETE FROM chat WHERE id <= ?").run(Number(lastInsertRowid) - CHAT_KEPT);
+  }
+
+  /** Oldest first. */
+  lines(count: number): Line[] {
+    return (this.#db.prepare("SELECT who, text FROM chat ORDER BY id DESC LIMIT ?").all(count) as Line[]).reverse();
+  }
+
+  addAsk(choice: string, jobId: number | null, state: string): number {
+    return Number(this.#db.prepare("INSERT INTO asks (choice, job_id, state, created_at) VALUES (?, ?, ?, ?)").run(choice, jobId, state, now()).lastInsertRowid);
+  }
+
+  ask(id: number): Ask | undefined {
+    return this.#db.prepare("SELECT * FROM asks WHERE id = ?").get(id) as Ask | undefined;
+  }
+
+  lastAsk(): Ask | undefined {
+    return this.#db.prepare("SELECT * FROM asks ORDER BY id DESC LIMIT 1").get() as Ask | undefined;
+  }
+
+  /** Returns false if it was already answered. */
+  closeAsk(id: number): boolean {
+    return this.#db.prepare("UPDATE asks SET open = 0 WHERE id = ? AND open = 1").run(id).changes === 1;
+  }
+
+  /** For the library, which keeps its texts in the same database. */
+  get db(): Database.Database {
+    return this.#db;
   }
 
   /** Queues another look for lessons in an archived video's feedback. */

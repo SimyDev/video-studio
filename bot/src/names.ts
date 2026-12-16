@@ -2,7 +2,7 @@ import type { Engine } from "./engine.ts";
 import { slugify } from "./media.ts";
 
 const MODEL = "claude-haiku-5-5";
-const FILLER = new Set(
+export const FILLER = new Set(
   "a an the how what why when where which who whose does do did is are was be can could should would will to of and or for in on at with from by about your my our their its it that this they you we i much many get gets".split(" "),
 );
 

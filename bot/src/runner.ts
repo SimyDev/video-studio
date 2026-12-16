@@ -1,5 +1,6 @@
 import type { Job, JobStatus, JobStore } from "./jobs.ts";
-import { NasError, type Outbox, type Step } from "./steps.ts";
+import { NasError } from "./nas.ts";
+import type { Outbox, Step } from "./steps.ts";
 
 export interface RunnerEvents {
   onChange(jobId: number): void;

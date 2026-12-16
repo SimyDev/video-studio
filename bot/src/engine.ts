@@ -11,6 +11,8 @@ export interface EngineRun {
   sessionId: string | null;
   /** What the run may touch. */
   access: "film" | "script" | "post" | "none";
+  /** For a quick question: what the AI is, instead of a coding agent, and the JSON it has to answer with. Nothing is kept of it. */
+  form?: { system: string; schema: object };
   signal: AbortSignal;
   /** Called as soon as the session exists, so an interrupted run can be continued. */
   onSession(sessionId: string): void;
@@ -70,13 +72,14 @@ function permissions(repo: string, access: EngineRun["access"]): { tools: string
 
 export function claudeArgs(
   repo: string,
-  run: Pick<EngineRun, "prompt" | "model" | "sessionId" | "access">,
+  run: Pick<EngineRun, "prompt" | "model" | "sessionId" | "access" | "form">,
 ): string[] {
   const { tools, allowed } = permissions(repo, run.access);
   return [
     "-p", run.prompt,
     ...(run.sessionId ? ["--resume", run.sessionId, "--allow-account-switch"] : []),
     "--model", run.model,
+    ...(run.form ? ["--system-prompt", run.form.system, "--json-schema", JSON.stringify(run.form.schema), "--no-session-persistence"] : []),
     "--output-format", "stream-json", "--verbose",
     "--permission-mode", "dontAsk", "--permission-prompts", "none",
     // Only this repo's settings: none of the owner's own plugins, hooks or connected accounts.
@@ -129,6 +132,7 @@ interface ResultMessage {
   is_error: boolean;
   result?: string;
   subtype: string;
+  structured_output?: unknown;
   num_turns: number;
   duration_ms: number;
   permission_denials?: { tool_name: string; tool_input: { command?: string; file_path?: string } }[];
@@ -164,7 +168,8 @@ export class ClaudeEngine implements Engine {
     try {
       const [command, args] = sandboxed(this.#repo, this.#command, claudeArgs(this.#repo, run));
       await runCommand(command, args, {
-        cwd: this.#repo,
+        // In the repo it would read CLAUDE.md first, which is about building videos.
+        cwd: run.form ? "/" : this.#repo,
         env: claudeEnv(),
         signal: AbortSignal.any([run.signal, limit]),
         // Claude Code stops its own commands when it's asked to end.
@@ -181,6 +186,10 @@ export class ClaudeEngine implements Engine {
     }
     if (failure && /No conversation found/i.test(`${failure} ${result?.result ?? ""}`)) throw new SessionLostError();
     if (result && !result.is_error && !failure) {
+      if (run.form) {
+        if (!result.structured_output) throw new Error("the AI's answer wasn't the JSON it was asked for");
+        return JSON.stringify(result.structured_output);
+      }
       log(`  AI finished: ${result.num_turns} turns, ${Math.round(result.duration_ms / 60_000)} min`);
       return result.result?.trim() ?? "";
     }

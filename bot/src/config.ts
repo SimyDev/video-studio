@@ -11,6 +11,8 @@ export interface Config {
   repoDir: string;
   /** Where the NAS share is mounted. */
   nasPath: string;
+  /** Filesystems that count as the NAS. A share that isn't mounted is a plain folder. */
+  nasTypes?: string[];
   /** Warn below this much free space. */
   warnFreeGb: number;
   /** Don't start new jobs below this much. */
