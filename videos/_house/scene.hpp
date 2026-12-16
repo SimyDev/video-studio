@@ -18,16 +18,14 @@ void cityTable(){
 void hostShots(){
  float t=timeS;Space c=smallCity();cityTable();cityBase(c);
  const float cut=CUT[shot];
- Pose p;atSides(p);p.root={{0,0,-1.88f}};p.bob=idle();
+ MitchPose p;standing(p);p.root={{0,0,-1.88f}};
  for(int s:{0,1}){p.hand[s]={(s?1:-1)*.80f,TOP+.14f,.70f};p.aim[s]={(s?-1:1)*.25f,-.12f,1};}
  Poly loopA=roads({{RX,0,-4.6f},{RX,0,4.6f}},{-.17f,0,0}),loopB=roads({{-RX,0,4.6f},{-RX,0,-4.6f}},{.17f,0,0}),side=roads({{RX,0,4.05f},{0,0,0}},{.0f,0,.17f});
  if(shot==SHOT_HOOK){
    carOn(c,loopA,1.2f+1.9f*t,VANA);carOn(c,loopB,1.6f+1.7f*t,VANC);
    orderTile(facing(restaurantAt(c).at({0,3.15f+.12f*sinf(3*t),0}),8),1.7f+.35f*pulse(cue::order-.05f,cue::order+.5f));
-   float up=ease(t,cue::wonder-.35f,cue::wonder+.1f),look_=ease(t,.35f,.7f);      // looks down at the city, then at us, hand to chin
-   p.nod=.34f*(1-look_)+.04f;p.gazeY=-.8f*(1-look_)-.5f*pulse(cue::order-.1f,2.7f);p.gazeX=.25f*(1-look_);p.tilt=.10f*up;p.turn=-.05f+.10f*up;
-   p.hand[1]=blend(p.hand[1],{.16f,1.72f,.84f},up);p.aim[1]=blend(p.aim[1],{-.45f,.75f,-.10f},up);
-   p.brow=.3f+.7f*up;p.smile=.35f;p.lids=blink({.5f,1.6f});p.lean=.06f;
+   float think=ease(t,cue::wonder-.35f,cue::wonder+.1f),up=ease(t,.35f,.7f);              // looks down at the city, then at us, hand to chin
+   thinking(p,think);p.gazeX*=1-.6f*ease(t,cue::order-.1f,cue::order+.2f);p.gazeY=mix(-.6f,p.gazeY*.35f,up);p.nod+=.13f*(1-up);p.brow=mix(1.5f,p.brow,up);p.smile=mix(.75f,p.smile,up);p.lean=.06f;
  }
  if(shot==SHOT_MATCHED){                             // a car tile and the order click together over the city
    float join=ease(t,cue::match-.42f,cue::match+.02f),hop=.12f*pulse(cue::match,cue::match+.35f);
@@ -39,18 +37,17 @@ void hostShots(){
    if(join>.9f)badge(m.at({0,-.95f,.45f}),TICK,1.25f*pop(t,cue::match+.02f));
    carOn(c,side,lengthOf(side)*.97f*ease(t,cut-.4f,cue::match+.5f),VANC);
    float glad=ease(t,cue::match-.05f,cue::match+.3f),watch=1-glad;
-   p.nod=.22f*watch;p.gazeY=-.5f*watch;p.smile=.35f+.6f*glad;p.brow=.2f+.8f*glad;p.lids=blink({cut+.45f,cue::match+.6f});p.bob+=.05f*pulse(cue::match,cue::match+.4f);
+   p.nod=.22f*watch;p.gazeY=-.5f*watch;p.smile=.35f+.6f*glad;p.brow=.2f+.8f*glad;p.bob+=.05f*pulse(cue::match,cue::match+.4f);
    for(int s:{0,1}){p.hand[s]=blend(p.hand[s],{(s?1:-1)*.98f,1.18f,.82f},glad);p.aim[s]=blend(p.aim[s],{(s?1:-1)*.35f,.75f,.5f},glad);p.open[s]=glad;}
  }
  if(shot==SHOT_FOLLOW){                              // dinner has arrived
    carOn(c,loopA,3.f+1.5f*(t-cut),VANB);
-   float wave=ease(t,cut-.1f,cue::follow+.1f);
-   p.hand[0]={-.66f,.78f,1.02f};p.aim[0]={.55f,.0f,.85f};
-   p.hand[1]=blend(p.hand[1],{.98f,1.80f+.05f*sinf(13*t),.55f},wave);p.aim[1]=blend(p.aim[1],{.18f+.30f*sinf(13*t),1,.15f},wave);p.open[1]=wave;
-   p.smile=.95f;p.brow=.5f;p.tilt=-.07f+.02f*sinf(2*t);p.turn=.04f;p.lids=blink({cue::more+.35f});p.bob+=.03f*pulse(cut,cut+.4f);
+   float hello=ease(t,cue::outro-.30f,cue::outro);                                        // the outro: a wave after the last word
+   p.hand[0]={-.66f,.78f,1.02f};p.aim[0]={.55f,.0f,.85f};p.smile=.9f;p.brow=.4f;
+   wave(p,hello);p.bob+=.04f*pulse(cut,cut+.4f);
    bag(scaled(turnY({p.root.pos({-.66f,.82f,1.15f})},.16f),.62f));
  }
- hostBody(p);
+ alive(p);mitch(p);
 }
 
 // --- It's not random ---------------------------------------------------------------------------------
@@ -73,7 +70,7 @@ void placeShot(){
  block(b,GOOD,.68f,.21f,.09f,.085f,.03f);decal(b.at({0,0,.0465f}),.60f,.15f,art::button,DECAL);
  float in=ease(t,CUT[SHOT_PLACE]-.25f,cue::press-.14f),out=ease(t,cue::press+.22f,cue::press+.75f);
  V rest=b.pos({.12f,.0f,.055f}),tip=rest+V{.95f*(1-in)+.45f*out,.60f*(1-in)+.30f*out+.16f*(1-press)*in,.85f*(1-in)+.40f*out};
- pointer(tip,tip+V{1.7f,1.15f,3.0f},host());
+ pointer(tip,tip+V{1.7f,1.15f,3.0f},mitchPerson());
  float s=pop(t,cue::press+.12f,.24f);                // the order leaves the phone
  if(s>.02f){float up=ease(t,cue::press+.12f,CUT[SHOT_PLACE+1]+.1f);orderTile(Space{a.pos({-.02f,.12f,.0f})+V{0,.35f+.95f*up,0}}.at({},-.95f),.80f*s);}
 }
@@ -249,10 +246,10 @@ void foreground(){
  case SHOT_COOKED:cookShot();break;
  }
 }
-// Turntables for review.py: 1 host, 2 to 4 drivers, 5 car, 6 bag and burger, 7 machine, 8 balance.
+// Turntables for review.py: 1 Mitch, 2 to 4 drivers, 5 car, 6 bag and burger, 7 machine, 8 balance.
 void solo(int n){
  Pose p;atSides(p);p.root={{0,0,0}};p.smile=.6f;
- if(n==1)hostBody(p);
+ if(n==1){MitchPose m;m.root={};standing(m);mitch(m);}
  if(n>=2&&n<=4)person(driver(n-2),p);
  if(n==5)car({{0,-.6f,0}},VANB);
  if(n==6){bag({{-.7f,-.5f,0}});burger({{.7f,-.4f,0}});}

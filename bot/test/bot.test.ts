@@ -104,6 +104,25 @@ test("same topic twice gets its own folder", async () => {
   assert.equal(readdirSync(mediaDir).length, 1);
 });
 
+test("the caption can name a look, and an unknown one gets buttons", async () => {
+  const [known] = await send({ document: wav, caption: "doordash dispatch, look: Blueprint" });
+  assert.match(known!, /_doordash-dispatch\n[^]*Look: blueprint/);
+  writeFileSync(sourceFile, "second");
+  const [unknown] = await send({ document: wav, caption: "pizza, look: bluprint" });
+  assert.match(unknown!, /_pizza\n[^]*don't know a look called "bluprint"[^]*Start to use clay/);
+  const rows = calls.find((c) => c.method === "sendMessage")!.body.reply_markup.inline_keyboard;
+  assert.deepEqual(rows.map((row: unknown[]) => row.length), [2, 4, 4]);
+  const data = rows[1].concat(rows[2]).find((button: any) => button.text === "blueprint").callback_data;
+  calls.length = 0;
+  await bot.handleUpdate({
+    update_id: ++updateId,
+    callback_query: { id: "q", from: { id: ME, is_bot: false, first_name: "x" }, chat_instance: "c", data, message: { message_id: 1, date: 0, chat: { id: ME, type: "private", first_name: "x" }, text: unknown } },
+  } as any);
+  const edit = calls.find((c) => c.method === "editMessageText")!.body;
+  assert.match(edit.text, /Duration: 1:15\n[^❓]*Look: blueprint$/);
+  assert.equal(edit.reply_markup.inline_keyboard.length, 1);
+});
+
 test("no caption falls back to the file name", async () => {
   assert.match((await send({ document: wav }))[0]!, /_take-1\n/);
 });

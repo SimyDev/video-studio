@@ -119,7 +119,7 @@ void shade(uint8_t* out,bool set){
      bool edge=false;
      if(lines&&x>span&&x<W-span&&y>span&&y<H-span)for(int k:{span,-span,W*span,-W*span}){
        const Pixel &q=pix[j+k];
-       if((q.mat!=o.mat&&q.mat!=DECAL&&o.mat!=DECAL)||!q.id||fabsf(q.z-o.z)>.08f+2*span*delta||dot(unit(q.n),n)<.78f){edge=true;break;}
+       if((q.mat!=o.mat&&q.mat!=DECAL&&o.mat!=DECAL&&!(q.mat>=MITCH_HAIR&&q.mat<=MITCH_FADE15&&o.mat>=MITCH_HAIR&&o.mat<=MITCH_FADE15))||!q.id||fabsf(q.z-o.z)>.08f+2*span*delta||dot(unit(q.n),n)<.78f){edge=true;break;}
      }
      if(o.mat==PAGE)color=texture(o,x,y)*(1-.46f*ao-(look==GRAPHITE||look==DECO?.2f:.1f)*shadow(p,.7f));
      else if(o.mat==SCREEN)color=texture(o,x,y)*1.04f+white*(.05f*bell((o.u+o.v*.6f-.5f)*5));

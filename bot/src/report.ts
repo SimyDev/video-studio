@@ -22,7 +22,7 @@ export function qualityWarnings(info: AudioInfo): string[] {
   return warnings;
 }
 
-export function formatReport(slug: string, info: AudioInfo): string {
+export function formatReport(slug: string, info: AudioInfo, look?: string | null): string {
   const depth = info.bitDepth !== null ? `${info.bitDepth}-bit` : info.lossless ? "unknown" : "n/a (lossy)";
   const lines = [
     `Saved: ${slug}`,
@@ -32,6 +32,7 @@ export function formatReport(slug: string, info: AudioInfo): string {
     `Bit depth: ${depth}`,
     `Channels: ${formatChannels(info.channels)}`,
     `Duration: ${formatDuration(info.durationS)}`,
+    ...(look ? [`Look: ${look}`] : []),
   ];
   const warnings = qualityWarnings(info);
   if (warnings.length > 0) lines.push("", ...warnings.map((w) => `⚠️ ${w}`));

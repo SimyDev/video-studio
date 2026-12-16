@@ -2,6 +2,7 @@
 from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw
+from brand import alive
 from kit import film, styles
 from looks import LOOKS
 from sketch import box_of, sprite, stroke, text
@@ -60,4 +61,4 @@ def sheet(look):
     x, y, w, h = box_of('shop'); txt(x + w / 2, y + h / 2 + 4, 'Burgers', 96, w=w * .88)
     return np.asarray(im)
 
-def page(st, t): return sheet(styles[st]), {}
+def page(st, t): return sheet(styles[st]), alive(film.VOICE, t)

@@ -6,19 +6,29 @@ These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`
 ## Before building
 1. Use the `3d-animated-video` skill (`.claude/skills/3d-animated-video/SKILL.md`) and follow its process.
 2. Read `memory/preferences.md` and `memory/channel.md` on every run. If they disagree with the skill about the channel, memory wins.
-3. Pick the house film to start from (next section) and read its `README.md` for what can be reused.
+3. Take the house film for the video's look (see Looks) and read its `README.md` for what can be reused.
 4. Check `videos/index.md` for similar past videos. Reuse existing props before modelling new ones, when they fit the look and setting asked for.
 
-## Which house film
-- A house film is a starting point, not a requirement. **If the caption, script or feedback asks for a different look, host or setting, follow that.** Change what was asked for and keep the rest of the house style.
-- `videos/_house` (clay) is the default when nothing else is asked for.
-- More house films may be added later, as `videos/_house-<name>` (for example `_house-blueprint`). One is picked per video: use the one the owner names, otherwise the default. List what exists with `ls -d videos/_house*`.
-- For a different look with no house film of its own, add `--looks <name>` to the command below, then check every model and caption again in that look.
-- A different look, host or setting in one video doesn't change the house film or the default. Only the owner decides that.
-- Write the house film used, and anything that departs from it, in the video's `notes.md`.
+## The brand: the same in every video
+- **Mitch** is the channel's mascot and the only host. He's in `mitch.hpp`: black comb-over with a fade and a hard part on his right, grey quarter zip, white tee, black pants, white shoes. Never redesign, rename or replace him, and don't add to his outfit unless the owner asks. Other characters may look like anyone, but not like him.
+- **Hook:** Mitch is in the first shot, inside the scene, from the first frame. The question is on screen and the voice starts right away. No logo, title card or intro before it.
+- **Outro:** Mitch is in the last shot and waves from `cue::outro`, in the hold after the last word. That hold is `V.tail` (1.3 s) and must stay under 1.5 s. No separate end card.
+- **In between,** show Mitch only when he fits the story. A pointing hand in his sleeve counts as him.
+- Poses: `standing`, `wave`, `pointAt`, `shrug`, `surprised`, `thinking`. Call `alive(p)` before `mitch(p)`, so he nods and blinks in time with the voice. The house film's `README.md` shows how.
+- **Captions** have the same font, size and place in every look (`brand.py`, `lettering.py`). Only their colours may change, for readability.
+
+## Looks
+- The look is the part that may change with the topic. About 4 in 5 videos use the default, the rest are experiments. The default is whatever `videos/_house/film.py` has in `STYLES` (clay for now). Only the owner changes it.
+- The owner picks another look in the caption or in feedback, like `look: blueprint`. The looks are graphite, clay, blueprint, print, riviera, voxel, woodshop and deco.
+- **Never use another look unasked.** When the topic clearly fits one, you may suggest it in your closing message, which goes out with the preview.
+- Each look gets its own house film, `videos/_house-<look>`, the first time a video uses it. The bot makes it before you start. Without the bot: `.venv/bin/python bot/python/house_film.py <look>`. Don't make them ahead of time.
+- A new one is only a copy of `videos/_house` with the look changed, so check every model and caption in it. Fix problems in the video's own folder, and say in your summary what the house film should take over.
+- A house film is a starting point, not a requirement. **If the caption, script or feedback asks for something else, like another setting, follow that.** Change what was asked for and keep the rest.
+- Write the house film used, and anything that departs from it, in the video's `notes.md`. The look also goes into the video's line in `videos/index.md`.
+- When the owner changes Mitch or the captions, copy `mitch.hpp`, `brand.py` and `lettering.py` from `videos/_house` to every other house film.
 
 ## Where things go
-- Start each video from the chosen house film (shown here with the default):
+- Start each video from its look's house film (shown here with the default):
   `.venv/bin/python bot/python/start_film.py <slug> --take <recording> --from videos/_house`
   It runs the skill's `new_film.py`, copies the recording and its confirmed word times into `voice/`, and starts empty `README.md` and `notes.md` files.
 - Work only inside `videos/<slug>/`. **Never change a house film while building a video.** If you think one should change (a prop used for a second time, for example), say so in your summary. The owner decides.

@@ -134,6 +134,7 @@ const job = (id: number) => store.get(id)!;
 before(async () => {
   put(join(repo, "bot/python/align.py"), readFileSync(join(REPO, "bot/python/align.py"), "utf8"));
   put(join(repo, "bot/python/start_film.py"), readFileSync(join(REPO, "bot/python/start_film.py"), "utf8"));
+  put(join(repo, "bot/python/house_film.py"), readFileSync(join(REPO, "bot/python/house_film.py"), "utf8"));
   put(join(repo, "bot/python/archive.py"), readFileSync(join(REPO, "bot/python/archive.py"), "utf8"));
   const skill = ".claude/skills/3d-animated-video";
   put(join(repo, skill, "assets/starter/voice.py"),
@@ -296,6 +297,45 @@ test("a job cancelled before an edit arrives doesn't take the next message", asy
   assert.equal(job(id).status, "cancelled");
   await say("A system called DeepRed jumps in.");
   assert.match(sent().at(-1)!, /^Send me a voiceover/);
+});
+
+test("a look from the caption gets its own house film, once, and can be changed later", async () => {
+  writeFileSync(join(root, "mode"), "ok");
+  const build = async (topic: string, look: string | null) => {
+    const id = add(topic);
+    if (look) store.setLook(id, look);
+    await tap(`start:${id}`);
+    await until(() => job(id).status === "awaiting_transcript");
+    await tap(`transcript-ok:${id}`);
+    await until(() => job(id).status === "awaiting_review");
+    return { id, prompt: runs().at(-1)!.args[1]!, made: readFileSync(inRepo(`videos/2026-12-15_${topic}/film.py`), "utf8") };
+  };
+  put(inRepo("videos/_house/voice/take.wav"), "house take");
+  const plain = await build("usual", null);
+  assert.match(plain.prompt, /--from videos\/_house`[^]*Look idea: /);
+  assert.equal(job(plain.id).look, "clay");
+  assert.ok(!existsSync(inRepo("videos/_house-blueprint")));
+
+  const blue = await build("blue", "blueprint");
+  assert.match(blue.prompt, /The look is blueprint[^]*--from videos\/_house-blueprint`/);
+  assert.ok(!blue.prompt.includes("Look idea"));
+  assert.match(blue.made, /STYLES = \['blueprint'\]/);
+  assert.match(calls.findLast((c) => c.method === "sendVideo")!.body.raw, /draft quality, blueprint look/);
+  assert.equal(readFileSync(inRepo("videos/_house-blueprint/voice/take.wav"), "utf8"), "house take");
+  const made = () => git("log", "--format=%s", "--", "videos/_house-blueprint").split("\n");
+  assert.deepEqual(made(), ["House film for the blueprint look, made from videos/_house"]);
+  assert.match(readFileSync(inRepo("videos/_house/film.py"), "utf8"), /clay/);
+
+  await build("blue2", "blueprint");
+  assert.equal(made().length, 1, "the house film is only made once");
+  assert.deepEqual(readdirSync(inRepo("videos")).filter((name) => name.includes("house")).sort(), ["_house", "_house-blueprint"]);
+
+  await reply(messages(plain.id)[0]!, "look: voxel");
+  assert.match(sent().findLast((text) => text.startsWith("Got it"))!, /In the voxel look\./);
+  await until(() => job(plain.id).status === "awaiting_review" && job(plain.id).current_version === 2);
+  assert.match(runs().at(-1)!.args[1]!, /set `STYLES = \['voxel'\]`[^]*`videos\/_house-voxel`/);
+  assert.ok(existsSync(inRepo("videos/_house-voxel/film.py")));
+  assert.equal(git("status", "--porcelain"), "");
 });
 
 test("a reply to a preview makes the next version in the same session", async () => {
@@ -493,7 +533,7 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   assert.ok(existsSync(join(media, "2026-12-15_edited")), "other recordings are left alone");
   assert.equal(git("log", "-1", "--format=%s"), "2026-12-15_approved: v2 approved");
   assert.equal(git("status", "--porcelain", "--", film, "videos/index.md"), "");
-  assert.match(readFileSync(inRepo("videos/index.md"), "utf8"), /2026-12-15_approved/);
+  assert.match(readFileSync(inRepo("videos/index.md"), "utf8"), /^- 2026-12-15 · 2026-12-15_approved · clay$/m);
 
   await reply(messages(id)[0]!, "one more thing");
   assert.match(sent().at(-1)!, /already archived/);
@@ -740,7 +780,7 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
   const { transcript_ok, expects, request, kind } = upgraded.get(1)!;

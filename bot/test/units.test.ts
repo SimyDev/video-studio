@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { REPO } from "../src/command.ts";
 import { loadConfig } from "../src/config.ts";
+import { askedLook, LOOKS, recordLook } from "../src/looks.ts";
 import { looksLikeAudio, makeSlug, safeExtension } from "../src/media.ts";
 import { NotAudioError, parseProbe } from "../src/probe.ts";
 import { formatDuration, formatReport, qualityWarnings } from "../src/report.ts";
@@ -54,4 +58,26 @@ test("durations", () => {
 test("config needs a numeric chat ID", () => {
   assert.throws(() => loadConfig({ BOT_TOKEN: "1:a" }), /ALLOWED_CHAT_ID/);
   assert.equal(loadConfig({ BOT_TOKEN: "1:a", ALLOWED_CHAT_ID: "42" }).allowedChatId, 42);
+});
+
+test("looks named in a caption or feedback", () => {
+  assert.deepEqual(askedLook("doordash dispatch, look: Blueprint"), { text: "doordash dispatch", look: "blueprint", unknown: null });
+  assert.deepEqual(askedLook("look: voxel. Pizza ovens"), { text: "Pizza ovens", look: "voxel", unknown: null });
+  assert.deepEqual(askedLook("pizza (look: “deco”)"), { text: "pizza", look: "deco", unknown: null });
+  assert.deepEqual(askedLook("pizza, look: pixar"), { text: "pizza", look: null, unknown: "pixar" });
+  assert.equal(askedLook("look: voxel\n\nno, look: clay").look, "clay");
+  for (const text of ["how restaurants look clean", "overlook: a hotel", "make it look better"]) assert.deepEqual(askedLook(text), { text, look: null, unknown: null });
+});
+
+test("the bot and the house film know the same looks", () => {
+  const brand = readFileSync(join(REPO, "videos/_house/brand.py"), "utf8");
+  assert.deepEqual([...brand.match(/^LOOKS = \[(.*)\]/m)![1]!.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort(), [...LOOKS].sort());
+});
+
+test("the look goes in the video's own line of the index", () => {
+  const index = "# Videos\n\n- d · `a` · topic · props\n- d · `a2` · voxel · topic\n";
+  assert.equal(recordLook(index, "a", "clay"), index.replace("`a` ·", "`a` · clay ·"));
+  assert.equal(recordLook(index, "a2", "deco"), index.replace("voxel", "deco"));
+  assert.equal(recordLook(recordLook(index, "a", "clay")!, "a", "clay"), recordLook(index, "a", "clay"));
+  assert.equal(recordLook(index, "b", "clay"), null);
 });

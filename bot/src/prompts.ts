@@ -1,4 +1,5 @@
 import { type Job, type Request, takeOf } from "./jobs.ts";
+import { LOOKS } from "./looks.ts";
 
 /** What a run is for. `text` is what I asked for after an earlier version. */
 export interface Task {
@@ -6,6 +7,14 @@ export interface Task {
   repo: string;
   version: number;
   request: Request | null;
+}
+
+/** A version of a film, with the house film to start from. */
+export interface FilmTask extends Task {
+  /** The look I asked for. Null if I didn't say. */
+  look: string | null;
+  house: string;
+  defaultLook: string;
 }
 
 const ALONE = "Nobody can answer questions while you work, so decide for yourself and tell me at the end.";
@@ -37,24 +46,38 @@ ${transcript}
   job.take_path ? "\n\nThis recording was already cleaned up: the noise, stumbles and long pauses are gone, and I checked every cut. Use all of it and cut nothing more." : ""
 }`;
 
-const startCommand = (job: Job, extra = "") =>
-  `\`.venv/bin/python bot/python/start_film.py ${job.slug} --take ${takeOf(job)}${extra}\``;
-const OTHER_LOOK = "Add `--from videos/_house-<name>` or `--looks <name>` if I asked for another look";
+const startCommand = ({ job, house }: FilmTask, extra = "") =>
+  `\`.venv/bin/python bot/python/start_film.py ${job.slug} --take ${takeOf(job)} --from ${house}${extra}\``;
+
+const lookWish = ({ look, house, defaultLook }: FilmTask) =>
+  look === null
+    ? `I didn't set a look, so use the default, ${defaultLook}. Only if my own words above ask for another one, add \`--looks <name>\` to the command.`
+    : look === defaultLook
+    ? `The look is ${look}, the default.`
+    : `The look is ${look}, and \`${house}\` is its house film. It may never have been tuned for this look, so check every model and caption in it and fix what's wrong in this video's own folder. Say in your closing message what the house film should take over.`;
+
+/** Only when I left the look open. */
+const lookIdea = ({ look, defaultLook }: FilmTask) =>
+  look === null
+    ? ` If this topic clearly fits another look better than ${defaultLook}, end with one sentence like this: \`Look idea: blueprint, because <reason>. To try it, tap Changes and send "look: blueprint".\` The others are ${LOOKS.filter((name) => name !== defaultLook).join(", ")}; \`references/looks.md\` in the skill says what each is for. About 4 in 5 videos keep the default, so usually leave this out. Never use another look without being asked.`
+    : "";
 
 /** Asks for a video's first version. AGENTS.md has the rules; this only adds what's specific to this run. */
-export function firstBuildPrompt(task: Task, transcript: string): string {
+export function firstBuildPrompt(task: FilmTask, transcript: string): string {
   const { job, version } = task;
   return `Build version ${version} of the video \`${job.slug}\`, following AGENTS.md from start to finish.
 
 ${words(job, transcript)}
 
-Start the folder with this command, from the repo root. ${OTHER_LOOK}:
-${startCommand(job)}
+${lookWish(task)}
+
+Start the folder with this command, from the repo root:
+${startCommand(task)}
 It copies the recording and its word times into \`voice/\`. If \`videos/${job.slug}\` already exists, an earlier attempt stopped halfway: continue in it.
 
 If \`videos/_scripts/\` has a script on this topic, its fact check is useful. The words are the ones in the recording, not the script's.
 
-${filmRules(task, "what the film shows")}`;
+${filmRules(task, "what the film shows")}${lookIdea(task)}`;
 }
 
 /** The session may remember work that's no longer there. */
@@ -62,12 +85,15 @@ const undone = (request: Request | null) =>
   request?.undo ? "\n\nBefore this I asked for something else and cancelled it. That work has been undone, so go by the files as they are now." : "";
 
 /** Asks for the next version, with everything else left alone. */
-export function changePrompt(task: Task): string {
-  const { job, version, request } = task;
+export function changePrompt(task: FilmTask): string {
+  const { job, version, request, look, house } = task;
+  const newLook = look
+    ? `\n\nI want it in the ${look} look: set \`STYLES = ['${look}']\` in \`film.py\` and keep the story, staging and timing. \`${house}\` is that look's house film. Every shot changes with the look, so check all of them, and fix what doesn't work in it.`
+    : "";
   return `Make version ${version} of the video \`${job.slug}\`. I watched the last version, and this is what I want changed:
 <feedback>
 ${request!.text}
-</feedback>${undone(request)}
+</feedback>${undone(request)}${newLook}
 
 Change that and leave everything else as it is, following AGENTS.md. A time like 0:14 is a time in the film: find the shot and the cue there. If you don't have the film in mind, read its \`README.md\`, \`notes.md\` and \`film.py\` first. Check the shots you changed and the ones next to them on the review sheets.
 
@@ -75,7 +101,7 @@ ${filmRules(task, "what you changed, and anything I asked for that you didn't do
 }
 
 /** Asks for a new film from the same recording. */
-export function redoPrompt(task: Task, transcript: string): string {
+export function redoPrompt(task: FilmTask, transcript: string): string {
   const { job, version, request } = task;
   return `Make version ${version} of the video \`${job.slug}\` by starting over, following AGENTS.md. I didn't like the last version enough to fix it.
 <feedback>
@@ -84,8 +110,10 @@ ${request!.text || "(I didn't say why.)"}
 
 ${words(job, transcript)}
 
-First read \`videos/${job.slug}/notes.md\` and \`README.md\`, to see what was made and what I didn't like. Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one. Then start the folder over with this command, from the repo root. ${OTHER_LOOK}:
-${startCommand(job, " --redo")}
+First read \`videos/${job.slug}/notes.md\` and \`README.md\`, to see what was made and what I didn't like. Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one. Mitch, the captions, the hook and the outro stay as AGENTS.md says. ${lookWish(task)}
+
+Then start the folder over with this command, from the repo root:
+${startCommand(task, " --redo")}
 It keeps \`voice/\` and \`notes.md\` and replaces everything else with the house film. If you already ran it, don't run it again.
 
 ${filmRules(task, "how this film differs from the last one")}`;
@@ -160,7 +188,7 @@ Three to six on one line, specific ones first.
 ## Before posting
 Short bullets: whether to turn on the AI-content label, and claims \`notes.md\` says aren't backed up.
 
-2. One line at the end of \`videos/index.md\`, in the style of the lines there: date, \`${job.slug}\`, topic, and what in the film is worth reusing. If it already has a line for this video, correct that one.
+2. One line at the end of \`videos/index.md\`, in the style of the lines there: date, \`${job.slug}\`, the look in \`film.py\`, topic, and what in the film is worth reusing. If it already has a line for this video, correct that one.
 
 ${ALONE} You can read files, and write only those two. The bot commits them. ${REFUSED} Reply with one short sentence when you're done.`;
 }

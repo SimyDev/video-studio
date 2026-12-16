@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { copyFile, readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { copyFile, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, parse } from "node:path";
 import { clean, cleanTake, readPlan, saveWords } from "./cleaned.ts";
 import { deleteMedia } from "./cleanup.ts";
@@ -8,6 +8,7 @@ import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
 import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf, takeOf } from "./jobs.ts";
+import { askedLook, defaultLook, filmLook, houseFilm, recordLook } from "./looks.ts";
 import { parseLessons, PREFERENCES, readRules } from "./lessons.ts";
 import {
   changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
@@ -141,17 +142,24 @@ export function createSteps(
   const building: Step = {
     status: "building",
     done: versionMade,
-    run: (job, signal) =>
-      makeVersion(job, signal, {
+    async run(job, signal) {
+      await makeVersion(job, signal, {
         access: "film",
         path: `videos/${job.slug}`,
-        async prompt(task) {
-          if (task.request?.kind === "change") return changePrompt(task);
+        async prompt(plain) {
+          const asked = askedLook(plain.request?.text ?? "").look;
+          const look = asked ?? job.look;
+          // The AI sees the house films read-only, so a new look's has to be there before it starts.
+          const task = { ...plain, look, house: await houseFilm(repo, look, signal), defaultLook: await defaultLook(repo) };
+          if (task.request?.kind === "change") return changePrompt({ ...task, look: asked });
           const transcript = transcriptText(await readWords(takeOf(job)));
           return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
         },
         check: () => checkFilm(job, signal),
-      }),
+      });
+      const look = await filmLook(filmDir(job));
+      if (look) store.setLook(job.id, look);
+    },
   };
 
   /** The AI says it's finished. Makes sure there really is a film, made from this recording, that compiles. */
@@ -212,7 +220,9 @@ export function createSteps(
       });
       const text = (path: string) => readFile(join(repo, path), "utf8").catch(() => "");
       if (!(await text(`${film}/post.md`)).includes("## Caption")) throw new Error(`the AI finished without writing ${film}/post.md`);
-      if (!(await text(index)).includes(job.slug)) throw new Error(`the AI finished without adding the video to ${index}`);
+      const list = recordLook(await text(index), job.slug, (await filmLook(filmDir(job))) ?? "unknown");
+      if (list === null) throw new Error(`the AI finished without adding the video to ${index}`);
+      await writeFile(join(repo, index), list);
       await commitPaths(repo, [film, index], `${job.slug}: v${version} approved`);
       store.setStage(job.id, "render");
     },

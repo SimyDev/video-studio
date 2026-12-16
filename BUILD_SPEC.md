@@ -24,7 +24,7 @@ Telegram bot.
 
 ## The flow
 1. I record a voiceover on my phone or laptop and send the file to the Telegram bot, with
-   the topic as the caption (e.g. "doordash drivers").
+   the topic as the caption (e.g. "doordash drivers"). I can add a look: "doordash drivers, look: blueprint".
 2. The bot saves it on the USAB, checks it with ffprobe, and replies with its format and
    length plus **[Start] [Later]**.
 3. **Start** → the AI creates a film folder from the house film, aligns my recording
@@ -76,7 +76,9 @@ Telegram bot.
 │   └── feedback-log.md         ← every request + what changed (history)
 ├── videos/
 │   ├── index.md                ← one line per past video
-│   ├── _house/                 ← the channel's house film: look, palette, host, toy box
+│   ├── _house/                 ← the default house film (clay for now): Mitch, brand, toy box
+│   ├── _house-<look>/          ← made the first time a video uses that look
+│   ├── _mascots/               ← the five mascot designs I chose from
 │   └── 2026-12-15_doordash-drivers/   ← new_film.py ... --from videos/_house
 │       ├── film.py, scene.hpp, art.py, ...   ← code (in git)
 │       ├── notes.md            ← brief, feedback, version history
@@ -89,14 +91,27 @@ Telegram bot.
 ~/video-data/jobs.db            ← NOT in git. Job state.
 ```
 
-- New videos start from the house film by default: `new_film.py videos/<slug> --from videos/_house`.
-  If my caption, script or feedback asks for a different look, host or setting, that wins. I may add
-  other house films later (`videos/_house-<name>`, for example a blueprint one) and pick one per video.
+- New videos start from the default house film, `videos/_house`, or from `videos/_house-<look>` when I
+  name a look. If my caption, script or feedback asks for something else, like another setting, that wins.
   Never edit an approved film's folder to make the next one.
 - When a prop gets used twice, the AI suggests moving it into `_house` in its summary, and I decide.
   The builder never changes a house film itself: they're read-only while it runs.
 - `.gitignore` must cover each film's `voice/`, `out/`, `review/` and the compiled engine
   files. Film folders themselves are small; only media gets big.
+
+## Brand and looks
+- **The brand never changes:** the mascot (Mitch), the caption style, the hook format, the outro and my voice.
+- **The look can change with the topic.** About 4 in 5 videos use the default (clay for now), the rest are
+  experiments. The default is the look of `videos/_house`.
+- Mitch is in the first shot as part of the hook (no intro before it), in the last shot with an outro under
+  1.5 s, and in between only when he fits the story.
+- Captions use the same font and place in every look. Only their colors may change.
+- I set a look in the caption or in feedback: `look: blueprint`. An unknown name gets buttons with the eight
+  looks. Without one, the default is used, and the AI may suggest another look in the preview message when
+  the topic clearly fits it.
+- The bot makes a look's house film (`bot/python/house_film.py`) the first time a video uses it, as a copy of
+  the default one, and commits it. It doesn't make them ahead of time.
+- The look of each approved video is recorded in `videos/index.md`, to compare how they perform.
 
 ## Job states
 `received → queued → aligning → awaiting_transcript → queued → building → rendering_preview → awaiting_review`
@@ -111,7 +126,7 @@ Telegram bot.
 
 Minimum tables:
 - `jobs`: id, slug, title, status, created_at, updated_at, voiceover_path, duration_s,
-  engine, session_id, current_version, preview_message_ids, nas_path, error
+  engine, session_id, current_version, preview_message_ids, nas_path, look, error
 - `versions`: job_id, version, kind (initial | change | redo), feedback_text, git_commit,
   preview_path, created_at
 
@@ -137,6 +152,7 @@ Create these in phase 4, together with me. They must tell the AI to:
 - Read `memory/preferences.md` and `memory/channel.md` on every run.
 - Check `videos/index.md` for similar past videos, and reuse props from `videos/_house` first.
 - Work only inside `videos/<slug>/`, and never change `_house`. Suggest changes to it in the summary.
+- Follow "Brand and looks" above.
 - Put my take in `videos/<slug>/voice/take.<ext>` and never type a time: hang every
   movement on a spoken word (`V.said`, `V.start`), as the skill says.
 - Output 1080×1920, 24 fps. The video length matches the voiceover length.
@@ -260,5 +276,7 @@ permission and session-resume flags.
     - **Licenses (the videos are monetized):** CrisperWhisper's weights are non-commercial, so it's
       not used. DeepFilterNet (MIT/Apache-2.0) and Whisper small (MIT) are fine.
     *Test: a take with an "um", a repeated sentence and a long pause.*
-11. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
+11. **Mascot, brand and looks:** see "Brand and looks" above.
+    *Test: one video with "look: blueprint" in the caption, and one without a look.*
+12. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
     `astra-3d-custom` Codex skills are the starting point for its instructions.

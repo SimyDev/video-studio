@@ -51,7 +51,8 @@ V pigment(V n,int m,float u,float v,V p,float oc,bool far,bool edge=false,int x=
  case GRAPHITE:{
    // Studio reflections stay fixed to the camera, so highlights travel as the object turns.
    float coat=sat(dot(n,unit({-.43f,.53f,1}))),cold=sat(dot(n,unit({1,.63f,-.28f}))),sweep=sinf(timeS*.98f)*.29f;
-   c=c*(.37f+.71f*val-.24f*shadowed)+V{52,106,137}*(cold*cold)+V{52,73,91}*rim;
+   float glare=m>=MITCH_HAIR&&m<=MITCH_FADE15?.35f:1;                                  // none on skin under short hair
+   c=c*(.37f+.71f*val-.24f*shadowed)+(V{52,106,137}*(cold*cold)+V{52,73,91}*rim)*glare;
    c=c+white*((metal?.5f:.068f)*bell((1-coat)*(metal?19:8)));
    if(metal){
      V r=n*(2*n.z)-V{0,0,1};
@@ -68,6 +69,7 @@ V pigment(V n,int m,float u,float v,V p,float oc,bool far,bool edge=false,int x=
    V bg=rgb(0x0b2c63);
    float fill=.18f+.29f*val-.07f*shadowed;
    if(m==COAT||m==APRON||m==PEN||m==GOLD||m==ACCENT)fill+=.21f;
+   if(m==MITCH_KNIT||m==MITCH_KNIT2)fill+=.43f;if(m==MITCH_SKIN||m==MITCH_TEE)fill+=.17f;if(m>=MITCH_HAIR&&m<=MITCH_FADE15)fill+=.17f*(m-MITCH_HAIR)/16;   // Mitch reads on blue
    if(m==SIGN||m==BULB)fill=.9f;
    V line=c;c=blend(bg,c,fill)*(1-oc*.57f);
    if(grit((x+.6f*y)/(7.f*k))<.14f&&lit<.54f)c=blend(c,line,.24f);
@@ -112,7 +114,7 @@ V pigment(V n,int m,float u,float v,V p,float oc,bool far,bool edge=false,int x=
    if(m==GOLD&&far)c=pc[m]*1.154f;
    break;}
  }
- bool skin=m==SKINA||m==SKINB||m==SKINC;
+ bool skin=m==SKINA||m==SKINB||m==SKINC||m==MITCH_SKIN;
  if(skin&&look==DECO)c=blend(c,pc[m],.216f)+V{15,9,8}*sat(n.z);
  if(m==SKINA&&look==RIVIERA)c=c+V{18,10,9}*sat(n.z);
  if(m==IRIS||m==LIPS)c=pc[m]*.85f;

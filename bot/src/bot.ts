@@ -10,6 +10,7 @@ import { CANCELLABLE, type Job, type JobStatus, type JobStore, type Request, RUN
 import { LoginError } from "./engine.ts";
 import { commitPaths } from "./git.ts";
 import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
+import { askedLook, defaultLook, filmLook, LOOKS } from "./looks.ts";
 import { addPreference, PREFERENCES, readRules, removeRule, type Rule } from "./lessons.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
@@ -135,6 +136,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   ];
   const help = [
     "Send me a voiceover as a file, with the topic as the caption.",
+    "For another look than the usual one, name it there, like: doordash dispatch, look: blueprint",
+    `Looks: ${LOOKS.join(", ")}`,
+    "",
     "To change a video or script, reply to it and say what you want.",
     "",
     ...commands.map(({ name, args, does }) => `/${name}${args ? ` ${args}` : ""}: ${does}`),
@@ -259,6 +263,20 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   bot.callbackQuery(/^later:(\d+)$/, async (ctx) => {
     await setButtons(ctx, new InlineKeyboard().text("Start", `start:${ctx.match[1]}`));
     await ctx.answerCallbackQuery({ text: "Saved for later" });
+  });
+
+  const startButtons = (id: number) => new InlineKeyboard().text("Start", `start:${id}`).text("Later", `later:${id}`);
+
+  bot.callbackQuery(/^look:(\d+):([a-z]+)$/, async (ctx) => {
+    const job = store.get(Number(ctx.match[1]));
+    const look = ctx.match[2]!;
+    const open = job?.status === "received" && LOOKS.includes(look);
+    if (open) {
+      store.setLook(job.id, look);
+      const text = ctx.callbackQuery.message?.text ?? job.slug;
+      await ctx.editMessageText(`${text.split("\n\n❓")[0]}\n\nLook: ${look}`, { reply_markup: startButtons(job.id) });
+    } else await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: open ? `Look: ${look}` : "Already started" });
   });
 
   bot.callbackQuery(/^transcript-ok:(\d+)$/, async (ctx) => {
@@ -530,7 +548,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function request(ctx: Context, job: Job, kind: Request["kind"], text: string): Promise<void> {
     if (store.requestVersion(job.id, kind, text)) {
       enqueued(job.id);
-      await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.`);
+      const { look, unknown } = job.kind === "video" ? askedLook(text) : { look: null, unknown: null };
+      const about = look ? ` In the ${look} look.` : unknown ? ` I don't know a look called "${unknown}", so it's passed on just as you wrote it. The looks are ${LOOKS.join(", ")}.` : "";
+      await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.${about}`);
       return;
     }
     if (job.expects) store.expectNothing();
@@ -618,9 +638,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function sendPreview(job: Job, path: string): Promise<void> {
     const info = await probeVideo(path);
     const summary = store.version(job.id, job.current_version)?.summary ?? "";
+    const look = (await filmLook(join(config.repoDir, "videos", job.slug))) ?? "unknown";
     const caption = [
       `${job.slug} v${job.current_version}`,
-      `${formatDuration(info.durationS)}, draft quality`,
+      `${formatDuration(info.durationS)}, draft quality${look === (await defaultLook(config.repoDir)) ? "" : `, ${look} look`}`,
       "",
       summary.length > MAX_SUMMARY ? `${summary.slice(0, MAX_SUMMARY - 1)}…` : summary,
     ].join("\n").trim();
@@ -849,7 +870,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         throw new Error("the Bot API server isn't running in --local mode");
       }
 
-      const topic = ctx.message?.caption?.trim() || parse(file.file_name ?? "").name;
+      const asked = askedLook(ctx.message?.caption ?? "");
+      const topic = asked.text || parse(file.file_name ?? "").name;
       const folder = await createJobDir(config.mediaDir, makeSlug(topic), (s) => store.slugTaken(s));
       dir = folder.dir;
 
@@ -863,12 +885,16 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         title: topic || "untitled",
         voiceover_path: voiceover,
         duration_s: info.durationS,
+        look: asked.look,
       });
-      await ctx.reply(formatReport(job.slug, info), {
-        reply_markup: new InlineKeyboard()
-          .text("Start", `start:${job.id}`)
-          .text("Later", `later:${job.id}`),
-      });
+      const report = formatReport(job.slug, info, asked.look);
+      const buttons = startButtons(job.id);
+      if (!asked.unknown) await ctx.reply(report, { reply_markup: buttons });
+      else {
+        LOOKS.forEach((look, i) => (i % 4 === 0 ? buttons.row() : buttons).text(look, `look:${job.id}:${look}`));
+        const usual = await defaultLook(config.repoDir);
+        await ctx.reply(`${report}\n\n❓ I don't know a look called "${asked.unknown}". Pick one below, or tap Start to use ${usual}.`, { reply_markup: buttons });
+      }
     } catch (error) {
       if (error instanceof NotAudioError) {
         // Not a usable recording, so don't leave it on disk.

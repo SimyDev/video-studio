@@ -6,7 +6,8 @@ Telegram. A change I ask for on one video is not a rule.
 ## Format
 - Vertical 9:16, 60–90 seconds.
 - My own recorded voiceover on every video. Never generate or replace the voice.
-- One consistent look across videos, so the channel is recognizable while scrolling.
+- One consistent brand: same mascot, caption style, hook format, outro and my voice. The look can
+  change with the topic; about 4 in 5 videos use the default look (Clay for now).
 
 ## Visual style
 - Clean 2D motion graphics and/or "nice" stylized 3D: soft, clean and friendly

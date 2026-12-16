@@ -39,9 +39,10 @@ channel instead. A Minnesota business can occasionally be the example in a natio
 ## Brand
 Separate name and accounts from Simy Dev, so sponsors see a neutral media channel.
 Name not chosen yet.
+The mascot is Mitch (late 20s, black comb-over with a fade and a part, grey quarter zip).
 
 ## Platform rules
-- Avoid "AI slop." My own voice, edited scripts and a consistent look are the human layer.
+- Avoid "AI slop." My own voice, edited scripts and a consistent brand are the human layer.
 - Label AI content where required. Labeling doesn't hurt reach.
 - Use TikTok/Instagram paid partnership labels on every sponsored video.
 - Fact-check every video.

@@ -84,6 +84,8 @@ export interface Job {
   request: string | null;
   /** Set once the current version is approved: the next thing to do. */
   approved: ApprovedStage | null;
+  /** The look the owner asked for, or the one its newest version has. Null means the default. */
+  look: string | null;
   /** When the owner was told that its media will be deleted. Cleared by any activity. */
   warned_at: string | null;
 }
@@ -177,6 +179,11 @@ const MIGRATION_7 = `
   PRAGMA user_version = 7;
 `;
 
+const MIGRATION_8 = `
+  ALTER TABLE jobs ADD COLUMN look TEXT;
+  PRAGMA user_version = 8;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -193,21 +200,21 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
   }
 
   /** A script has no recording, so its path is empty. */
-  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind">>): Job {
+  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind" | "look">>): Job {
     const time = now();
     const { lastInsertRowid } = this.#db
       .prepare(
-        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind)
-         VALUES (?, ?, 'received', ?, ?, ?, ?, ?)`,
+        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind, look)
+         VALUES (?, ?, 'received', ?, ?, ?, ?, ?, ?)`,
       )
-      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video");
+      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video", job.look ?? null);
     return this.get(Number(lastInsertRowid))!;
   }
 
@@ -254,6 +261,10 @@ export class JobStore {
   /** Which recording the film is made from. Null is the one that was sent. */
   setTake(id: number, path: string | null): void {
     this.#db.prepare("UPDATE jobs SET take_path = ? WHERE id = ?").run(path, id);
+  }
+
+  setLook(id: number, look: string): void {
+    this.#db.prepare("UPDATE jobs SET look = ? WHERE id = ?").run(look, id);
   }
 
   setStatusMessage(id: number, messageId: number | null): void {

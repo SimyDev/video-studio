@@ -2,6 +2,7 @@
 kit.py hands every number to the C++ engine, so a retimed cut stays in sync with poses, type and score."""
 from kit import Shot, Cam, run
 from voice import Voice
+from brand import CHANNELS, MASCOT, outro
 
 TITLE = 'How your DoorDash order finds a driver'
 SIZE = (1080, 1920)
@@ -51,7 +52,7 @@ CUES = dict(
     nope=W('next', 'pass'), goes=W('next', 'goes'), next=W('next', 'next'), driver=W('next', 'driver'),
     dinner=W('matched', 'dinner'), match=W('matched', 'matched'),
     even=W('cooked', 'even'), cooked=W('cooked', 'cooked'),
-    follow=W('follow', 'follow'), more=W('follow', 'more'),
+    follow=W('follow', 'follow'), more=W('follow', 'more'), outro=outro(V),
 )
 C = CUES
 CITY = dict(lens=14, shadow=12)                 # near-isometric toy city
@@ -93,7 +94,6 @@ SHOTS = [
          cams=(Cam(yaw=8, pitch=8, width=4.6, at=(0, 1.0, -.6), fy=.56), Cam(yaw=-3, pitch=6, width=4.2, at=(0, 1.05, -.6), fy=.56))),
 ]
 
-CHANNELS = []
 ATLAS = (2048, 2048)
 REGIONS = dict(                             # x, y, width, height. art.py paints them, scene.hpp reads art::order
     icons=(0, 0, 2048, 512),                # 8 by 2 grid, named in toybox.hpp
@@ -102,9 +102,9 @@ REGIONS = dict(                             # x, y, width, height. art.py paints
     deepred=(992, 1232, 800, 200), shop=(992, 1442, 496, 106),
 )
 
-# Colours this film adds to the kit's palette. VANA, VANB and VANC are the three drivers.
-MATERIALS = {'VANA': '#3c62cf', 'VANB': '#12998a', 'VANC': '#ef6c98', 'WALL4': '#f8cf6e',
-             'MUSTARD': '#dc9a1e', 'MUSTARD2': '#b97812', 'DEEPRED': '#b8261f', 'DEEPRED2': '#8f1a19',
+# Mitch's colours, then the ones this film adds to the kit's palette. VANA, VANB and VANC are the three drivers.
+MATERIALS = {**MASCOT, 'VANA': '#3c62cf', 'VANB': '#12998a', 'VANC': '#ef6c98', 'WALL4': '#f8cf6e',
+             'DEEPRED': '#b8261f', 'DEEPRED2': '#8f1a19',
              'KRAFT': '#d79a5e', 'KRAFT2': '#bd7f46', 'BREAD': '#e79a45', 'RAWMEAT': '#e27d78', 'STORM': '#8fa3b8'}
 
 SFX = [

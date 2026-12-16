@@ -3,7 +3,7 @@
   .venv/bin/python bot/python/start_film.py <slug> --take <recording> [--from videos/_house] [--looks blueprint] [--redo]
 
 Runs the kit's new_film.py, copies the recording to voice/take.<ext> and its word times to
-voice/take.words.json, and replaces the house film's README.md and notes.md with empty ones.
+voice/take.words.json, and replaces the house film's README.md and notes.md with empty ones. Mitch's own pictures (mascot.py) stay behind.
 --redo starts an existing film over: it keeps voice/, out/ and notes.md and replaces everything else."""
 import argparse, re, shutil, subprocess, sys
 from pathlib import Path
@@ -23,6 +23,7 @@ def main():
     command = [sys.executable, REPO / '.claude/skills/3d-animated-video/scripts/new_film.py', target, '--from', REPO / a.house, '--no-render']
     if a.looks: command += ['--looks', a.looks]
     if subprocess.run(command).returncode: sys.exit(1)      # it has already said why
+    (target / 'mascot.py').unlink(missing_ok=True)
     readme = f'# {a.slug}\n\nStarted from `{a.house}`.\n'
     house = f'`{a.house}`{f", look {a.looks}" if a.looks else ""}'
     if a.redo:

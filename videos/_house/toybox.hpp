@@ -1,4 +1,4 @@
-// THE CHANNEL'S TOY BOX: everything a later film can reuse. Nothing here reads shot names or cues, so a
+// THE CHANNEL'S TOY BOX: everything a later film can reuse. Mitch, the mascot, is in mitch.hpp. Nothing here reads shot names or cues, so a
 // new film can replace scene.hpp and keep this file. Colours come from film.MATERIALS.
 #pragma once
 
@@ -7,23 +7,6 @@ enum Icon{I_1,I_2,I_3,I_BAG,I_HOME,I_BURGER,I_YOU,I_BANG};
 Region icon(int n){return cell(art::icons,n,8,2);}
 
 // --- People ------------------------------------------------------------------------------------------
-// The host: short dark curls, round glasses, mustard overshirt. Draw with hostBody(), which adds the curls.
-Person host(){
- Person p;p.cut=BALD;p.extras=GLASSES;p.top=JACKET;p.skin=SKINB;p.hair=HAIR;p.coat=MUSTARD;p.trim=MUSTARD2;p.inner=SHIRT;p.pants=PANTS;p.build=1.0f;
- return p;
-}
-void curls(Space h,const Person&P){
- Build b=buildOf(P);Skull s(h,b);float w=b.w,d=b.d,t=b.top;
- hairCap(s,P.hair,t*.60f,-t*.42f,.06f);
- for(int i=0;i<96;i++){                              // balls of hair spread evenly over the skull, kept off the face
-   float c=1-2*(i+.5f)/96,q=sqrtf(1-c*c),a=2.399964f*i;V n={q*cosf(a),c,q*sinf(a)};
-   if(n.y<-.34f||(n.z>-.12f&&n.y<.50f+.10f*n.z))continue;
-   float r=.150f+.030f*sinf(i*8.91f),lift=1.0f+.10f*sat(n.y)+.03f*sinf(i*3.7f);
-   oval(h.at({n.x*w*lift,n.y*t*(lift+.02f),n.z*d*lift}),P.hair,r,r*.95f,r,14);
- }
-}
-Space hostBody(const Pose&p){Person P=host();Space h=person(P,p);curls(h,P);return h;}
-
 // The three drivers. Coat and car share a colour: 0 blue, 1 teal, 2 pink.
 const int driverColour[]={VANA,VANB,VANC};
 Person driver(int n){

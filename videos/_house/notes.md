@@ -13,3 +13,4 @@
 
 ## Versions
 - **v1**, 2026-12-15. First full film. 17 shots. Approved as the house look.
+- **v2**, 2026-12-15. Mitch, the channel's mascot, replaces the first host. He's in the hook from the first frame (looks at the city, then thinks), in the summary, and waves in the last 1.3 s. He nods and blinks on the voice. The captions now have one font and place in every look. Tried in Blueprint and Voxel: the whole film works in both. In Blueprint the die and the signs are weak, because their colours are close to the background.
