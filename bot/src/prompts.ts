@@ -1,6 +1,7 @@
 import { type Channel, channelOf, filmPath } from "./channels.ts";
 import { type Job, type Request, type ScriptState, takeOf } from "./jobs.ts";
 import { LOOKS } from "./looks.ts";
+import { type Style, STYLES } from "./styles.ts";
 
 /** What a run is for. `text` is what I asked for after an earlier version. */
 export interface Task {
@@ -15,6 +16,8 @@ export interface FilmTask extends Task {
   /** The look I asked for. Null if I didn't say. */
   look: string | null;
   house: string;
+  /** The saved style I asked for, or the one the film is already in. Null if there's none. */
+  style: Style | null;
   defaultLook: string;
   /** The script file that came with the recording, as text for the AI. */
   plan?: string;
@@ -90,10 +93,24 @@ ${transcript}
   job.take_path ? "\n\nThis recording was already cleaned up: the noise, stumbles and long pauses are gone, and I checked every cut. Use all of it and cut nothing more." : ""
 }${plan ? `\n\n${plan}` : ""}`;
 
-const startCommand = ({ job, house }: FilmTask, extra = "") =>
-  `\`.venv/bin/python bot/python/start_film.py ${job.slug} --take ${takeOf(job)} --from ${house}${extra}\``;
+const startCommand = ({ job, house, style }: FilmTask, extra = "") =>
+  `\`.venv/bin/python bot/python/start_film.py ${job.slug} --take ${takeOf(job)} --from ${house}${style ? ` --style ${style.name}` : ""}${extra}\``;
 
-const lookWish = ({ job, look, house, defaultLook, unchecked, byCodex }: FilmTask) =>
+/** For a film that starts from a saved style. */
+function styleRules({ name, openColors }: Style): string {
+  const path = `${STYLES}/${name}`;
+  return `I want it in my saved style \`${name}\`. Read \`${path}/STYLE.md\` first, and look at \`${path}/preview.png\`. The folder starts from that style's own code, \`${path}/files/\`, instead of the house film's, so \`film.py\` and the files STYLE.md names are still the old video's.
+- Keep the look: reuse its drawings, components, layouts, type, animation, transitions and sounds as they are. Don't redesign anything, also where AGENTS.md or this message asks for something new or different.
+- Change only the data, the text, the script and the timing. Nothing of the old video's words, names or numbers may stay. If my words need a picture the style doesn't have, draw it the way the style draws.
+- ${openColors ? "Its colors are open. Use the ones I name above, or else pick ones that fit the topic, following what STYLE.md says about them, and tell me which you picked." : "Its colors stay as they are, unless I name others above."}
+- A small change to a layout is OK only where the new content doesn't fit. List every one in your closing message, or say that there are none.
+- \`${STYLES}/\` is read-only. Write the style's name in \`notes.md\`.`;
+}
+
+const lookWish = (task: FilmTask) =>
+  task.style ? [channelOf(task.job).style ? channelRules(task.job, task.unchecked) : "", styleRules(task.style)].filter(Boolean).join("\n\n") : plainLook(task);
+
+const plainLook = ({ job, look, house, defaultLook, unchecked, byCodex }: FilmTask) =>
   channelOf(job).style
     ? channelRules(job, unchecked)
     : look === null
@@ -119,10 +136,12 @@ Its numbers are ready in \`${filmPath(job)}/data/stats.json\`, checked against t
 }
 
 /** Only when I left the look open. */
-const lookIdea = ({ job, look, defaultLook }: FilmTask) =>
-  look === null && !channelOf(job).style
+const lookIdea = ({ job, look, defaultLook, style }: FilmTask) =>
+  look === null && style === null && !channelOf(job).style
     ? ` If this topic clearly fits another look better than ${defaultLook}, end with one sentence like this: \`Look idea: blueprint, because <reason>. To try it, tap Changes and send "look: blueprint".\` The others are ${LOOKS.filter((name) => name !== defaultLook).join(", ")}; \`references/looks.md\` in the skill says what each is for. About 4 in 5 videos keep the default, so usually leave this out. Never use another look without being asked.`
     : "";
+
+const startedFrom = ({ style, house }: FilmTask) => (style ? `the saved style \`${STYLES}/${style.name}\`` : `\`${house}\``);
 
 /** Asks for a video's first version. AGENTS.md has the rules; this only adds what's specific to this run. */
 export function firstBuildPrompt(task: FilmTask, transcript: string): string {
@@ -135,7 +154,7 @@ ${lookWish(task)}
 
 ${
     task.byCodex
-      ? `The folder is ready: the bot made it from \`${task.house}\`, with the recording and its word times in \`voice/\`.`
+      ? `The folder is ready: the bot made it from ${startedFrom(task)}, with the recording and its word times in \`voice/\`.`
       : `Start the folder with this command, from the repo root:
 ${startCommand(task)}
 It copies the recording and its word times into \`voice/\`. If \`${filmPath(job)}${channelOf(job).stats ? "/film.py" : ""}\` already exists, an earlier attempt stopped halfway: continue in it.`
@@ -153,8 +172,8 @@ const undone = (request: Request | null) =>
 /** Asks for the next version, with everything else left alone. */
 export function changePrompt(task: FilmTask): string {
   const { job, version, request, look, house, unchecked } = task;
-  const { style } = channelOf(job);
-  const newLook = style
+  const keepStyle = task.style ? `\n\nThis film is in my saved style \`${task.style.name}\`. Keep to \`${STYLES}/${task.style.name}/STYLE.md\`, except where I ask for something else here. That folder is read-only.` : "";
+  const newLook = channelOf(job).style
     ? `\n\n${channelRules(job, unchecked)}`
     : look
     ? `\n\nI want it in the ${look} look: set \`STYLES = ['${look}']\` in \`film.py\` and keep the story, staging and timing. \`${house}\` is that look's house film. Every shot changes with the look, so check all of them, and fix what doesn't work in it.`
@@ -162,7 +181,7 @@ export function changePrompt(task: FilmTask): string {
   return `Make version ${version} of the video \`${job.slug}\`. I watched the last version, and this is what I want changed:
 <feedback>
 ${request!.text}
-</feedback>${undone(request)}${newLook}
+</feedback>${undone(request)}${newLook}${keepStyle}
 
 Change that and leave everything else as it is, following AGENTS.md. A time like 0:14 is a time in the film: find the shot and the cue there. If you don't have the film in mind, read its \`README.md\`, \`notes.md\` and \`film.py\` first. Check the shots you changed and the ones next to them on the review sheets.
 
@@ -179,14 +198,14 @@ ${request!.text || "(I didn't say why.)"}
 
 ${words(job, transcript, task.plan)}
 
-First read \`${filmPath(job)}/notes.md\` and ${task.byCodex ? `the old README (\`git show HEAD:${filmPath(job)}/README.md\`)` : "`README.md`"}, to see what was made and what I didn't like. Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one. ${channelOf(job).style ? "The captions and the style" : "Mitch, the captions, the hook and the outro"} stay as AGENTS.md says. ${lookWish(task)}
+First read \`${filmPath(job)}/notes.md\` and ${task.byCodex ? `the old README (\`git show HEAD:${filmPath(job)}/README.md\`)` : "`README.md`"}, to see what was made and what I didn't like. ${task.style ? "Then plan the film in the saved style below, for the same words." : "Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one."} ${channelOf(job).style ? "The captions and the style" : "Mitch, the captions, the hook and the outro"} stay as AGENTS.md says. ${lookWish(task)}
 
 ${
     task.byCodex
-      ? `The bot has already started the folder over from \`${task.house}\`. It kept \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\`; everything else is the house film's.`
+      ? `The bot has already started the folder over from ${startedFrom(task)}. It kept \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\`; everything else is ${task.style ? "the style's" : "the house film's"}.`
       : `Then start the folder over with this command, from the repo root:
 ${startCommand(task, " --redo")}
-It keeps \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\` and replaces everything else with the house film. If you already ran it, don't run it again.`
+It keeps \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\` and replaces everything else with ${task.style ? "the style's files" : "the house film"}. If you already ran it, don't run it again.`
   }
 
 ${filmRules(task, "how this film differs from the last one")}`;

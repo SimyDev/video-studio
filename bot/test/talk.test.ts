@@ -37,7 +37,7 @@ let nextId = 100;
 let store: JobStore;
 let library: Library;
 let bot: Bot;
-let heard: { message: string; lines: { who: string; text: string }[]; rules: string[] }[] = [];
+let heard: { message: string; lines: { who: string; text: string }[]; rules: string[]; styles?: string[] }[] = [];
 let asked: { question: string; records: string[] }[] = [];
 let next: Partial<Choice> | Error = {};
 
@@ -423,6 +423,21 @@ test("the AI hears the last messages from both sides, and its failure isn't sile
   assert.match((await say("x", new Error("Usage limit reached"))).text, /Claude didn't answer:\n\nUsage limit reached[^]*\/help/);
 });
 
+test("styles in plain words: save, list and show, with a question when the name is missing", async () => {
+  put(join(repo, "styles/soft/STYLE.md"), "# soft\n\nSoft clay.\n\n- **Best use:** food\n- **Channel:** tech\n- **Colors:** open\n");
+  put(join(repo, "styles/soft/source.json"), JSON.stringify({ video: "x", version: 2, channel: "tech", builder: "codex" }));
+  put(join(repo, "styles/soft/files/film.py"), "");
+  const id = add("pizza", today, { status: "awaiting_review", current_version: 1 });
+  await library.refreshAll();
+  assert.match((await say("which styles do I have?", { action: "styles" })).text, /^soft \(tech\)\nSoft clay\./);
+  assert.deepEqual(heard.at(-1)!.styles, ["soft (tech): Soft clay."]);
+  assert.match((await say("show me the soft one", { action: "show_style", style: "soft" })).text, /^soft\nSoft clay\.[^]*Best for: food[^]*From: x v2, made by Astra \(Codex\)[^]*style: soft, in navy/);
+  assert.match((await say("save this style", { action: "save_style" })).text, /Give it a name, like:\n\/savestyle pixel-arcade .*_pizza/);
+  assert.match((await say("save the pizza look as soft", { action: "save_style", words: "pizza", style: "soft" })).text, /_pizza has no v1 that I can save/);
+  assert.equal(job(id).status, "awaiting_review");
+  rmSync(join(repo, "styles"), { recursive: true });
+});
+
 test("the AI that reads messages has no tools, and looks are passed on the way the builder reads them", () => {
   const args = claudeArgs("/r", { prompt: "p", model: "m", sessionId: null, access: "none", form: { system: "s", schema: { type: "object" } } });
   assert.equal(args[args.indexOf("--tools") + 1], "");
@@ -430,5 +445,6 @@ test("the AI that reads messages has no tools, and looks are passed on the way t
   assert.equal(args[args.indexOf("--json-schema") + 1], '{"type":"object"}');
   assert.equal(requestText({ text: "more color", new_look: "voxel" }), "more color\n\nlook: voxel");
   assert.equal(requestText({ text: null, new_look: "deco" }), "look: deco");
+  assert.equal(requestText({ text: "in red", new_look: null, style: "soft" }), "in red\n\nstyle: soft");
   assert.equal(requestText({ text: "look: deco, darker", new_look: "deco" }), "look: deco, darker");
 });

@@ -28,6 +28,17 @@ There are two channels. Everything here is for the **tech** channel, the default
 - Write the house film used, and anything that departs from it, in the video's `notes.md`. The look also goes into the video's line in `videos/index.md`.
 - When the owner changes Mitch or the captions, copy `mitch.hpp`, `brand.py` and `lettering.py` from `videos/_house` to every other house film.
 
+## Saved styles
+The look of a finished video that the owner wants to use again. It works for both channels, and for both builders.
+- Every folder in `styles/` is one, and those folders are the only list: `STYLE.md` (what it looks like, best use, colours, fonts, layout, animation, which files to reuse, what to change per video), `preview.png`, `source.json` (which video and version) and `files/` (the code).
+- The owner names one with `style: <name>`, in the caption, the script file or feedback. **Never use one unasked**, and never guess: if the name isn't a folder in `styles/`, stop and show the owner the names that are.
+- A video in a saved style starts from that style's files: add `--style <name>` to the `start_film.py` command below. The house film still decides the channel, and Mitch and the captions still come from `videos/_house`.
+- **Read its `STYLE.md` first, and keep the look.** Change only the data, the text, the script and the timing. Nothing of the old video's words, names or numbers may stay. If a layout needs a small change because the new content doesn't fit, make it and say so in your summary.
+- `**Colors:** fixed` means they stay. `open` means every video gets its own: the ones the owner names, or else ones that fit the topic.
+- The rules about the brand, stats, sponsor, safe area and checks still hold. A saved style only replaces the look.
+- `styles/` is read-only while you build. The owner saves, changes and deletes styles with the bot: `/savestyle`, `/styles`, `/style` and `/deletestyle`.
+- Write the style's name in the video's `notes.md` and in its line in `videos/index.md` or `videos/sports/index.md`.
+
 ## Where things go
 - Start each video from its look's house film (shown here with the default):
   `.venv/bin/python bot/python/start_film.py <slug> --take <recording> --from videos/_house`
@@ -68,7 +79,7 @@ There are two channels. Everything here is for the **tech** channel, the default
 Sports explained with data, for a separate account. Its settings are in `channels/sports.json`: colours, host, end card, sports data API and sponsors. It shares the process above (recording, transcript, timing on words, notes, commits, feedback) and nothing of the tech channel's look.
 
 **What's different**
-- **No Mitch, no 3D, no looks.** Don't use the `3d-animated-video` skill, `mitch.hpp` or the tech house films. The only style is `sports-data`, and the house film is `videos/sports/_house`. Its `README.md` has every component with an example. Read it first.
+- **No Mitch, no 3D, no looks.** Don't use the `3d-animated-video` skill, `mitch.hpp` or the tech house films. The style is `sports-data`, unless the owner names a saved one (see Saved styles), and the house film is `videos/sports/_house`. Its `README.md` has every component with an example. Read it first.
 - Films are in `videos/sports/<slug>/`, so the venv is `../../../.venv/bin/python` from there. Start with `--from videos/sports/_house`.
 - Read `memory/channel-sports.md` and `memory/preferences-sports.md` instead of the tech channel's, and look for similar videos in `videos/sports/index.md`.
 - 1080×1920 at **30 fps**.
@@ -80,7 +91,7 @@ Sports explained with data, for a separate account. Its settings are in `channel
 - A number that counts nothing, like "49ers", goes in `NOT_STATS` in `film.py` with its reason. The owner gets to see that list.
 - **The stats check can be off.** The owner switches it with `/stats` in the bot. The prompt then says so, and `data/unchecked` is there (only the bot adds or removes it). Then don't stop over a number: show `stats.json` as it is, keep the owner's words, and list in the summary where they differ. Never writing a stat from memory still holds.
 
-**Style: `sports-data`**
+**Style: `sports-data`** (a saved style has its own look, but the last three points always hold)
 - Flat 2D on the dark background, white text. One accent colour, and the second colour only for the other player or team. Team colours are fine. No logos, no real photos and no likenesses: a player is initials or a silhouette.
 - Numbers and headlines in Bebas Neue, labels in Inter. Few words: one headline, one chart per shot.
 - Build shots from the components in `charts.py`: `BarRace`, `ComparisonBars`, `LineChart`, `StatCard`, `PlayerCard`, `RankingTable`, `Scoreboard`. `SourceTag` is added to every shot with a stat by itself.

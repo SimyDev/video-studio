@@ -129,6 +129,8 @@ export interface Job {
   approved: ApprovedStage | null;
   /** The look the owner asked for, or the one its newest version has. Null means the default. */
   look: string | null;
+  /** The saved style it's made in: the name of a folder in styles/. Null if it isn't made in one. */
+  style: string | null;
   /** Which account it's for: the name of a file in channels/. */
   channel: string;
   /** The sponsor the owner asked for, by its name in the channel's settings. */
@@ -292,6 +294,11 @@ const MIGRATION_12 = `
   PRAGMA user_version = 12;
 `;
 
+const MIGRATION_13 = `
+  ALTER TABLE jobs ADD COLUMN style TEXT;
+  PRAGMA user_version = 13;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -308,21 +315,21 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11, MIGRATION_12].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11, MIGRATION_12, MIGRATION_13].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
   }
 
   /** A script has no recording, so its path is empty. */
-  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind" | "look" | "channel" | "sponsor" | "engine" | "model" | "effort" | "compare">>): Job {
+  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind" | "look" | "style" | "channel" | "sponsor" | "engine" | "model" | "effort" | "compare">>): Job {
     const time = now();
     const { lastInsertRowid } = this.#db
       .prepare(
-        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind, look, channel, sponsor, engine, model, effort, compare)
-         VALUES (?, ?, 'received', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind, look, style, channel, sponsor, engine, model, effort, compare)
+         VALUES (?, ?, 'received', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video", job.look ?? null, job.channel ?? "tech", job.sponsor ?? null,
+      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video", job.look ?? null, job.style ?? null, job.channel ?? "tech", job.sponsor ?? null,
         job.engine ?? null, job.model ?? null, job.effort ?? null, job.compare ?? null);
     return this.get(Number(lastInsertRowid))!;
   }
@@ -338,9 +345,9 @@ export class JobStore {
       const time = now();
       const { lastInsertRowid } = this.#db
         .prepare(
-          `INSERT INTO jobs (slug, title, status, created_at, updated_at, queued_at, voiceover_path, take_path, duration_s, kind, look, channel, sponsor, script,
+          `INSERT INTO jobs (slug, title, status, created_at, updated_at, queued_at, voiceover_path, take_path, duration_s, kind, look, style, channel, sponsor, script,
              transcript_ok, engine, model, effort, twin_id)
-           SELECT ?, title, 'queued', created_at, ?, queued_at, ?, ?, duration_s, kind, look, channel, sponsor, script, transcript_ok, ?, ?, effort, id FROM jobs WHERE id = ?`,
+           SELECT ?, title, 'queued', created_at, ?, queued_at, ?, ?, duration_s, kind, look, style, channel, sponsor, script, transcript_ok, ?, ?, effort, id FROM jobs WHERE id = ?`,
         )
         .run(twin.slug, time, twin.voiceover_path, twin.take_path, twin.engine, (JSON.parse(job.compare!) as Twin).model, id);
       const twinId = Number(lastInsertRowid);
@@ -413,6 +420,10 @@ export class JobStore {
     this.#db.prepare("UPDATE jobs SET look = ? WHERE id = ?").run(look, id);
   }
 
+  setStyle(id: number, style: string | null): void {
+    this.#db.prepare("UPDATE jobs SET style = ? WHERE id = ?").run(style, id);
+  }
+
   setSponsor(id: number, sponsor: string | null): void {
     this.#db.prepare("UPDATE jobs SET sponsor = ? WHERE id = ?").run(sponsor, id);
   }
@@ -421,9 +432,9 @@ export class JobStore {
     this.#db.prepare("UPDATE jobs SET script = ? WHERE id = ?").run(JSON.stringify(state), id);
   }
 
-  /** Only before it's started. A look belongs to the channel it was picked for. */
+  /** Only before it's started. A look or style belongs to the channel it was picked for. */
   setChannel(id: number, channel: string): boolean {
-    return this.#db.prepare("UPDATE jobs SET channel = ?, look = NULL, sponsor = NULL WHERE id = ? AND status = 'received'").run(channel, id).changes === 1;
+    return this.#db.prepare("UPDATE jobs SET channel = ?, look = NULL, style = NULL, sponsor = NULL WHERE id = ? AND status = 'received'").run(channel, id).changes === 1;
   }
 
   setStatusMessage(id: number, messageId: number | null): void {

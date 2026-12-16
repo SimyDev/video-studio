@@ -14,6 +14,7 @@ import type { Job } from "../src/jobs.ts";
 import { codexArgs } from "../src/codex.ts";
 import { askedBuilder, chooseBuilder, loadDefaults, type Settings, settingsFor } from "../src/builders.ts";
 import { aiTime, stepTimes, timed, timingsFile, timingSummary } from "../src/timings.ts";
+import { askedStyle, listStyles, nameProblem, palette, styleInScript } from "../src/styles.ts";
 import { parseCut, parsePhrase, parseStatsSwitch, tellsOfRepeat } from "../src/review.ts";
 
 const probe = (stream: object, format = {}) => parseProbe(JSON.stringify({ streams: [stream], format }));
@@ -83,6 +84,29 @@ test("looks named in a caption or feedback", () => {
 test("the bot and the house film know the same looks", () => {
   const brand = readFileSync(join(REPO, "videos/_house/brand.py"), "utf8");
   assert.deepEqual([...brand.match(/^LOOKS = \[(.*)\]/m)![1]!.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort(), [...LOOKS].sort());
+});
+
+test("saved styles named in a caption, feedback or script file", () => {
+  const ask = (text: string) => {
+    const { text: rest, style, unknown } = askedStyle(REPO, text);
+    return [rest, style?.name ?? null, unknown];
+  };
+  const name = "sports-pixel-arcade";
+  assert.deepEqual(ask("Bears odds, style: sports-pixel-arcade, in navy"), ["Bears odds, in navy", name, null]);
+  assert.deepEqual(ask("Bears odds #style-sports-pixel-arcade"), ["Bears odds", name, null]);
+  assert.deepEqual(ask("Style: Sports-Pixel-Arcade"), ["", name, null]);
+  assert.deepEqual(ask("Bears odds, style: nope"), ["Bears odds", null, "nope"]);
+  assert.deepEqual(ask("Bears odds, style: sports-data"), ["Bears odds", null, null]);
+  assert.deepEqual(ask("change the style of the bars, look: clay"), ["change the style of the bars, look: clay", null, null]);
+  assert.deepEqual(askedStyle(REPO, "style: ../../videos").style, null);
+  const script = (line: string) => styleInScript(REPO, `# Title\n\n**Video ID:** x\n${line}\n\n## 1. Script\nHi`);
+  assert.equal(script(`**Style:** ${name}`)?.style.name, name);
+  assert.equal(script(`Style: ${name}, in navy and orange`)?.more, "in navy and orange");
+  assert.equal(script("**Style:** Sports 2D Data"), null, "a script can say anything there");
+  assert.deepEqual(["pixel-arcade", "a", "x".repeat(41), "A-b", "a--b", "a/b", "", "deco", "sports-data", "none"].map((n) => nameProblem(n) === null), [true, true, false, false, false, false, false, false, false, false]);
+  assert.deepEqual(palette("COLORS.update(accent='#ef3340', ink='#FFFFFF')\nDARK, SOFT, WINE = '#100C14', COLORS['ink'], '#641934'\n", "sports"), ["accent #EF3340", "ink #FFFFFF", "DARK #100C14", "WINE #641934"]);
+  assert.match(palette("", "sports")[0]!, /^background #/);
+  for (const style of listStyles(REPO)) assert.ok(style.about && style.bestUse && style.preview && style.source.commit, style.name);
 });
 
 test("the look goes in the video's own line of the index", () => {

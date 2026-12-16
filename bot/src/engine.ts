@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { channels } from "./channels.ts";
 import { kitEnv, runCommand } from "./command.ts";
 import { log } from "./log.ts";
+import { STYLES } from "./styles.ts";
 
 export interface EngineRun {
   prompt: string;
@@ -107,8 +108,8 @@ export function claudeArgs(
 }
 
 /**
- * Wraps a command so that, for it and everything it starts, the house films are
- * read-only and the secrets are out of reach: .env, SSH keys, the Bot API
+ * Wraps a command so that, for it and everything it starts, the house films and
+ * saved styles are read-only and the secrets are out of reach: .env, SSH keys, the Bot API
  * server's folder (named after the bot's token), and the environment of other
  * processes, like the bot's. Permission rules alone can't stop a Python
  * script. A rule against reading .env also makes Claude Code refuse every
@@ -117,7 +118,7 @@ export function claudeArgs(
 export function sandboxed(repo: string, command: string, args: string[], readOnly: string[] = []): [string, string[]] {
   const houses = channels().map(({ films }) => join(repo, films)).filter(existsSync)
     .flatMap((films) => readdirSync(films).filter((name) => name.startsWith("_house")).map((name) => join(films, name)));
-  houses.push(...readOnly.map((path) => join(repo, path)).filter(existsSync));
+  houses.push(...[STYLES, ...readOnly].map((path) => join(repo, path)).filter(existsSync));
   const secrets = join(repo, ".env");
   const hidden = existsSync(secrets) ? ["--ro-bind", "/dev/null", secrets] : [];
   for (const name of [".ssh", "video-data"]) {

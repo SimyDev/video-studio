@@ -31,6 +31,8 @@ import {
 import { addAnswer, addSource, isStatsFile, statsCheckIsOn } from "./stats.ts";
 import { startMessage } from "./startup.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
+import { addStyles } from "./stylebot.ts";
+import { askedStyle, listStyles, readStyle, type Style, styleInScript } from "./styles.ts";
 import { addTalk, lineOf } from "./talk.ts";
 import { scriptProgress, statsDone, STATUS_AFTER_STEPS, type Step } from "./steps.ts";
 import { aiTime, stepTimes, timingSummary } from "./timings.ts";
@@ -174,6 +176,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await next();
   });
 
+  const styles = addStyles(bot, config, store, assistant, { describe: (error) => describe(config, error), logError: (error) => logError(config, error) });
+
   /** /sports or /tech on its own is for the next recording. With a video, it moves one that isn't started yet. */
   const channelCommand = (name: string): Command => ({
     name,
@@ -200,6 +204,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     ...channelNames().toReversed().map(channelCommand),
     { name: "rules", does: "List your confirmed rules, and remove any of them", run: rules },
     { name: "stats", args: "[on|off]", does: "Switch the stats check for sports videos on or off", run: statsCommand },
+    ...styles.commands,
     { name: "disk", does: "Show the server's free space and the last backup", run: disk },
     { name: "help", does: "List the commands", run: (ctx) => ctx.reply(help) },
   ];
@@ -211,6 +216,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     "For another look than the usual one, name it there, like: doordash dispatch, look: blueprint",
     "As a tag it works too: #look-blueprint",
     `Looks: ${LOOKS.join(", ")}`,
+    "To reuse the look of an earlier video, save it with /savestyle <name>. Then name it in a caption, like: Bears playoff odds, style: pixel-arcade, in navy and orange",
     "Then choose who builds it with a button, or put #claude or #astra in the caption. Also #model-<name> and #effort-<low|medium|high>.",
     "With #compare, both build the same recording, one after the other, and you get two previews. Changes always go to the one that made the video.",
     "",
@@ -381,6 +387,26 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     }
     return later ? buttons.text("Later", `later:${id}`) : buttons;
   }
+
+  /** The caption named a style that can't be used. Nothing is guessed, and it's only started after a choice. */
+  async function askStyle(ctx: Context, job: Job, report: string, why: string): Promise<void> {
+    const fitting = listStyles(config.repoDir).filter(({ source }) => source.channel === job.channel);
+    const buttons = fitting.slice(0, 20).reduce((keyboard, { name }) => keyboard.text(name, `use-style:${job.id}:${name}`).row(), new InlineKeyboard());
+    const all = fitting.length > 0 ? `\n\nThese are saved for ${job.channel}:\n\n${fitting.map(({ name, about }) => `${name}\n${about}`).join("\n\n")}` : `\n\nNo style is saved for ${job.channel} yet.`;
+    await ctx.reply(`${report.slice(0, MAX_EDIT - 1500)}\n\n❓ ${why} Pick one below, or go on without.${all.slice(0, 1200)}`, { reply_markup: buttons.text("No saved style", `use-style:${job.id}:none`) });
+  }
+
+  bot.callbackQuery(/^use-style:(\d+):([a-z0-9-]+)$/, async (ctx) => {
+    const job = store.get(Number(ctx.match[1]));
+    const style = readStyle(config.repoDir, ctx.match[2]!);
+    const open = job?.status === "received" && (ctx.match[2] === "none" || style?.source.channel === job.channel);
+    if (open) {
+      store.setStyle(job.id, style?.name ?? null);
+      const text = ctx.callbackQuery.message?.text ?? job.slug;
+      await ctx.editMessageText(`${text.split("\n\n❓")[0]}\n\nStyle: ${style?.name ?? "none"}${job.engine === null ? `\n\n${WHO}` : ""}`, { reply_markup: startButtons(job) });
+    } else await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: open ? (style ? `Style: ${style.name}` : "No saved style") : "Not possible any more" });
+  });
 
   bot.callbackQuery(/^look:(\d+):([a-z]+)$/, async (ctx) => {
     const job = store.get(Number(ctx.match[1]));
@@ -859,7 +885,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     if (kind === "redo") buttons.text("Just redo it", `redo-now:${job.id}`);
     await ctx.reply(
       kind === "redo"
-        ? `I'll start ${job.slug} over with the same recording. What didn't you like, or what should it be instead?`
+        ? `I'll start ${job.slug} over with the same recording. What didn't you like, or what should it be instead?${job.style ? `\n\nIt's in the saved style ${job.style}. To keep that, add: style: ${job.style}` : ""}`
         : job.kind === "script"
           ? `What should I change in ${job.slug}?`
           : `What should I change in ${job.slug}? Times like 0:14 work.`,
@@ -1001,6 +1027,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         if (!(await dropRule(rule.id))) return ctx.reply("That rule is already gone.");
         return ctx.reply(`🗑 Removed:\n\n${rule.text}`);
       },
+      saveStyle: styles.save,
+      styles: (ctx) => styles.list(ctx),
+      showStyle: styles.show,
       findRepeat: (ctx, job, phrase, about) => findRepeat(ctx, job, phrase, about === null ? null : parsePhrase(`x ${about}`).about),
       explainCheck,
       noRoom,
@@ -1215,6 +1244,14 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       await ctx.reply(noSponsor(wish.unknown, job));
       return;
     }
+    const asked = job.kind === "video" ? askedStyle(config.repoDir, text) : { style: null, unknown: null };
+    const wrongStyle = noStyle(asked, job.channel);
+    if (wrongStyle) {
+      await styles.list(ctx, `${wrongStyle} So I haven't started anything for ${job.slug}. Send it again with one of these, or without "style:" if you didn't mean a saved style.`);
+      return;
+    }
+    // Another style is another film, so it starts over from the style's files.
+    if (asked.style && asked.style.name !== job.style) kind = "redo";
     if (store.requestVersion(job.id, kind, text)) {
       if (wish.sponsor !== undefined) store.setSponsor(job.id, wish.sponsor);
       const own = builderOf(job);
@@ -1223,12 +1260,17 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       enqueued(job.id);
       const { look, unknown } = job.kind === "video" && !from.style ? askedLook(text) : { look: null, unknown: null };
       const about = look ? ` In the ${look} look.` : unknown ? ` I don't know a look called "${unknown}", so it's passed on just as you wrote it. The looks are ${LOOKS.join(", ")}.` : "";
-      await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.${about}${making}`);
+      const inStyle = asked.style && kind === "redo" ? ` I'll start it over in the saved style ${asked.style.name}.` : "";
+      await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.${about}${inStyle}${making}`);
       return;
     }
     if (job.expects) store.expectNothing();
     await ctx.reply(whyNot(job, kind) ?? `${job.slug} can't be changed right now.`);
   }
+
+  /** Why a style can't be used for a channel, or null. */
+  const noStyle = ({ style, unknown }: { style: Style | null; unknown: string | null }, of: string): string | null =>
+    unknown ? `I don't have a saved style called "${unknown}".` : style && style.source.channel !== of ? `${style.name} is a style for ${style.source.channel} videos, and this one is for ${of}.` : null;
 
   /** Why some tags in feedback do nothing: a video stays with the builder that made it. */
   const staysWith = (tags: AskedBuilder, own: "claude" | "codex"): string[] => {
@@ -1346,7 +1388,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     const twin = job.twin_id === null ? undefined : store.get(job.twin_id);
     const head = [
       `${job.slug} v${version}`,
-      `${formatDuration(info.durationS)}, draft quality${extra}`,
+      `${formatDuration(info.durationS)}, draft quality${extra}${job.style ? `, style ${job.style}` : ""}`,
       made?.builder && made.model ? describeSettings({ builder: made.builder, model: made.model, effort: made.effort }) : `🤖 ${BUILDER_TITLES[builderOf(job)]}`,
       stepTimes(config.repoDir, job.slug, version),
       twin ? `⚖️ Compare with ${twin.slug}` : "",
@@ -1632,12 +1674,18 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       // What's written with the recording counts over what's written with the script file.
       const tags = askedBuilder([sent?.caption, ctx.message?.caption].filter(Boolean).join(" "));
       const { twin, problems, ...choice } = chooseBuilder(tags, builders);
-      const tagged = askedChannel(tags.text);
-      const from = channel(tagged.channel ?? (store.setting(NEXT_CHANNEL) || (script && scriptChannel(script)) || DEFAULT_CHANNEL));
+      const styled = askedStyle(config.repoDir, tags.text);
+      const inScript = !styled.style && !styled.unknown && sent ? styleInScript(config.repoDir, sent.text) : null;
+      if (inScript) Object.assign(styled, { style: inScript.style, text: [styled.text, inScript.more].filter(Boolean).join(", ") });
+      const tagged = askedChannel(styled.text);
+      const from = channel(tagged.channel ?? (store.setting(NEXT_CHANNEL) || (script && scriptChannel(script)) || styled.style?.source.channel || DEFAULT_CHANNEL));
+      const wrongStyle = noStyle(styled, from.name);
+      const style = wrongStyle ? null : styled.style;
       const wish = askedSponsor(tagged.text, from);
       // A channel with a style of its own has no looks, so there it's only a tag that has to go.
       const asked = from.style ? { text: /#look-/i.test(wish.text) ? askedLook(wish.text).text : wish.text, look: null, unknown: null } : askedLook(wish.text);
       if (from.style && asked.text !== wish.text && !wish.text.toLowerCase().includes(`#look-${from.style}`)) problems.push(`The ${from.name} channel only has the ${from.style} look, so I'm using that.`);
+      if (style && (asked.look || asked.unknown)) problems.push(`The saved style ${style.name} has a look of its own, so I'm not using the other one.`);
       const topic = asked.text || script?.title || parse(file.file_name ?? "").name;
       const videoId = script ? folderName(script.videoId) : "";
       const taken = (s: string) => store.slugTaken(s) || (script !== null && [`${from.films}/${s}`, scriptDir({ slug: s })].some((path) => existsSync(join(config.repoDir, path))));
@@ -1654,7 +1702,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         title: topic || "untitled",
         voiceover_path: voiceover,
         duration_s: info.durationS,
-        look: asked.look,
+        look: style ? null : asked.look,
+        style: style?.name ?? null,
         channel: from.name,
         sponsor: wish.sponsor ?? null,
         ...choice,
@@ -1669,16 +1718,18 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       const second = twin && settingsFor({ ...job, engine: "codex", model: twin.model }, undefined, builders);
       const about = [
         ...(from.name === DEFAULT_CHANNEL ? [] : [`Channel: ${from.name}`, ...(job.sponsor ? [`Sponsor: ${job.sponsor}`] : [])]),
+        ...(style ? [`Style: ${style.name}`] : []),
         ...(job.engine !== null ? [describeSettings(settingsFor(job, undefined, builders))] : job.effort ? [`Effort: ${job.effort}`] : []),
         ...(second ? [describeSettings(second), "⚖️ Both build it, one after the other. You check the transcript once."] : []),
       ];
       const pairing = !sent || !script ? (late ? `\n\n📄 ${late.name} came more than 10 minutes before this, so I haven't paired them. If they belong together, /cancel this one and send both again.` : "") : `\n\n📎 Paired with ${await aboutScript(sent, script, from)}${
         videoId && job.slug !== videoId ? `\n\nThere's already something called ${videoId}, so this one's folders are called ${job.slug}.` : ""
       }`;
-      const report = `${formatReport(job.slug, info, asked.look, about)}${pairing.slice(0, MAX_EDIT - 1000)}${wish.unknown ? `\n\n❓ ${noSponsor(wish.unknown, job)}` : ""}${problems.map((problem) => `\n\n❓ ${problem}`).join("")}`;
+      const report = `${formatReport(job.slug, info, job.look, about)}${pairing.slice(0, MAX_EDIT - 1000)}${wish.unknown ? `\n\n❓ ${noSponsor(wish.unknown, job)}` : ""}${problems.map((problem) => `\n\n❓ ${problem}`).join("")}`;
       const buttons = startButtons(job);
       const question = job.engine === null ? `\n\n${WHO}` : "";
-      if (!asked.unknown) await ctx.reply(report + question, { reply_markup: buttons });
+      if (wrongStyle) await askStyle(ctx, job, report, wrongStyle);
+      else if (!asked.unknown || style) await ctx.reply(report + question, { reply_markup: buttons });
       else {
         LOOKS.forEach((look, i) => (i % 4 === 0 ? buttons.row() : buttons).text(look, `look:${job.id}:${look}`));
         const usual = await defaultLook(config.repoDir);

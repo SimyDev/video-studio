@@ -13,7 +13,9 @@ import { createBot } from "../src/bot.ts";
 import { PYTHON, REPO } from "../src/command.ts";
 import { CodexEngine } from "../src/codex.ts";
 import { claudeArgs, claudeEnv, ClaudeEngine } from "../src/engine.ts";
+import { Assistant } from "../src/assistant.ts";
 import { JobStore } from "../src/jobs.ts";
+import { readStyle } from "../src/styles.ts";
 import { shortName } from "../src/names.ts";
 import type { Runner } from "../src/runner.ts";
 import { NasError } from "../src/nas.ts";
@@ -39,6 +41,19 @@ let store: JobStore;
 let bot: Bot;
 let runner: Runner;
 
+/** Stands in for the AI that describes a saved style. */
+const described: string[] = [];
+let describes = true;
+let describing: Bot;
+const describer = {
+  name: "claude",
+  async run({ prompt, access }: { prompt: string; access: string }) {
+    assert.equal(access, "none");
+    described.push(prompt);
+    if (!describes) throw new Error("usage limit");
+    return JSON.stringify({ about: "Test pictures on a soft wall.", best_use: "tests", colors: ["red: the bars"], fonts: ["Round"], layout: ["All in the middle"], animation: ["Nothing moves"], reuse: [{ file: "set.hpp", what: "the wall" }, { file: "made-up.py", what: "x" }], change: ["The title"] });
+  },
+};
 const transcripts = new Set<number>();
 const server = createServer(async (req, res) => {
   let raw = "";
@@ -166,7 +181,8 @@ before(async () => {
   cpSync(join(REPO, skill, "scripts"), join(repo, skill, "scripts"), { recursive: true });
   // A house film that renders with ffmpeg's test picture.
   const house = join(repo, "videos/_house");
-  for (const file of ["scene.hpp", "README.md", "notes.md"]) put(join(house, file), "house");
+  for (const file of ["scene.hpp", "README.md", "notes.md", "mitch.hpp", "brand.py", "lettering.py"]) put(join(house, file), "house");
+  cpSync(join(REPO, "channels"), join(repo, "channels"), { recursive: true });
   put(join(house, "film.py"), "SIZE = (1080, 1920)\nSTYLES = ['clay']\n");
   put(join(house, "kit.py"), "import film\n");
   put(join(house, "export.py"),
@@ -198,6 +214,9 @@ before(async () => {
   const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, mediaDir: media, dbPath, repoDir: repo, nasPath: nas, warnFreeGb: 0, minFreeGb: 0 };
   ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas, nasTypes, { codex: new CodexEngine(repo) })));
   await bot.init();
+  // The same bot, with an AI that can describe a style.
+  describing = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas, nasTypes), undefined, new Assistant(describer)).bot;
+  await describing.init();
 });
 
 after(() => {
@@ -951,6 +970,140 @@ test("#compare: one transcript, two videos, each with its own feedback", async (
   assert.equal(git("status", "--porcelain", "--", "videos/2026-12-15_both", `videos/${twin.slug}`, "memory"), "");
 });
 
+test("a style is saved from a finished version, used for another video, and deleted after a question", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const photos = () => calls.filter((c) => c.method === "sendPhoto").map((c) => c.body.raw as string);
+  const saves = async (text: string) => {
+    const before = photos().length;
+    await command(text);
+    await until(() => photos().length > before);
+    return photos().at(-1)!;
+  };
+  const buttons = (body: any) => (body.reply_markup.inline_keyboard.flat() as any[]).map((b) => b.callback_data as string);
+  const lastMessage = () => calls.filter((c) => c.method === "sendMessage").at(-1)!.body;
+
+  const id = await finished("wall");
+  const film = inRepo("videos/2026-12-15_wall");
+  put(join(film, "set.hpp"), "the wall");
+  git("add", "videos");
+  git("commit", "-qm", "wall");
+  store.db.prepare("UPDATE versions SET git_commit = ? WHERE job_id = ?").run(git("rev-parse", "--short", "HEAD"), id);
+  put(join(film, "set.hpp"), "half of the next version");
+
+  const usual = bot;
+  bot = describing;
+  // Names, and videos that aren't there.
+  for (const [text, answer] of [
+    ["/savestyle", /What should I call it/], ["/savestyle Soft_Wall", /lowercase letters, numbers and dashes/], ["/savestyle ../x", /lowercase/], ["/savestyle clay", /already means something else/],
+    ["/savestyle soft-wall nothing", /No finished video matches "nothing"/], ["/savestyle soft-wall wall v7", /has no v7 that I can save\. It has v1/], ["/styles", /No styles are saved yet/],
+  ] as const) {
+    await command(text);
+    assert.match(sent().at(-1)!, answer, text);
+  }
+  assert.ok(!existsSync(inRepo("styles")));
+
+  // Without a video it's the newest one. The picture goes out with what was saved.
+  const photo = await saves("/savestyle soft-wall");
+  assert.match(photo, /✅ Saved, with the code that makes the look: set\.hpp, film\.py/);
+  assert.match(photo, /Test pictures on a soft wall\.[^]*Best for: tests[^]*Channel: tech[^]*From: 2026-12-15_wall v1, made by Claude/);
+  const folder = inRepo("styles/soft-wall");
+  assert.deepEqual(readdirSync(folder).sort(), ["STYLE.md", "files", "preview.png", "source.json"]);
+  assert.equal(readFileSync(join(folder, "files/set.hpp"), "utf8"), "the wall", "the finished version, not the work on the next one");
+  assert.ok(["voice", "out", "notes.md", "README.md"].every((name) => !existsSync(join(folder, "files", name))));
+  const guide = readFileSync(join(folder, "STYLE.md"), "utf8");
+  assert.match(guide, /^# soft-wall\n\nTest pictures[^]*\*\*Colors:\*\* fixed[^]*## Reuse these files\n- `set\.hpp`: the wall\n- `film\.py`\n/);
+  assert.ok(!guide.includes("made-up.py"));
+  assert.equal(readStyle(repo, "soft-wall")!.source.version, 1);
+  assert.match(described.at(-1)!, /<file name="film\.py">[^]*<file name="set\.hpp">\nthe wall/);
+  assert.equal(git("status", "--porcelain", "--", "styles"), "");
+  git("checkout", "--", "videos");
+
+  // Again: it asks first, and nothing changes until then. Without the AI it's saved too.
+  await command("/savestyle soft-wall wall");
+  assert.match(lastMessage().text, /already a style called soft-wall[^]*Replace it with the look of 2026-12-15_wall v1\?/);
+  assert.deepEqual(buttons(lastMessage()), ["style-save:soft-wall", "style-keep"]);
+  assert.equal(readFileSync(join(folder, "STYLE.md"), "utf8"), guide);
+  describes = false;
+  const before = photos().length;
+  await tap("style-save:soft-wall");
+  await tap("style-save:soft-wall"); // a double tap
+  await until(() => photos().length > before);
+  assert.match(photos().at(-1)!, /couldn't write the description/);
+  describes = true;
+  await saves("/savestyle other-wall wall");
+  bot = usual;
+
+  // Seeing them.
+  await command("/styles");
+  assert.match(lastMessage().text, /other-wall \(tech\)\nTest pictures[^]*soft-wall \(tech\)/);
+  assert.deepEqual(buttons(lastMessage()), ["style-show:other-wall", "style-show:soft-wall"]);
+  assert.match(await saves("/style other"), /other-wall[^]*To use it: style: other-wall/);
+  await command("/style nope");
+  assert.match(lastMessage().text, /don't have a style called "nope"[^]*soft-wall/);
+  await tap("style-colors:soft-wall:open");
+  assert.equal(readStyle(repo, "soft-wall")!.openColors, true);
+
+  // A new video in it starts from its files, with the house film's Mitch and captions. Both builders.
+  put(inRepo("styles/soft-wall/files/mitch.hpp"), "an old Mitch");
+  git("commit", "-qam", "old mitch");
+  const build = async (topic: string, codex: boolean) => {
+    writeFileSync(join(root, "codex-mode"), "ok");
+    const made = add(topic);
+    store.setStyle(made, "soft-wall");
+    await tap(`start:${made}:${codex ? "codex" : "claude"}`);
+    await until(() => job(made).status === "awaiting_transcript");
+    await tap(`transcript-ok:${made}`);
+    await until(() => job(made).status === "awaiting_review");
+    const path = inRepo(`videos/2026-12-15_${topic}`);
+    assert.equal(readFileSync(join(path, "set.hpp"), "utf8"), "the wall");
+    assert.equal(readFileSync(join(path, "mitch.hpp"), "utf8"), "house");
+    assert.match(readFileSync(join(path, "notes.md"), "utf8"), /saved style soft-wall/);
+    return { made, prompt: codex ? codexRuns().at(-1)!.args.at(-1)! : runs().at(-1)!.args[1]! };
+  };
+  const byClaude = await build("styled", false);
+  assert.match(byClaude.prompt, /saved style `soft-wall`\. Read `styles\/soft-wall\/STYLE\.md`[^]*Its colors are open[^]*--from videos\/_house --style soft-wall`/);
+  assert.ok(!byClaude.prompt.includes("Look idea") && !byClaude.prompt.includes("I didn't set a look"));
+  assert.match((await build("styled2", true)).prompt, /the bot made it from the saved style `styles\/soft-wall`/);
+  assert.match(calls.findLast((c) => c.method === "sendVideo")!.body.raw, /draft quality, style soft-wall/);
+
+  // Feedback: a change keeps to the style, an unknown one starts nothing, and another one starts over.
+  const { made } = byClaude;
+  const next = async (text: string, version: number) => {
+    await reply(messages(made)[0]!, text);
+    await until(() => job(made).status === "awaiting_review" && job(made).current_version === version);
+    return runs().at(-1)!.args[1]!;
+  };
+  assert.match(await next("make it blue", 2), /This film is in my saved style `soft-wall`[^]*Change that and leave everything else/);
+  await reply(messages(made)[0]!, "style: nope");
+  assert.match(sent().at(-1)!, /don't have a saved style called "nope"\. So I haven't started anything[^]*other-wall/);
+  assert.equal(job(made).status, "awaiting_review");
+  const over = await next("style: other-wall, in red", 3);
+  assert.match(over, /by starting over[^]*plan the film in the saved style below[^]*saved style `other-wall`[^]*Its colors stay as they are, unless I name others[^]*--style other-wall --redo`/);
+  assert.ok(!over.includes("clearly different film"));
+  assert.equal(job(made).style, "other-wall");
+  // Starting over without naming it means something new.
+  await tap(`redo:${made}`);
+  assert.match(sent().at(-1)!, /It's in the saved style other-wall\. To keep that, add: style: other-wall/);
+  await tap(`redo-now:${made}`);
+  await until(() => job(made).status === "awaiting_review" && job(made).current_version === 4);
+  assert.match(runs().at(-1)!.args[1]!, /clearly different film/);
+  assert.equal(job(made).style, null);
+
+  // Only the owner.
+  await bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from: { id: 7, is_bot: false, first_name: "y" }, text: "/deletestyle soft-wall", entities: [{ type: "bot_command", offset: 0, length: 12 }] } } as any);
+  assert.match(sent().at(-1)!, /Only the owner/);
+
+  // Deleting asks first, and says what's still being made in it.
+  await command("/deletestyle soft-wall");
+  assert.match(lastMessage().text, /Delete the style soft-wall\?[^]*made in this style: 2026-12-15_styled2/);
+  assert.ok(existsSync(folder));
+  await tap("style-delete:soft-wall");
+  assert.ok(!existsSync(folder));
+  assert.match(sent().at(-1)!, /Deleted the style soft-wall/);
+  assert.ok(existsSync(inRepo("videos/2026-12-15_styled2/set.hpp")));
+  assert.equal(git("status", "--porcelain"), "");
+});
+
 test("an older jobs database is brought up to date", async () => {
   const path = join(root, "old.db");
   const { default: Database } = await import("better-sqlite3");
@@ -958,7 +1111,7 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("ALTER TABLE jobs DROP COLUMN twin_id; ALTER TABLE jobs DROP COLUMN compare; ALTER TABLE jobs DROP COLUMN model; ALTER TABLE jobs DROP COLUMN effort; ALTER TABLE versions DROP COLUMN builder; ALTER TABLE versions DROP COLUMN model; ALTER TABLE versions DROP COLUMN effort; DROP TABLE library; DROP TABLE chat; DROP TABLE asks; ALTER TABLE jobs DROP COLUMN channel; ALTER TABLE jobs DROP COLUMN script; ALTER TABLE jobs DROP COLUMN sponsor; ALTER TABLE jobs DROP COLUMN archived_path; ALTER TABLE jobs DROP COLUMN archived_version; ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("ALTER TABLE jobs DROP COLUMN twin_id; ALTER TABLE jobs DROP COLUMN compare; ALTER TABLE jobs DROP COLUMN model; ALTER TABLE jobs DROP COLUMN effort; ALTER TABLE versions DROP COLUMN builder; ALTER TABLE versions DROP COLUMN model; ALTER TABLE versions DROP COLUMN effort; DROP TABLE library; DROP TABLE chat; DROP TABLE asks; ALTER TABLE jobs DROP COLUMN channel; ALTER TABLE jobs DROP COLUMN script; ALTER TABLE jobs DROP COLUMN sponsor; ALTER TABLE jobs DROP COLUMN archived_path; ALTER TABLE jobs DROP COLUMN archived_version; ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN style; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
   const { transcript_ok, expects, request, kind, channel } = upgraded.get(1)!;

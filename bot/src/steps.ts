@@ -25,6 +25,7 @@ import { giveFixes, giveStats, NeedsCheck, planKeys, planText, readScript, scrip
 import {
   apiKey, checkStats, ensureStats, fetchStats, markUnchecked, NeedsAnswer, readStats, saidNumbers, sourceNames, statsCheckIsOn, takeInFiles, uncheckedFile,
 } from "./stats.ts";
+import { askedStyle, readStyle, type Style, STYLES } from "./styles.ts";
 import { timed } from "./timings.ts";
 import { readWords, transcriptText } from "./transcript.ts";
 import { splitOff } from "./twin.ts";
@@ -302,17 +303,29 @@ export function createSteps(
   }
 
   /** Does what Claude does itself with start_film.py. Only once: after that, the work in the folder counts. */
-  async function startFilm(job: Job, house: string, signal: AbortSignal): Promise<void> {
+  async function startFilm(job: Job, house: string, style: Style | null, signal: AbortSignal): Promise<void> {
     const request = requestOf(job);
     const exists = existsSync(join(filmDir(job), "film.py"));
     if (request ? request.kind === "change" || request.started : exists) return;
-    await runCommand(PYTHON, [join(repo, "bot/python/start_film.py"), job.slug, "--take", takeOf(job), "--from", house, ...(request ? ["--redo"] : [])], { cwd: repo, signal });
+    await runCommand(PYTHON, [join(repo, "bot/python/start_film.py"), job.slug, "--take", takeOf(job), "--from", house, ...(style ? ["--style", style.name] : []), ...(request ? ["--redo"] : [])], { cwd: repo, signal });
+  }
+
+  /** The saved style for the next version. A redo only has one if it names it: without it, starting over means something new. */
+  function styleOf(job: Job): Style | null {
+    const request = requestOf(job);
+    const name = request?.kind === "redo" ? (askedStyle(repo, request.text).style?.name ?? askedStyle(repo, request.text).unknown) : job.style;
+    if (!name) return null;
+    const style = readStyle(repo, name);
+    // A change goes on with the film as it is.
+    if (!style && request?.kind !== "change") throw new Error(`the saved style ${name} is gone from ${STYLES}/. Save it again, or start the video without it.`);
+    return style;
   }
 
   const building: Step = {
     status: "building",
     done: versionMade,
     async run(job, signal, outbox) {
+      const style = styleOf(job);
       if (job.compare) {
         const twin = await splitOff(store, repo, job, settingsOf);
         await outbox.split(job.id, twin.id);
@@ -332,17 +345,18 @@ export function createSteps(
           if (own) {
             await markUnchecked(repo, job, unchecked); // again, because going back to an older version brings its data folder back too
             await ensureStats(repo, job);
-            const task = { ...plain, look: null, house: houseOf(from), defaultLook: from.style!, plan, unchecked, byCodex };
-            if (byCodex) await startFilm(job, task.house, signal);
+            const task = { ...plain, look: null, house: houseOf(from), style, defaultLook: from.style!, plan, unchecked, byCodex };
+            if (byCodex) await startFilm(job, task.house, style, signal);
             if (task.request?.kind === "change") return changePrompt(task);
             const transcript = transcriptText(await readWords(takeOf(job)));
             return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
           }
           const asked = askedLook(plain.request?.text ?? "").look;
           const look = asked ?? job.look;
+          // A saved style brings its own look.
           // The AI sees the house films read-only, so a new look's has to be there before it starts.
-          const task = { ...plain, look, house: await houseFilm(repo, look, signal), defaultLook: await defaultLook(repo), plan, byCodex };
-          if (byCodex) await startFilm(job, task.house, signal);
+          const task = { ...plain, look, house: await houseFilm(repo, style ? null : look, signal), style, defaultLook: await defaultLook(repo), plan, byCodex };
+          if (byCodex) await startFilm(job, task.house, style, signal);
           if (task.request?.kind === "change") return changePrompt({ ...task, look: asked });
           const transcript = transcriptText(await readWords(takeOf(job)));
           return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
@@ -351,6 +365,7 @@ export function createSteps(
       });
       const look = await filmLook(filmDir(job));
       if (look) store.setLook(job.id, look);
+      store.setStyle(job.id, style?.name ?? null);
     },
   };
 

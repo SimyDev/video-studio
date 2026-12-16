@@ -14,6 +14,7 @@ import { scriptPath } from "./prompts.ts";
 import { bringBack } from "./reopen.ts";
 import { parsePost, parseScript } from "./script.ts";
 import { label } from "./status.ts";
+import { listStyles } from "./styles.ts";
 
 /** What the bot can already do, with the same code as its commands and buttons. */
 export interface Skills {
@@ -40,6 +41,10 @@ export interface Skills {
   lessons(ctx: Context, job: Job): Promise<unknown>;
   removeRule(ctx: Context, rule: Rule): Promise<unknown>;
   noRoom(ctx: Context, job?: Job): Promise<boolean>;
+  /** Asks for a name if there's none. Without a job it's the newest video. */
+  saveStyle(ctx: Context, name: string | null, job?: Job, version?: number | null): Promise<unknown>;
+  styles(ctx: Context): Promise<unknown>;
+  showStyle(ctx: Context, name: string): Promise<unknown>;
   /** Shows again what a job is waiting for an answer to. */
   sendResult(job: Job): Promise<unknown>;
   sendPreview(job: Job, path: string, version: number): Promise<unknown>;
@@ -87,6 +92,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
     reopen: (job) => job.kind === "video" && made(job),
     lessons: (job) => job.status === "archived",
     send: (job) => made(job),
+    save_style: (job) => job.kind === "video" && made(job),
     show: () => true,
   };
 
@@ -127,7 +133,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
       let choice: Choice;
       const rules = await allRules();
       try {
-        choice = await assistant.choose(text, { lines, rules: rules.map((rule) => rule.text), ...(checking && { checking: checking.slug }) });
+        choice = await assistant.choose(text, { lines, rules: rules.map((rule) => rule.text), styles: listStyles(repo).map(({ name, about, source }) => `${name} (${source.channel}): ${about}`), ...(checking && { checking: checking.slug }) });
       } catch (error) {
         skills.logError(error);
         await ctx.reply(`I couldn't work out what you mean, because Claude didn't answer:\n\n${skills.describe(error).slice(0, 400)}\n\nThe commands still work: /help`);
@@ -172,6 +178,11 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
         if (!rule) return skills.rules(ctx); // each one comes with its own Remove button
         return confirm(ctx, { ...choice, rule_id: rule.id }, null, `I'll remove this rule, so future videos won't follow it any more:\n${rule.text}`);
       }
+      case "styles": return skills.styles(ctx);
+      case "show_style": return skills.showStyle(ctx, choice.style ?? "");
+      case "save_style":
+        if (!choice.slug && !choice.words && !choice.from && !choice.to) return skills.saveStyle(ctx, choice.style, undefined, choice.version);
+        break;
       case "find": return find(ctx, choice);
       case "answer": return answer(ctx, choice);
       case "repeat": {
@@ -206,7 +217,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
     if (found.jobs.length === 0) return ctx.reply(nothing(choice));
     if (found.jobs.length === 1 && found.sure) return perform(ctx, choice, found.jobs[0]!);
     const ask = store.addAsk(JSON.stringify(choice), null, "");
-    const verb = { go: "start", cancel: "cancel", change: "change", redo: "do over", approve: "approve", reopen: "reopen", lessons: "look at", send: "send", show: "look in" }[choice.action as string];
+    const verb = { go: "start", cancel: "cancel", change: "change", redo: "do over", approve: "approve", reopen: "reopen", lessons: "look at", send: "send", show: "look in", save_style: "save the look of" }[choice.action as string];
     const more = found.jobs.length > MAX_BUTTONS ? ` These are the ${MAX_BUTTONS} closest of ${found.jobs.length}.` : "";
     return ctx.reply(`${found.sure ? `Which one should I ${verb}?` : `I'm not sure which one you mean. Should I ${verb} one of these?`}${more}`, {
       reply_markup: list(found.jobs, (job) => `pick:${ask}:${job.id}`),
@@ -229,7 +240,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
   function nothing(choice: Choice): string {
     const possible = {
       go: "that can be started", cancel: "that can be cancelled", approve: "with a preview to approve", lessons: "that's finished",
-      change: "with a finished version", redo: "with a finished version", reopen: "with a finished version", send: "with something to send",
+      change: "with a finished version", redo: "with a finished version", reopen: "with a finished version", save_style: "with a finished version", send: "with something to send",
     }[choice.action as string];
     // Found, but not something this action is possible for.
     const others = library.search(choice).jobs.slice(0, 3);
@@ -278,6 +289,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
     note([job]);
     if (choice.action === "send") return send(ctx, job);
     if (choice.action === "show") return show(ctx, job, choice.part);
+    if (choice.action === "save_style") return skills.saveStyle(ctx, choice.style, job, choice.version);
     if (choice.action === "go" && WAITING.includes(job.status)) return skills.sendResult(job);
     if (!TO_CONFIRM.includes(choice.action)) throw new Error(`${choice.action} isn't something to do with a video`);
     if (!can[choice.action]!(job)) return ctx.reply(`${name} is ${label(job.status)} now, so that's no longer possible.`);
@@ -288,7 +300,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
       action = "change"; // a script has no recording to start over from
       wish = ["Start over with a new version of the whole script.", wish].join(" ").trim();
     }
-    const plan: Choice = { ...choice, action, text: wish || null, new_look: null };
+    const plan: Choice = { ...choice, action, text: wish || null, new_look: null, style: null };
     const next = `v${job.current_version + 1}`;
     const pass = wish ? `\n\nWhat I'll pass on:\n${wish}` : "";
     const archived = job.nas_path !== null;

@@ -123,6 +123,12 @@ async function record(caption?: string): Promise<Job> {
   return newest();
 }
 
+/** The recording, with word times next to it. */
+function takeWithWords({ voiceover_path: path }: Job): string {
+  writeFileSync(path.replace(/\.\w+$/, ".words.json"), "[]");
+  return path;
+}
+
 before(async () => {
   for (const path of ["bot/python", "channels", "videos/sports/_house"]) {
     cpSync(join(REPO, path), join(repo, path), { recursive: true, filter: (from) => !/\/(out|review|voice|__pycache__|clean\.py)$/.test(from) });
@@ -247,6 +253,32 @@ test("a sports video: asks for its stats, shows them with the preview, and goes 
   assert.ok(!existsSync(join(nas, slug.slice(0, 7))), "nothing lands between the tech videos");
   assert.match(readFileSync(join(repo, "videos/sports/index.md"), "utf8"), new RegExp(`${slug} · sports-data · points`));
   assert.equal(readFileSync(join(repo, "videos/index.md"), "utf8"), "# Videos\n");
+});
+
+test("a saved style in a caption picks the channel, and one that isn't there gets a question", async () => {
+  cpSync(join(REPO, "styles/sports-pixel-arcade"), join(repo, "styles/sports-pixel-arcade"), { recursive: true });
+  const last = () => calls.filter((c) => c.method === "sendMessage").at(-1)!.body;
+  const data = () => (last().reply_markup.inline_keyboard.flat() as any[]).map((b) => b.callback_data as string);
+  const video = await record("Bears playoff odds, style: sports-pixel-arcade, in navy and orange");
+  assert.deepEqual([video.channel, video.style, video.title], ["sports", "sports-pixel-arcade", "Bears playoff odds, in navy and orange"]);
+  assert.match(last().text, /Channel: sports\nStyle: sports-pixel-arcade/);
+  // Its film starts from the style's files, and passes the check that nothing of the kit was changed.
+  execFileSync(PYTHON, ["bot/python/start_film.py", "arcade-test", "--take", takeWithWords(video), "--from", "videos/sports/_house", "--style", "sports-pixel-arcade"], { cwd: repo });
+  assert.ok(existsSync(join(repo, "videos/sports/arcade-test/arcade.py")) && !existsSync(join(repo, "videos/sports/arcade-test/data")));
+  assert.throws(() => execFileSync(PYTHON, ["bot/python/start_film.py", "x", "--take", takeWithWords(video), "--style", "sports-pixel-arcade"], { cwd: repo, stdio: "pipe" }), /is a style for sports videos/);
+  rmSync(join(repo, "videos/sports/arcade-test"), { recursive: true });
+
+  const unknown = await record("#sports who leads, style: pixel-arcad");
+  assert.equal(unknown.style, null);
+  assert.match(last().text, /don't have a saved style called "pixel-arcad"\. Pick one below[^]*sports-pixel-arcade\nA side-scrolling/);
+  assert.deepEqual(data(), [`use-style:${unknown.id}:sports-pixel-arcade`, `use-style:${unknown.id}:none`], "nothing starts before a choice");
+  await tap(`use-style:${unknown.id}:sports-pixel-arcade`);
+  assert.equal(newest().style, "sports-pixel-arcade");
+  const tech = await record("#tech how apps work, style: sports-pixel-arcade");
+  assert.equal(tech.style, null);
+  assert.match(last().text, /is a style for sports videos, and this one is for tech[^]*No style is saved for tech yet/);
+  for (const { id } of [video, unknown, tech]) store.transition(id, ["received"], "abandoned");
+  rmSync(join(repo, "styles"), { recursive: true });
 });
 
 test("a film that changes its own checks, or drops the sponsor, isn't rendered", async (t) => {

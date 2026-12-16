@@ -118,6 +118,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 ├── .claude/skills/3d-animated-video/   ← the film kit (skill, starter, examples)
 ├── channels/                   ← one settings file per channel: tech.json, sports.json
 ├── logs/timings.csv            ← how long each step took (gitignored)
+├── styles/<name>/              ← a saved style: STYLE.md, preview.png, source.json, files/
 ├── data/<video-id>/            ← from a script file: stats.json and script.json
 ├── memory/
 │   ├── channel.md              ← what the channel is
@@ -165,6 +166,20 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
   the default one, and commits it. It doesn't make them ahead of time.
 - The look of each approved video is recorded in `videos/index.md`, to compare how they perform.
 
+## Saved styles
+- A style is the look of a finished video, kept in `styles/<name>/` (in git, with its one small preview picture) so any later video can have it.
+  What's in it and how to build with it is in `AGENTS.md`, for both builders. The folders are the only list: nothing else names them.
+- **Saving:** `/savestyle <name> [video] [v4]`. Without a video it's the newest one. The code comes from the version's commit, so work that's going on
+  isn't in it. Recordings, stats and renders stay out. The bot fills in the colors and the file list, takes the fullest of 12 frames as the picture, and the
+  AI (Sonnet, no tools) describes the rest from the code. If the AI fails it's saved anyway, and the bot says so.
+- Names have lowercase letters, numbers and dashes. An existing name is only replaced, and a style only deleted, after a button.
+- `/styles` lists them, `/style <name>` shows one with its picture, and `/deletestyle <name>` removes it (git keeps it). Plain messages can save, list and show.
+- The colors stay as they are, or are open for every video. A button under the style changes that.
+- **Using one:** `style: <name>` or `#style-<name>` in the caption, a `Style: <name>` line in the script file, or the same in feedback. Another style than the
+  film has makes it a redo. A redo without one gets a new look. The style's channel is used if I name no other.
+- A name that doesn't exist, or a style of the other channel, is never guessed: the bot shows the list, and nothing starts until I pick.
+- `bot/src/styles.ts` (the folders), `stylebot.ts` (the commands), `start_film.py --style`. Builders can read `styles/`, not change it.
+
 ## Job states
 `received → queued → aligning → awaiting_transcript → queued → building → rendering_preview → awaiting_review`
 `→ (queued → building → …) → approved → rendering_final → archiving → learning → archived`
@@ -180,7 +195,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 
 Minimum tables:
 - `jobs`: id, slug, title, status, created_at, updated_at, voiceover_path, duration_s,
-  engine, model, effort, compare, twin_id, session_id, current_version, preview_message_ids, nas_path, look, channel, sponsor, script, archived_path, archived_version, error
+  engine, model, effort, compare, twin_id, session_id, current_version, preview_message_ids, nas_path, look, style, channel, sponsor, script, archived_path, archived_version, error
 - `versions`: job_id, version, kind (initial | change | redo), feedback_text, git_commit,
   preview_path, created_at
 
@@ -196,6 +211,7 @@ Minimum tables:
   Map messages to jobs using `preview_message_ids`.
 - Commands: `/help`, `/script <topic>`, `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel` (the running
   job) or `/cancel <slug>`, `/disk` (free space), and one per channel: `/sports [video]`, `/tech [video]`.
+  `/savestyle`, `/styles`, `/style` and `/deletestyle`: see "Saved styles".
 - **Plain messages:** anything that isn't a command, a file or a reply goes to a fast model (Haiku 5.5)
   with my last few messages. It has no tools and can only return JSON: one of the bot's actions, and which
   video it's about. The bot's own code does the rest.
@@ -393,3 +409,5 @@ Not secret, but also there: `BUILDER`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `CODEX_M
     *Test: `videos/_scripts/sports-test-script.md` and a recording of it, in one album.*
 15. **AI builders:** Codex (GPT-6.3 Astra) next to Claude, tags per video, `#compare`, labels on previews and timings.
     *Test: one video with `#compare`, then a change to each of the two.*
+16. **Saved styles:** see "Saved styles" above.
+    *Test: `/savestyle <name>` on a finished video, then a new recording with `style: <name>` in the caption.*
