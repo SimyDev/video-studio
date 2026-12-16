@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { addCut, addTakes, clock, type Cut, numberOf, type Plan } from "../src/cleaned.ts";
+import { addCut, addStutters, addTakes, clock, type Cut, numberOf, type Plan } from "../src/cleaned.ts";
 import { REPO } from "../src/command.ts";
 import { loadConfig } from "../src/config.ts";
 import { askedLook, LOOKS, recordLook } from "../src/looks.ts";
@@ -109,6 +109,33 @@ test("the stats check, switched by a message", () => {
   for (const text of ["turn off the stats check", "Turn the stats check off please", "stop checking the stats", "disable stats checking"]) assert.equal(parseStatsSwitch(text), "off", text);
   for (const text of ["turn the stats check back on", "enable the stats check"]) assert.equal(parseStatsSwitch(text), "on", text);
   for (const text of ["7-6, nfl.com", "is the stats check on?", "check the stats on screen at 0:12", "don't turn the stats check off", "turn the music off"]) assert.equal(parseStatsSwitch(text), null, text);
+});
+
+test("stutters in a plan: what was stuttered goes, and the word itself always stays", () => {
+  const word = (text: string, start: number, end: number, cut?: number) => ({ word: text, start, end, ...(cut && { cut }) });
+  const plan = (words: Plan["words"], cuts: Cut[] = []): Plan => ({ length: 20, shorten_pauses: true, kept: [], pauses: [], cuts, words });
+  const stutter = (start: number, end: number, words: Plan["words"] = [], next: Plan["words"][number] | null = null, cut = true) => ({ kind: "stutter" as const, start, end, cut, words, next });
+  const left = (p: Plan) => p.words.filter((w) => w.cut === undefined).map((w) => [w.word, w.start, w.end]);
+
+  // The transcript has "we" once, at the time of "w- we". The word moves to after the cut.
+  const tidied = plan([word("so", 1, 1.2), word("we", 1.3, 1.8), word("go", 1.8, 2)]);
+  assert.deepEqual(addStutters(tidied, [stutter(1.3, 1.5, [word("w-", 1.3, 1.5)], word("we", 1.5, 1.8))]).map((c) => c.text), ["w-"]);
+  assert.deepEqual(left(tidied), [["so", 1, 1.2], ["we", 1.5, 1.8], ["go", 1.8, 2]]);
+  // It has both: only the first one goes.
+  const both = plan([word("the", 1, 1.2), word("the", 1.3, 1.5), word("store", 1.5, 2)]);
+  addStutters(both, [stutter(1, 1.3, [word("the", 1, 1.2)], word("the", 1.3, 1.5))]);
+  assert.deepEqual(left(both).map(([w]) => w), ["the", "store"]);
+  // Found by its sound only, in the middle of a word that the transcript has once.
+  for (const [from, to] of [[1.1, 1.3], [1.5, 1.7], [1.3, 1.6]] as const) {
+    const once = plan([word("how", 0.5, 0.9), word("fast", 1, 1.8), word("they", 1.8, 2)]);
+    assert.equal(addStutters(once, [stutter(from, to, [], null, false)]).length, 1);
+    assert.deepEqual(left(once).map(([w]) => w), ["how", "fast", "they"], `${from}`);
+    assert.ok(left(once).every(([, a, b]) => b! > a!));
+  }
+  // What the owner decided about stays.
+  const kept = plan([word("that", 1, 1.2, 1), word("that", 1.2, 1.5)], [{ id: 1, kind: "repeat", start: 1, end: 1.2, text: "that", cut: false }]);
+  assert.deepEqual(addStutters(kept, [stutter(1, 1.2, [word("that", 1, 1.2)], word("that", 1.2, 1.5))]), []);
+  assert.equal(kept.cuts[0]!.cut, false);
 });
 
 test("new cuts in a plan: the words go with them, and cuts never overlap", () => {

@@ -367,6 +367,10 @@ Not secret, but also there: `BUILDER`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `CODEX_M
       be kept, and I can always use my original instead. The list is in order of time.
     - **Find a repeat:** I send a phrase, and roughly when if I know. `clean.py takes` listens again (10 s around it, or to
       everything), cuts every take but the last, and the list is sent again. If the next time is more than 15 s later, it's only offered.
+    - **Find stutters:** Whisper tidies up short stutters ("w- we") when it listens at normal speed. `clean.py stutters` listens to
+      what's left in `take.wav` once more: slowed down to 75%, in overlapping parts of 8 s, with a prompt full of stutters. It also
+      compares the sound with itself, which finds a sound that's made twice without any words. It's cut if it was found two ways, and
+      otherwise only offered. What's in the list already stays as I left it. It takes about as long as the take.
     - **`cut 0:47–0:48`** cuts that part, also with tenths of a second. Times are in my original recording.
     - **Whisper** listens in pieces, split at pauses, with `condition_on_previous_text=False`: what it heard before makes it skip
       repeats. My caption and the glossary only give the spelling of names, because Whisper can write the hint itself into the text.

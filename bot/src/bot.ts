@@ -7,7 +7,7 @@ import { askedBuilder, type AskedBuilder, BUILDER_TITLES, type BuilderName, buil
 import { askedChannel, askedSponsor, channel, channelNames, channelOf, channels, DEFAULT_CHANNEL, filmPath } from "./channels.ts";
 import type { Config } from "./config.ts";
 import {
-  addCut, addTakes, clean, cleanTake, clock, describePlan, findTakes, listeningCopies, markedTranscript, numberOf, type Plan, quote, readPlan, replaceWords, saveWords, splitMarked, spokenWords, writePlan,
+  addCut, addStutters, addTakes, clean, cleanTake, clock, type Cut, describePlan, findStutters, findTakes, listeningCopies, markedTranscript, numberOf, type Plan, quote, readPlan, replaceWords, saveWords, splitMarked, spokenWords, writePlan,
 } from "./cleaned.ts";
 import { CANCELLABLE, type CheckItem, type Job, type JobStatus, type JobStore, type Request, RUNNING, STARTABLE, takeOf, WAITING } from "./jobs.ts";
 import { LoginError } from "./engine.ts";
@@ -217,7 +217,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     "Or just write what you want, like: what was that video about restaurants? Send me yesterday's video. Do the DoorDash one over with more color.",
     "I ask before I do anything slow, costly or permanent.",
     "",
-    "While you check a transcript: Find a repeat looks for a phrase you said twice, and cut 0:47–0:48 cuts that part. Times are in your original recording.",
+    "While you check a transcript: Find stutters listens again, slowed down, for stutters I missed. Find a repeat looks for a phrase you said twice, and cut 0:47–0:48 cuts that part. Times are in your original recording.",
     "To change a video or script, reply to it and say what you want.",
     "",
     ...commands.map(({ name, args, does }) => `/${name}${args ? ` ${args}` : ""}: ${does}`),
@@ -469,6 +469,57 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await ctx.reply("What did you say more than once? Send me the words, and roughly when if you know, like:\n\nand it ends 0:47\n\nWith a time I listen 10 seconds around it, which is quick. Without one I listen to the whole recording. Times are in your original recording.");
   });
 
+  /** Jobs that are being listened to again. */
+  const listening = new Set<number>();
+  bot.callbackQuery(/^stutters:(\d+)$/, async (ctx) => {
+    const open = await openPlan(ctx, Number(ctx.match[1]));
+    if (!open) return;
+    const { job, plan } = open;
+    if (listening.has(job.id)) return void (await ctx.answerCallbackQuery({ text: "I'm still listening" }));
+    await ctx.answerCallbackQuery();
+    if (!job.take_path) return void (await ctx.reply(noCuts(job)));
+    listening.add(job.id);
+    void rescan(ctx, job, plan)
+      .catch(async (error) => {
+        logError(config, error);
+        await ctx.reply(`I couldn't listen for stutters: ${describe(config, error).slice(0, 400)}`, { reply_markup: new InlineKeyboard().text("Try again", `stutters:${job.id}`) }).catch((e) => logError(config, e));
+      })
+      .finally(() => listening.delete(job.id));
+  });
+
+  /** Listens once more to what's left after the cuts. The bot goes on in the meantime. */
+  async function rescan(ctx: Context, job: Job, { stale, kept }: Plan): Promise<void> {
+    const seconds = kept.reduce((sum, [start, end]) => sum + end - start, 0);
+    await ctx.reply(`👂 Listening for stutters in ${job.slug}, slowed down. This takes about ${Math.max(1, Math.ceil(seconds / 45))} min.`);
+    // It listens to the cleaned-up take, so that has to have the newest cuts.
+    if (stale && !(await renderCuts(ctx, job))) return;
+    const found = await findStutters(config.repoDir, AbortSignal.timeout(LISTEN_LIMIT_MS), job);
+    const result = await inTurn(async () => {
+      const now = store.get(job.id)!;
+      const plan = now.status === "awaiting_transcript" && now.take_path ? await readPlan(now) : null;
+      if (!plan) return null;
+      const added = addStutters(plan, found);
+      if (added.length > 0) await writePlan(now, plan);
+      return { added, plan, now };
+    });
+    if (!result) return void (await ctx.reply(`I'm done listening to ${job.slug}, but you've gone on with it in the meantime, so I haven't changed anything.`));
+    const { added, plan, now } = result;
+    if (added.length === 0) {
+      await ctx.reply("I don't hear any more stutters. Nothing has changed.\n\nIf there is one, cut it yourself with its times in your original recording, like: cut 0:47.1–0:47.6");
+      return;
+    }
+    const line = (cut: Cut) => `${numberOf(plan, cut.id)}. ${quote(cut)} at ${clock(Math.round(cut.start * 10) / 10)}`;
+    const [sure, unsure] = [added.filter((cut) => cut.cut), added.filter((cut) => !cut.cut)];
+    await ctx.reply(
+      [
+        `Found ${added.length} more. Times are in your original recording.`,
+        sure.length > 0 && `Cut:\n${sure.map(line).join("\n")}`,
+        unsure.length > 0 && `Maybe a stutter, so not cut unless you tap it:\n${unsure.map(line).join("\n")}`,
+      ].filter(Boolean).join("\n\n").slice(0, MAX_EDIT),
+    );
+    await sendCuts(now, plan);
+  }
+
   const noCuts = (job: Job) => `${job.slug} uses your original recording, with nothing cut. Tap Use the cleaned-up one first, if it has that button.`;
 
   /** Looks for the takes of a phrase, and cuts all but the last one. The bot goes on while it listens. */
@@ -545,11 +596,11 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function explainCheck(ctx: Context, job: Job): Promise<void> {
     const canCut = job.take_path !== null;
     const keyboard = new InlineKeyboard().text("Edit the words", `transcript-edit:${job.id}`);
-    if (canCut) keyboard.text("Find a repeat", `repeat:${job.id}`);
+    if (canCut) keyboard.row().text("Find stutters", `stutters:${job.id}`).text("Find a repeat", `repeat:${job.id}`);
     await ctx.reply(
       [
         `${job.slug} isn't built yet. It's waiting for you to check the transcript, so this is what can change now:`,
-        ...(canCut ? ["- Something you said twice: tap Find a repeat.", "- Any other part: write its times, like cut 0:47–0:48."] : []),
+        ...(canCut ? ["- A stutter I missed: tap Find stutters.", "- Something you said twice: tap Find a repeat.", "- Any other part: write its times, like cut 0:47–0:48."] : []),
         "- A word I misheard: tap Edit the words.",
         "",
         "Wishes for the video itself can come once you've seen the preview. If you meant another video, reply to it or name it.",
@@ -1353,8 +1404,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       keyboard.text(`${cut.cut ? "Keep" : "Cut"} ${i + 1}`, `cut:${job.id}:${cut.id}`);
     });
     if (plan.pauses.length > 0) keyboard.row().text(plan.shorten_pauses ? "Keep the pauses" : "Shorten the pauses", `pauses:${job.id}`);
-    keyboard.row().text("Find a repeat", `repeat:${job.id}`);
-    if (plan.stale) keyboard.text("Hear it again", `hear:${job.id}`);
+    keyboard.row().text("Find stutters", `stutters:${job.id}`).text("Find a repeat", `repeat:${job.id}`);
+    if (plan.stale) keyboard.row().text("Hear it again", `hear:${job.id}`);
     return keyboard
       .row().text(cleanupIsDefault() ? "Looks right" : "Use the cleaned-up one", `transcript-ok:${job.id}`).text("Edit the words", `transcript-edit:${job.id}`)
       .row().text("Use my original", `take:original:${job.id}`);

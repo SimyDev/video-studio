@@ -10,7 +10,7 @@ import { plain, transcriptText, type Word, writeWords } from "./transcript.ts";
 /** Something clean.py found, or the owner asked for (manual). All times are in seconds of the recording as it was sent. */
 export interface Cut {
   id: number;
-  kind: "filler" | "repeat" | "restart" | "sentence" | "unclear" | "manual";
+  kind: "filler" | "repeat" | "restart" | "sentence" | "unclear" | "stutter" | "manual";
   start: number;
   end: number;
   text: string;
@@ -91,6 +91,66 @@ export function addTakes(plan: Plan, takes: Take[]): { added: Cut[]; last: Take 
   }
   return { added, last: last ?? null, gone: takes.length - left.length };
 }
+
+/** A stumble that was found when listening again. */
+export interface Stutter {
+  kind: Cut["kind"];
+  start: number;
+  end: number;
+  /** False: only offered. */
+  cut: boolean;
+  words: Word[];
+  /** The word that comes after it, which stays. Null if it was only found by its sound. */
+  next: Word | null;
+}
+
+/** Listens to what's left after the cuts, slowed down, for stutters that were missed. */
+export async function findStutters(repo: string, signal: AbortSignal, job: Job): Promise<Stutter[]> {
+  let line = "[]";
+  await runCommand(PYTHON, [join(repo, "bot/python/clean.py"), "stutters", job.voiceover_path], { signal, onLine: (text) => (line = text) });
+  return JSON.parse(line) as Stutter[];
+}
+
+/**
+ * Puts stutters in the plan. What's in the list already stays as the owner left it. The transcript usually has only the
+ * word itself ("we" for "w- we"), so that word moves to after the cut, and what was stuttered is added as cut.
+ */
+export function addStutters(plan: Plan, found: Stutter[]): Cut[] {
+  return found.flatMap(({ kind, start, end, cut, words, next }) => {
+    if (plan.cuts.some((c) => overlaps(c, { start, end }))) return [];
+    const said = (word: { word: string }) => plain(word.word);
+    const isFree = (word: Word & { cut?: number }) => word.cut === undefined;
+    const touched = plan.words.filter((word) => isFree(word) && word.start < end - 0.02 && word.end > start + 0.02);
+    // Words that the transcript has twice too. Only the first time goes.
+    const doubled = new Set<Word>();
+    touched.forEach((word) => {
+      const after = plan.words[plan.words.indexOf(word) + Math.max(1, words.length)];
+      const middle = (word.start + word.end) / 2;
+      if (start <= middle && middle <= end && (words.length > 0 ? words.some((w) => said(w) === said(word)) : true) && after && isFree(after) && said(after) === said(word)) doubled.add(word);
+      else if (FILLER.test(said(word)) && words.some((w) => said(w) === said(word))) doubled.add(word);
+    });
+    let at = end;
+    for (const word of touched) {
+      if (doubled.has(word)) continue;
+      if (word.start < start && word.end <= end) word.end = Math.max(word.start + 0.05, start); // the word before it runs into it
+      else if (word.start < start && !(next && said(word) === said(next))) {
+        // It runs over the whole stutter. It stays, on the side where most of it is.
+        if (start - word.start > word.end - end) word.end = start;
+        else word.start = end;
+      }
+      else {
+        word.start = at;
+        word.end = Math.max(word.end, at + 0.08);
+        at += 0.01;
+      }
+    }
+    // `end` as the next time, so the word itself is never taken for another copy of the stutter.
+    const added = addCut(plan, { kind, start, end, cut }, doubled.size > 0 ? [] : words, end);
+    return added ? [added] : [];
+  });
+}
+
+const FILLER = /^(u+[hm]+|uhm+|e+r+m*|e+h+|a+h+|h+m+|mhm)$/;
 
 const letters = (words: Word[]) => words.map((word) => plain(word.word)).join("");
 
@@ -188,7 +248,7 @@ function inTake(plan: Plan, time: number): number {
 }
 
 const KINDS: Record<Cut["kind"], string> = {
-  filler: "filler", repeat: "said twice", restart: "false start", sentence: "said again, so the last take stays", unclear: "a sound I can't make out", manual: "your own cut",
+  filler: "filler", repeat: "said twice", restart: "false start", sentence: "said again, so the last take stays", unclear: "a sound I can't make out", stutter: "sounds like a stutter", manual: "your own cut",
 };
 export const quote = (cut: Cut): string => (cut.text ? `"${cut.text.length > 60 ? `${cut.text.slice(0, 59)}…` : cut.text}"` : "a sound");
 /** 0:47, or 0:47.5 if it isn't a whole second. */

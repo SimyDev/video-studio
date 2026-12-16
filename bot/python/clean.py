@@ -3,6 +3,7 @@
   .venv/bin/python clean.py find <kit folder> <recording> [names to listen for]
   .venv/bin/python clean.py render <recording>
   .venv/bin/python clean.py takes <recording> <phrase> [about when, in seconds]
+  .venv/bin/python clean.py stutters <recording>
 
 The recording itself is only ever read. Everything goes in a clean/ folder next to it:
   denoised.wav   the whole recording without background noise (DeepFilterNet)
@@ -10,7 +11,8 @@ The recording itself is only ever read. Everything goes in a clean/ folder next 
   take.wav       what the film uses: denoised, cut, and evened out (FFmpeg loudnorm)
 
 find does everything. render makes take.wav again after "cut" was changed in plan.json. takes changes nothing: it listens
-again, 10 s around the time or to all of it, and prints every time the phrase was said as JSON."""
+again, 10 s around the time or to all of it, and prints every time the phrase was said as JSON. stutters changes nothing
+either: it listens to what's left in take.wav for stumbles that find missed, and prints them as JSON."""
 import difflib, functools, json, re, subprocess, sys, wave
 from pathlib import Path
 import numpy as np
@@ -281,6 +283,90 @@ def takes(recording, phrase, about=None):
                 out.append(dict(start=one[0]['start'], end=one[-1]['end'], text=' '.join(w['word'] for w in one), words=one))
     return sorted(out, key=lambda t: t['start'])
 
+# ---- Stutters. Whisper tidies up short ones ("w- we") when it listens at normal speed, so this listens in another way, and
+# also compares the sound with itself. On recordings with stutters added at known places, that finds three times as many.
+
+STUTTERED = "I- I was, w- we went to the the, uh, st- store. And and then he, he said, the- they they were, um, g- going. It it was. You can, you can see."
+SLOW, WINDOW = .75, 8           # speed, and seconds of the recording that are heard at once. Every moment is heard twice
+SAME_SOUND = 1.1                # a distance below this is the same sound again
+
+def hearings(x, folder):
+    """The words of short, overlapping parts, slowed down and heard with a prompt full of stutters. Times are those of x."""
+    fast, slow = folder / 'rescan.wav', folder / 'rescan-slow.wav'; write_wav(fast, x)
+    try: tool('ffmpeg', '-v', 'error', '-y', '-i', fast, '-af', f'atempo={SLOW}', '-ar', RATE, '-ac', '1', '-c:a', 'pcm_s16le', slow); y = read_wav(slow)
+    finally: fast.unlink(missing_ok=True); slow.unlink(missing_ok=True)
+    e = level(x); length = len(x) / RATE; edges = [0.]
+    def quiet(t):       # a part that starts inside a word makes a stutter out of it
+        lo, hi = max(0, round((t - 1) * 100)), min(len(e), round((t + 1) * 100)); return (lo + int(np.argmin(e[lo:hi]))) / 100
+    while length - edges[-1] > WINDOW / 2 + 2: edges.append(quiet(edges[-1] + WINDOW / 2))
+    edges.append(length); out = []
+    for i in range(max(1, len(edges) - 2)):
+        a, b = edges[i], edges[min(i + 2, len(edges) - 1)]
+        out.append([(w, a + p * SLOW, a + q * SLOW) for w, p, q in join_tokens(listen(y[int(a / SLOW * RATE):int(b / SLOW * RATE)], STUTTERED))])
+    return out
+
+def cepstra(x):
+    """What each 10 ms sounds like, whatever its loudness."""
+    y = x[:len(x) // 3 * 3].reshape(-1, 3).mean(axis=1); n = 400; y = np.concatenate([np.zeros(n // 2), y, np.zeros(n)])
+    power = np.abs(np.fft.rfft(np.lib.stride_tricks.sliding_window_view(y, n)[::160] * np.hanning(n), 512)) ** 2
+    mel = lambda f: 2595 * np.log10(1 + f / 700); at = 700 * (10 ** (np.linspace(mel(80), mel(7600), 42) / 2595) - 1); f = np.fft.rfftfreq(512, 1 / 16000)
+    bank = np.maximum(0, np.minimum((f - at[:-2, None]) / (at[1:-1] - at[:-2])[:, None], (at[2:, None] - f) / (at[2:] - at[1:-1])[:, None]))
+    c = np.log(power @ bank.T + 1e-7) @ np.cos(np.arange(1, 14)[:, None] * (np.arange(40) + .5) * np.pi / 40).T
+    return (c - c.mean(0)) / (c.std(0) + 1e-6) * np.linspace(1, .5, 13)
+
+def distance(a, b):
+    """How different two sounds are, when one may be said a little faster (dynamic time warping)."""
+    d = np.sqrt(((a[:, None] - b[None]) ** 2).sum(-1)); n, m = d.shape; t = np.full((n + 1, m + 1), np.inf); t[0, 0] = 0
+    for i in range(1, n + 1):
+        for j in range(max(1, i * m // n - 6), min(m, i * m // n + 6) + 1): t[i, j] = d[i - 1, j - 1] + min(t[i - 1, j - 1], t[i - 1, j], t[i, j - 1])
+    return float(t[n, m] / (n + m))
+
+def doubles(x):
+    """Short sounds that are made again right after, as (start, start of the second one, distance). The closest ones first."""
+    c = cepstra(x); e = level(x); loud = voiced(e); s = np.convolve(e, np.ones(3) / 3, 'same'); out = []
+    starts = [a for a in range(2, len(e) - 10) if loud[a] and (not loud[a - 1] or (s[a - 1] <= s[a - 2:a + 3].min() + 1e-9 and s[a - 1] < .45 * min(s[max(0, a - 12):a].max(), s[a:a + 12].max())))]
+    for a, b in zip(starts, starts[1:]):
+        n = int(np.flatnonzero(loud[a:b])[-1]) + 1
+        if 7 <= b - a <= 55 and n >= 6 and b + n <= len(c): out.append((a / 100, b / 100, distance(c[a:a + n], c[b:b + n])))
+    return sorted(out, key=lambda d: d[2])
+
+def find_stutters(x, heard, same):
+    """What to cut, in seconds of x. It's sure if it was heard in both parts that have it, or in one and the sound is doubled too."""
+    loud = voiced(level(x)); found = []
+    for part in heard:
+        for a, b, kind, sure in find_cuts(part):
+            start, end = part[a][1], part[b][2]
+            # In silence Whisper hears the fillers it was just told about.
+            if loud[round(start * 100):round(end * 100) + 1].sum() < 5: continue
+            after = part[b + 1] if b + 1 < len(part) else None
+            if after and after[1] - end < .3: end = max(end, after[1])
+            found.append(dict(start=start, end=end, kind=kind, sure=sure, words=part[a:b + 1], next=after, times=1))
+    out = []
+    for f in sorted(found, key=lambda f: (f['start'] - f['end'])):      # the longest of the same ones
+        twin = next((o for o in out if f['start'] < o['end'] and o['start'] < f['end']), None)
+        if twin: twin['times'] += 1; twin['sure'] = twin['sure'] or f['sure']
+        else: out.append(f)
+    for a, b, d in same:
+        twin = next((o for o in out if a < o['end'] + .1 and o['start'] - .1 < b), None)
+        if twin:
+            twin['times'] += 1
+            if twin.get('exact'):       # "w- w- we": the sounds follow each other
+                if abs(a - twin['end']) < .03 or abs(b - twin['start']) < .03: twin.update(start=min(a, twin['start']), end=max(b, twin['end']))
+            elif twin['end'] - twin['start'] < .6 and len(twin['words']) == 1: twin.update(start=a, end=b, exact=True)      # the sound says it to 10 ms, Whisper doesn't
+        else: out.append(dict(start=a, end=b, kind='stutter', sure=False, words=[], next=None, times=1, exact=True))
+    return sorted(out, key=lambda f: f['start'])
+
+def stutters(recording):
+    """Stumbles that are still in take.wav, at their times in the recording."""
+    folder = recording.parent / 'clean'; plan = json.loads((folder / 'plan.json').read_text()); x = read_wav(folder / 'take.wav')
+    loud = voiced(level(read_wav(folder / 'denoised.wav'))); out = []; place = lambda a, b: to_source(a, b, plan['kept'], loud)
+    word = lambda w: dict(zip(('word', 'start', 'end'), (w[0], *place(w[1], w[2]))))
+    for f in find_stutters(x, hearings(x, folder), [d for d in doubles(x) if d[2] < SAME_SOUND]):
+        start, end = place(f['start'], f['start'] + .01)[0], place(f['end'] - .01, f['end'])[1]
+        if end - start > f['end'] - f['start'] + 1.5: continue      # there's already a cut in it, so it isn't one thing
+        out.append(dict(kind=f['kind'], start=start, end=end, cut=f['sure'] and f['times'] > 1, words=[word(w) for w in f['words']], next=f['next'] and word(f['next'])))
+    return out
+
 def meant(x, words):
     """Whether a short repeat is just how the sentence goes, as in "as they put it, it works". Normally Whisper
     leaves stutters out, so if it writes both, both were probably meant."""
@@ -353,4 +439,5 @@ def find(kit, recording, hint):
 if __name__ == '__main__':
     if sys.argv[1] == 'find': find(sys.argv[2], Path(sys.argv[3]).resolve(), sys.argv[4] if len(sys.argv) > 4 else None)
     elif sys.argv[1] == 'takes': print(json.dumps(takes(Path(sys.argv[2]).resolve(), sys.argv[3], float(sys.argv[4]) if len(sys.argv) > 4 else None), ensure_ascii=False))
+    elif sys.argv[1] == 'stutters': print(json.dumps(stutters(Path(sys.argv[2]).resolve()), ensure_ascii=False))
     else: render(Path(sys.argv[2]).resolve().parent / 'clean')

@@ -3,7 +3,7 @@ import json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
 import numpy as np
-from clean import HOP, LONG_PAUSE, RATE, find_cuts, join_tokens, kept_steps, loose_ends, phrase_takes, read_wav, spelled, render, to_source, unheard, write_wav, voiced, level
+from clean import HOP, LONG_PAUSE, RATE, doubles, find_cuts, find_stutters, join_tokens, kept_steps, loose_ends, phrase_takes, read_wav, spelled, render, to_source, unheard, write_wav, voiced, level
 
 def marked(text):
     """Runs the detector on a sentence. Sure cuts come back in [], offered ones in ()."""
@@ -98,5 +98,24 @@ class Cutting(unittest.TestCase):
     def test_unheard(self):
         self.assertEqual(unheard(self.x, self.plan), []); self.plan['words'] = self.plan['words'][:3]
         (a, b), = unheard(self.x, self.plan); self.assertAlmostEqual(a, 4., delta=.1); self.assertAlmostEqual(b, 4.4, delta=.1)
+
+class Stutters(unittest.TestCase):
+    def sound(self, seed, seconds):
+        """Noise that changes all the time, so it's only like itself."""
+        r = np.random.default_rng(seed); n = round(seconds * RATE); t = np.arange(n) / RATE; y = np.zeros(n)
+        for _ in range(6): a, b = r.uniform(200, 5000, 2); y += np.sin(2 * np.pi * (a * t + (b - a) * t * t / 2 / seconds))
+        return (y / 12 * np.minimum(1, np.minimum(t, seconds - t) / .01)).astype('float32')
+    def test_a_sound_twice(self):
+        gap = np.zeros(round(.1 * RATE), 'float32'); a, b, c = (self.sound(s, .3) for s in (1, 2, 3))
+        (start, again, d), *rest = doubles(np.concatenate([gap, a, gap, b, gap, b * .7, gap, c, gap]))
+        self.assertAlmostEqual(start, .5, delta=.03); self.assertAlmostEqual(again, .9, delta=.03); self.assertTrue(all(r[2] > d + .3 for r in rest), (d, rest))
+    def test_sure_when_heard_twice(self):
+        x = np.concatenate([self.sound(s, .5) for s in range(8)]); part = [('So', 0., .5), ('w-', .5, .7), ('we', .7, 1.), ('go', 1., 1.5)]
+        one, = find_stutters(x, [part], []); self.assertEqual((one['times'], one['sure'], one['next'][0]), (1, True, 'we'))
+        two, = find_stutters(x, [part, part], []); self.assertEqual(two['times'], 2)
+        exact, = find_stutters(x, [part], [(.52, .71, .5)]); self.assertEqual((exact['times'], exact['start'], exact['end']), (2, .52, .71))
+        only, = find_stutters(x, [], [(.52, .71, .5)]); self.assertEqual((only['kind'], only['sure']), ('stutter', False))
+    def test_nothing_in_silence(self):      # Whisper writes "um, um" there
+        self.assertEqual(find_stutters(np.concatenate([self.sound(1, 1.), np.zeros(RATE, 'float32')]), [[('Yes.', 0., 1.), ('um,', 1.4, 1.6), ('um,', 1.6, 1.8)]], []), [])
 
 if __name__ == '__main__': unittest.main()
