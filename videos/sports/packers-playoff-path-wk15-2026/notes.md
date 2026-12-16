@@ -4,6 +4,27 @@
 
 ## Versions
 
+### v5, 2026-12-16
+Started over. Asked for: "not a fan of this aesthetic or color scheme … something completely different". No caption. 19 shots, 66.4 s, all of the recording used, nothing cut. The stats check was off.
+
+**Different from v1 to v4**
+- New colours: v1 to v4 all had orange for the Packers and blue for opponents, on navy or white. v5 is a green chalkboard with chalk white, Packers gold and chalk red for opponents. The colours are set at the top of `film.py`, for this film only. `channels/sports.json` and the copied house files are unchanged. The fonts are still Bebas Neue and Inter, and the captions are the same apart from their colours.
+- New look: a coach's playbook drawn in chalk. Strokes draw themselves in and wobble a little. Teams are X's and O's (the Packers are the O). Records are tally marks in fives. Things are circled and underlined by hand, and eraser swirls sit behind every shot.
+- New pictures: "win out" is a play, a gold route from the Packers' O past four X's into the PLAYOFFS end zone. Each of the four games shows the row of X's with the current one circled, with its record as W and L tallies. The tie is two teams level on one line until the head-to-head lifts the Rams a step. Home games get chalk houses. "Somebody has to lose" is a chalk scoreboard with flickering question marks. "Run the table" is a real chalk line chart, one game at a time. Seattle's and the Rams' losses are circled L's that turn into a W for Green Bay. Christmas has chalk snow, and the ending is the play left open with "PLAYOFFS?".
+
+**Voice and screen differ.** The voice and captions say "6-7" for Green Bay (0:04) and for the Rams (0:13). `stats.json` has 7-6 for both, so 7-6 is on screen.
+
+**Left the scene list**
+- Row 1: "1 spot out" is "Only 1 game back". 9th is two places below the last spot.
+- Row 2: a team card of its own (O, record, tally marks), not `PlayerCard`. Row 3: a chalk list with the cut, not `RankingTable`. Row 4: a chalk scoreboard headed "November · Final", not "Week 12", because the voice says November.
+- Row 5: a step for the head-to-head, not `ComparisonBars`. It shows "1 head-to-head win", not 1-0, because there is no stat for the 0.
+- Rows 7 to 10: one shot each, with no week numbers, because no stat has them. Row 12 is two shots (`help`, `twist`), and row 16 is three (`left`, `christmas`, `ask`).
+- Row 13: "Week 16" comes from `closing_weeks_first`. Row 14: there are no weekly numbers, so the line runs from 7-6 now to 11-6, one point per opponent. Row 15: tally rows for three teams, not `ComparisonBars`.
+
+**Not backed up by a source file:** Christmas in Chicago, Seattle as defending champions, and the Rams game being in November. "Like a win" and "could decide it all" are the voiceover's opinion. Nothing was looked up online. No change to `data/stats.json`.
+
+**For the house film, if wanted:** a theme setting in the channel file, so a film doesn't have to set colours in `film.py`. Also the chalk helpers in `board.py` (`stroke`, `ring`, `tally`, `write`).
+
 ### v4, 2026-12-16
 Started over. Asked for: "a completely different aesthetic". No caption. 19 shots, 66.4 s, all of the recording used. The stats check was off.
 
