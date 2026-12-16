@@ -297,6 +297,18 @@
    "label": "Weeks in the closing stretch",
    "source": "Voiceover",
    "as_of": "2026-12-16"
+  },
+  "step_win_out": {
+   "value": 1,
+   "label": "Step in the playoff path, win out",
+   "source": "Voiceover",
+   "as_of": "2026-12-16"
+  },
+  "step_help": {
+   "value": 2,
+   "label": "Step in the playoff path, help",
+   "source": "Voiceover",
+   "as_of": "2026-12-16"
   }
  },
  "spoken": [],

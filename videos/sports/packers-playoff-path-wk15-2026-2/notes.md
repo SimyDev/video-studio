@@ -28,3 +28,29 @@ The [Packers schedule](https://www.packers.com/schedule/2026/) confirms the Nove
 Opened the stills, cuts, safe-zone sheets and motion strips. Improved the first frames of the standings and Rams comparison, separated the moving point from the initial record, and shortened crowded source lines. Regenerated and inspected all final sheets, including nine motion strips. kit.py passed without notes. The mix measured −14.1 LUFS. Draft rendering stays with the bot.
 
 The house could reuse SeedTable for standings with a cutoff and Schedule for opponent reveals. A continuous audio option would preserve pre-edited takes across shot changes.
+
+### v2 · 2026-12-16
+
+The request was to start fresh and compare possible identities for the sports channel. I started from `videos/sports/_house` and built three complete designs. The default draft shows each on a different chapter so the bot can send them together without repeating a word. See `review/options.jpg` to compare matching frames and the README for full-film settings.
+
+- **Lights** opens in a green stadium with falling snow. The NFC seed sits inside gold uprights. A ball crosses as the question turns into a statement. The last spot gets a moving cutoff and LA's win gets illustrated helmets.
+- **Tickets** starts on “but here's the path.” Orange game stubs slide onto a perforated program. A football spins where the record will appear, and Chicago gets a snowflake on “Christmas.”
+- **Orbit** starts on “Get help.” Ice-blue arcs and two circling footballs lead to the Seattle and LA matchup, a dashed projection, a comparison of current wins and a winter Chicago skyline.
+
+All three keep the house captions, source tags, fonts, flat dark backgrounds and 1080×1920 at 30 fps. The palette, drawings, word cues, layouts and effects are local to this film. No host, logos, sponsor or end card. The voice track contains all 3,098,400 decoded samples in order. The 202 words and start and end times match the confirmed word file exactly. No cuts or fades between shots. The full recording lasts 64.55 seconds and the film runs 65.71 seconds with the final hold. The mix measured −14.1 LUFS.
+
+**Scene decisions**
+
+All 16 rows run in order as 19 shots. The house comparison bars are used for the tied records. The other charts use local Canvas components to support the new staging, actual seed numbers, cumulative schedule, projected line and scoreless matchup. The two extra stats are the spoken step numbers, both credited to Voiceover. No supplied value changed. Stats checking was off.
+
+- Rows 1–3 show “1 game back” since ninth is two seed positions below seventh. At 0:04 for Green Bay and 0:14 for the Rams the audio and captions say 6-7, while the graphics show the supplied 7-6. The one-game gap and the 11-6 projection use the graphic records.
+- Rows 4–5 show the Week 12 final and LA's head-to-head win. There is no sourced Green Bay head-to-head zero in the allowed data.
+- Rows 6–11 show four opponents in order, their records and venues. The voice and source files do not number the individual Green Bay weeks. The opponent names serve as week labels here and on row 14.
+- Row 12 separates the step from the two games so the repeated “help” lines have their own beat. Row 13 qualifies “somebody has to lose” with “A tie is possible.” Row 14 plots only the remaining stretch with the supplied start and finish. Row 15 keeps a shared scale and says rival losses help. They do not add Green Bay wins. Row 16 splits the four games, Christmas and the prediction across three shots.
+- The data do not establish that winning out is required or that 11-6 clinches a berth. The film presents a possible path. Supporting context came from the [Packers schedule](https://www.packers.com/schedule/2026/), [Seattle schedule](https://www.nfl.com/schedules/2026/by-team/seattle-seahawks), [championship recap](https://www.nfl.com/news/seven-biggest-super-bowl-windows-heading-into-2026-nfl-season), [wild-card rules](https://www.nfl.com/standings/tie-breaking-procedures) and [overtime rules](https://media.nfl.com/content/dam/communications/Official%20Playing%20Rules/2025%20Official%20Playing%20Rules.pdf#page=72). No numbers came from the web.
+
+**Review**
+
+I checked the stills, cuts, safe zones and motion strips. I moved the stands clear of the scores, moved the starting record above the projection, reduced the Detroit ticket travel, gave its record longer to read and kept the orbiting balls clear of the headline. I reopened the final sheets, including 13 strips, all three sets of alternate stills and the comparison sheet. The kit passed for all three options and the combined draft with no stillness notes. The bot handles the video render.
+
+The house could reuse the seeded standings with a cutoff and the schedule with word-timed reveals. A continuous narration option would also preserve pre-edited recordings across shot changes.
