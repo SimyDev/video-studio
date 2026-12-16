@@ -130,3 +130,28 @@ All 202 words and start and end times match the confirmed word file. FullRecordi
 Opened the stills, cuts, safe areas and 17 motion strips. Moved sparkles off text, made the projection dashes clearer, separated the stadium lights from the opponent labels and corrected Chicago's record cue. Voice.said treats both 1-12 and 11-2 as 112, so Chicago uses the second match. Reopened the revised sheets and verified the timing. The unmodified kit passed without stillness notes. The bot handles the draft render.
 
 The sports house could reuse the seed table with a playoff line and the schedule reveals. Preserving record separators in cue matching would prevent the Miami and Chicago collision. A continuous track option would protect pre-edited audio from per-shot fades.
+
+### v6 · 2026-12-16
+
+Started fresh from `videos/sports/_house` for the requested clean, sporty look. The arcade art is gone. The channel's navy, white and orange carry the film, with blue reserved for rivals. The first frame pairs an oversized ninth seed with a cutout of an anonymous ball carrier. The runner returns alongside the prediction. The two steps have their own drawn routes, first breaking away and then crossing. The schedule opens on a large Miami row and compacts as each opponent arrives. The same sequence of opponents underlines the home count and isolates Chicago at Christmas.
+
+`field.py` supplies the original flat art and route animation. `playbook.py` supplies the stat and team cards, seed table, schedule, scoreless matchup, dashed projection and three-team comparison. The Week 12 final uses the house Scoreboard, and the tiebreaker uses ComparisonBars. House caption styling, music, automatic source tags and checks are unchanged. No host, logos, sponsor or end card.
+
+**Scene and source decisions**
+
+All 16 rows run in order across 16 shots. The 32 supplied stats are all used without edits. Stats checking was off.
+
+- Rows 1–3 use the spoken “1 game back” because ninth is two places below seventh. Green Bay at 0:04 and the Rams at 0:14 are 6–7 in the voice and captions and 7–6 in the graphics. The one-game gap and projected 11–6 use the graphic records.
+- Rows 4–5 show the November final and tied records, with the head-to-head advantage expressed as one win for LA. The allowed material has no separate head-to-head zero for Green Bay.
+- Rows 6–11 show the first step and all four opponent reveals on their own words, followed by the home count. Opponents label the remaining weeks here and in row 14 because the recording and data/sources omit Green Bay's week numbers. The Chicago cue uses the second match because the house matcher reduces both 1–12 and 11–2 to the same digits.
+- Rows 12–13 separate the call for help from the two dates. The scoreless Week 16 matchup qualifies “somebody has to lose” because a tie is possible. Rows 14–15 give a conditional projection and current wins on a common scale. The data don't establish that winning out is required or sufficient. A rival's loss can help without adding a win to Green Bay's record. Row 16 has separate cuts for the games left, the Christmas trip and the viewer's call.
+
+The [Packers schedule](https://www.packers.com/schedule/2026/) supports the November final and remaining venues. The [Seattle announcement](https://www.seahawks.com/news/seahawks-2026-schedule-announced-highlighted-by-christmas-night-game) supports the defending champion label and two Rams games. The [NFL wild-card tiebreaker](https://www.nfl.com/standings/tie-breaking-procedures) supports LA's head-to-head edge. [Rule 16, section 1, article 3](https://media.nfl.com/content/dam/communications/Official%20Playing%20Rules/2026%20Official%20Playing%20Rules.pdf#page=72) allows regular-season ties. No web numbers were added.
+
+**Review**
+
+All 202 words and start and end times match the confirmed file. ContinuousTake preserves all 3,098,400 decoded samples of the 64.55-second recording in order, with no cuts or fades at picture changes. The mix measured −14.2 LUFS. The film lasts 65.71 seconds with the hold at 1080 × 1920, 30 fps.
+
+Inspected all stills, cuts, safe areas and 13 motion strips. Moved the runner inside the safe area, increased contrast behind GB, separated the Chicago matchup text, filled the empty score panels before the reveal and compacted new rows during their entrance to keep them clear of the source. Reopened the revised sheets and checked every schedule frame for credit clearance. The unmodified kit passed with no stillness notes. The bot handles the draft render.
+
+The house could reuse the standings cutoff and expanding schedule. A continuous take option would preserve edited voice tracks, and keeping hyphens in record cues would distinguish Miami from Chicago.
