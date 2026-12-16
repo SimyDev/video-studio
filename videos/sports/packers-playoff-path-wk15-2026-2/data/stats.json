@@ -103,22 +103,24 @@
   "mia_wins": {
    "value": 1,
    "label": "Dolphins wins",
-   "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+   "source": "NFL standings feed (SportRadar)",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
     "path": "/mia_wins/value"
-   }
+   },
+   "corroboration": "Yahoo Sports"
   },
   "mia_losses": {
    "value": 12,
    "label": "Dolphins losses",
-   "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+   "source": "NFL standings feed (SportRadar)",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
     "path": "/mia_losses/value"
-   }
+   },
+   "corroboration": "Yahoo Sports"
   },
   "chi_wins": {
    "value": 11,
@@ -143,22 +145,24 @@
   "hou_wins": {
    "value": 5,
    "label": "Texans wins",
-   "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+   "source": "NFL standings feed (SportRadar)",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
     "path": "/hou_wins/value"
-   }
+   },
+   "corroboration": "Yahoo Sports"
   },
   "hou_losses": {
    "value": 8,
    "label": "Texans losses",
-   "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+   "source": "NFL standings feed (SportRadar)",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
     "path": "/hou_losses/value"
-   }
+   },
+   "corroboration": "Yahoo Sports"
   },
   "det_wins": {
    "value": 10,
@@ -213,22 +217,86 @@
   "gb_max_wins": {
    "value": 11,
    "label": "Packers wins if they win out (derived: 7 + 4)",
-   "source": "Derived from gb_wins + gb_games_left",
+   "source": "CBS Sports / Lombardi Ave (projection)",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
     "path": "/gb_max_wins/value"
-   }
+   },
+   "derivation": "Derived from gb_wins + gb_games_left"
   },
   "gb_max_losses": {
    "value": 6,
    "label": "Packers losses if they win out (derived)",
-   "source": "Derived from gb_losses",
+   "source": "CBS Sports / Lombardi Ave (projection)",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
     "path": "/gb_max_losses/value"
+   },
+   "derivation": "Derived from gb_losses"
+  },
+  "sea_nfc_rank": {
+   "value": 7,
+   "label": "Seattle NFC seed",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/sea_wins/label"
    }
+  },
+  "lar_nfc_rank": {
+   "value": 8,
+   "label": "LA Rams NFC seed",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/lar_wins/label"
+   }
+  },
+  "lar_gb_week": {
+   "value": 12,
+   "label": "Week of Packers at Rams",
+   "source": "Bleacher Report",
+   "as_of": "2026-11-25",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/lar_score_vs_gb/label"
+   }
+  },
+  "sea_lar_first": {
+   "value": 16,
+   "label": "Week of next Seattle vs LA game",
+   "source": "Yahoo Sports",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/sea_lar_games_left/label"
+   }
+  },
+  "sea_lar_last": {
+   "value": 18,
+   "label": "Week of final Seattle vs LA game",
+   "source": "Yahoo Sports",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/sea_lar_games_left/label"
+   }
+  },
+  "gap": {
+   "value": 1,
+   "label": "Games Green Bay trails Seattle",
+   "source": "Voiceover",
+   "as_of": "2026-12-16"
+  },
+  "stretch": {
+   "value": 3,
+   "label": "Weeks in the closing stretch",
+   "source": "Voiceover",
+   "as_of": "2026-12-16"
   }
  },
  "spoken": [],
