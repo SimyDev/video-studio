@@ -12,6 +12,29 @@ Person mitchPerson(){
  Person p;p.cut=BALD;p.top=JACKET;p.skin=MITCH_SKIN;p.hair=MITCH_HAIR;p.coat=MITCH_KNIT;p.inner=p.trim=p.accent=MITCH_KNIT2;
  p.pants=MITCH_PANTS;p.shoes=SHIRT;p.build=1.04f;return p;
 }
+// Riviera and Deco build people as slim adults with their own face, which isn't him. There he has his own body, broad
+// and solid with a short neck, and the head, face, hands and legs of the soft looks (As makes the kit draw those).
+struct As{int was;As(int f):was(form){form=f;}~As(){form=was;}};
+// Riviera flattens every surface into facets, which looks like dirt on his face. Geometry drawn under this stays smooth.
+struct Smooth{int was=look;Smooth(){if(look==RIVIERA)look=DECO;}~Smooth(){look=was;}};
+constexpr float HEAD=.92f;                                  // size of his head on that body
+Build mitchBuild(){
+ if(form!=PORTRAIT)return buildOf(mitchPerson());
+ As soft(SOFT);Build b=buildOf(mitchPerson());b.bot*=HEAD;b.headY=1.90f;b.shoulderX=.60f;b.shoulderY=.785f;b.front=.44f;return b;
+}
+// Half width, height and half depth of that body, from the hips to the neck.
+Poly mitchChest(){
+ const Poly c={{.60f,-.54f,.415f},{.615f,-.36f,.43f},{.605f,-.10f,.425f},{.615f,.16f,.425f},{.655f,.42f,.445f},{.685f,.62f,.45f},{.69f,.78f,.42f},{.62f,.905f,.36f},{.45f,.995f,.29f},{.27f,1.05f,.235f},{.20f,1.12f,.20f}};
+ Poly q;int n=c.size();for(int i=0;i<=(n-1)*4;i++){int k=min(n-2,i/4);float f=i/4.f-k;V a=c[max(0,k-1)],b=c[k],d=c[k+1],e=c[min(n-1,k+2)];
+   q.push_back((b*2+(d-a)*f+(a*2-b*5+d*4-e)*(f*f)+(b*3-a-d*3+e)*(f*f*f))*.5f);}
+ return q;
+}
+void mitchSleeve(V a,V e,V w,const Person&P){               // a strong arm: round shoulder, fuller upper arm and forearm
+ auto limb=[&](V p,V q,const vector<float>&r){float l=sqrtf(dot(q-p,q-p));Poly c;int n=r.size();for(int i=0;i<n;i++)c.push_back({r[i],l*i/(n-1),r[i]});revolved(axis(p,q-p),P.coat,c,26);};
+ V u=unit(w-e);ball(a,.212f,P.coat,24);ball(e,.170f,P.coat,22);
+ limb(a,e,{.212f,.219f,.222f,.220f,.213f,.202f,.190f,.178f,.170f});limb(e,w-u*.06f,{.170f,.178f,.182f,.179f,.171f,.160f,.149f,.139f,.131f});
+ band(w-u*.12f,w,.138f,.136f,P.inner,24);
+}
 
 // --- Hair ---------------------------------------------------------------------------------------------
 // A tapering lock through points given as fractions of the head's half sizes.
@@ -95,17 +118,18 @@ void mitchTop(Space a,const Person&P,const Build&b){
  }
  const bool soft=form==SOFT,toy=form==TOY;const float w=b.shoulderX,y=b.shoulderY,U=unitOf(a);
  Person under=P;under.top=Top(9);under.trim=rib;
- if(look==RIVIERA){                                  // the kit's torso is too coarse here: its facets shade as dark triangles
-   band(a.pos({0,y-.05f,0}),a.pos({0,b.headY-.32f,0}),.167f*U,.155f*U,P.skin);
-   revolved(a,knit,{{0,-.57f,0},{w*1.136f,-.51f,.361f},{w*1.055f,-.253f,.34f},{w*.879f,.106f,.283f},{w*1.015f,.667f,.344f},{w*1.076f,y-.021f,.316f},{w*.914f,y+.101f,.251f},{.161f,y+.161f,.151f},{0,y+.145f,0}},40);
+ const Poly chest=mitchChest();
+ if(form==PORTRAIT){
+   band(a.pos({0,y,0}),a.pos({0,b.headY-.45f,0}),.215f*U,.205f*U,P.skin);
+   Poly q=chest;q.insert(q.begin(),V{0,-.54f,0});q.push_back({0,1.12f,0});revolved(a,knit,q,44);
  }else torso(under,a,b);                            // the kit's plain top
  // The front of this build's torso, {half width, height, depth}, so the zip lies on it.
  const Poly f=soft?Poly{{.576f*k,.30f,.356f},{.576f*k,.528f,.356f},{.588f*k,.698f,.359f},{.544f*k,.816f,.339f},{.45f*k,.885f,.302f},{.354f*k,.936f,.265f},{.28f*k,.99f,.245f}}:
    toy?Poly{{.555f,.20f,.418f},{.533f,.642f,.384f},{.45f,.82f,.347f},{.35f,.94f,.301f},{.30f,1.0f,.27f}}:
-   Poly{{w*.879f,.106f,.283f},{w*1.015f,.667f,.344f},{w*1.076f,y-.021f,.316f},{w*.914f,y+.101f,.251f},{w*.60f,y+.135f,.200f},{w*.5f,y+.20f,.185f}};
+chest;
  auto on=[&](float x,float y,float out){int i=1;while(i+1<(int)f.size()&&y>f[i].y)i++;V p=f[i-1],q=f[i];float u=sat((y-p.y)/(q.y-p.y)),W=mix(p.x,q.x,u),z=mix(p.z,q.z,u);
    return a.pos({x,y,z*sqrtf(max(0.f,1-sq(x/W)))+out});};
- const float low=soft||toy?.72f:y-.14f,high=soft?.96f:toy?.975f:y+.155f,foot=low-.36f,wide=soft||toy?.115f:.085f;
+ const float low=soft||toy?.72f:.70f,high=soft?.96f:toy?.975f:1.10f,foot=low-.36f,wide=.115f;
  const int n=10,rows=12;vector<Vert> prev(n+1),cur(n+1);part++;
  for(int r=0;r<=rows;r++){float yy=mix(low,high,float(r)/rows),hw=.012f+wide*r/rows;        // the tee showing in the opening
    for(int j=0;j<=n;j++)cur[j]=project(on(mix(-hw,hw,float(j)/n),yy,.012f),unit(a.dir({0,.35f*r/rows,1})));
@@ -113,10 +137,10 @@ void mitchTop(Space a,const Person&P,const Build&b){
  Poly zip;for(int i=0;i<=10;i++)zip.push_back(on(0,mix(foot,low,i/10.f),.006f));sweep(zip,.024f*U,tape,10);
  for(int s:{-1,1}){Poly e,g;for(int i=0;i<=10;i++){float u=i/10.f;e.push_back(on(s*(.012f+wide*u),mix(low,high,u),.016f));}sweep(e,.020f*U,tape,10);
    for(int i=0;i<=10;i++)g.push_back(on(s*.055f,mix(foot-.02f,low,i/10.f),.002f));sweep(g,.010f*U,rib,8);}
- const float cx=soft?.355f:toy?.375f:.205f,cz=soft?.315f:toy?.335f:.195f,cy=soft?.935f:toy?.935f:y+.115f,gap=soft||toy?.46f:.52f;
- for(int r=0;r<(soft?4:3);r++){Poly q;for(int i=0;i<=28;i++){float th=mix(gap,2*PI-gap,i/28.f);q.push_back(a.pos({(cx-.002f*r)*sinf(th),cy+(soft||toy?.052f:.044f)*r,(cz-.002f*r)*cosf(th)}));}sweep(q,(soft||toy?.042f:.040f)*U,rib,12);}
+ const float cx=soft?.355f:toy?.375f:.285f,cz=soft?.315f:toy?.335f:.255f,cy=soft||toy?.935f:1.02f,gap=soft||toy?.46f:.50f;
+ for(int r=0;r<(soft?4:3);r++){Poly q;for(int i=0;i<=28;i++){float th=mix(gap,2*PI-gap,i/28.f);q.push_back(a.pos({(cx-.002f*r)*sinf(th),cy+(soft||toy?.052f:.046f)*r,(cz-.002f*r)*cosf(th)}));}sweep(q,(soft||toy?.042f:.040f)*U,rib,12);}
  V t=on(0,low-.02f,.035f);ball(t,.030f*U,tee,12);rod(t,on(0,low-.12f,.040f),.019f*U,tee,10);
- if(soft)disk(a.at({0,-.50f,0}),rib,.50f*k+.03f,.375f,.14f,.05f);else if(toy)disk(a.at({0,-.46f,0}),rib,.565f,.485f,.15f,.05f);else disk(a.at({0,-.47f,0}),rib,w*1.15f,.375f,.13f,.045f);
+ if(soft)disk(a.at({0,-.50f,0}),rib,.50f*k+.03f,.375f,.14f,.05f);else if(toy)disk(a.at({0,-.46f,0}),rib,.565f,.485f,.15f,.05f);else disk(a.at({0,-.48f,0}),rib,.645f,.455f,.15f,.05f);
 }
 
 // --- Body ---------------------------------------------------------------------------------------------
@@ -124,38 +148,40 @@ void mitchTop(Space a,const Person&P,const Build&b){
 void mitchPointing(V p,V dir){
  V f=unit(dir),n0=fabsf(f.y)>.96f?V{0,0,1}:V{0,1,0},side=unit(cross(n0,f)),up=unit(cross(f,side));Space a={p,side,up,f};const int skin=MITCH_SKIN;
  if(form==BLOCK){box(a.at({0,0,.09f}),skin,.32f,.26f,.28f);box(a.at({.09f,.05f,.33f}),skin,.11f,.11f,.34f);return;}
- float k=form==PORTRAIT?1:1.24f;
+ const float k=1.24f;
  oval(a.at({0,0,.085f*k}),skin,.112f*k,.088f*k,.130f*k,18);
  rod(a.pos({.055f*k,.018f*k,.12f*k}),a.pos({.055f*k,.018f*k,.36f*k}),.036f*k,skin,12);
  for(int j=0;j<3;j++)ball(a.pos({(.005f-.052f*j)*k,-.010f*k,.195f*k}),.042f*k,skin,12);
  rod(a.pos({.095f*k,-.02f*k,.06f*k}),a.pos({.045f*k,-.065f*k,.17f*k}),.036f*k,skin,12);
 }
 Space mitch(const MitchPose&q){
- const Person P=mitchPerson();const Build b=buildOf(P);Space top=torsoOf(q);
- legs(P,q,top);
+ Smooth skin;
+ const Person P=mitchPerson();const Build b=mitchBuild();Space top=torsoOf(q);const bool adult=form==PORTRAIT;const int soft=adult?SOFT:form;
+ {As f(soft);legs(P,q,top);}
  if(!q.seated){
    if(form==BLOCK)box(top.at({0,-.50f,0}),P.pants,.86f*P.build,.28f,.60f);
-   else oval(top.at({0,-.50f,0}),P.pants,form==PORTRAIT?.42f:.46f*P.build,.20f,form==PORTRAIT?.33f:.31f,26);
+   else oval(top.at({0,-.50f,0}),P.pants,adult?.53f:.46f*P.build,.20f,adult?.36f:.31f,26);
  }
  mitchTop(top,P,b);
- Space h=turnY(top.at({0,b.headY,.079f}),q.turn).at({},q.nod-.77f*q.lean,-q.tilt);h.j=h.j*.97f;
+ Space h=turnY(top.at({0,b.headY,.079f}),q.turn).at({},q.nod-.77f*q.lean,-q.tilt);h.j=h.j*.97f;if(adult)h=scaled(h,HEAD);
+ As f(soft);
  if(form==BLOCK){blockHead(P,q,h);mitchHairBlocks(h);}
- else{Skull s(h,b);revolved(h,P.skin,s.profile,look==RIVIERA?14:44);face(P,q,s);mitchHair(s);
-   if(q.gasp>.05f){float g=q.gasp,u=form==PORTRAIT?.74f:1;oval(s.on(0,b.mouthY-.02f,.018f,0).at({},.18f),LIPS,.092f*u*(.6f+.4f*g),.118f*u*g,.056f,22);oval(s.on(0,b.mouthY-.02f,.034f,0).at({},.18f),IRIS,.068f*u*(.6f+.4f*g),.092f*u*g,.052f,22);}}
+ else{Skull s(h,b);revolved(h,P.skin,s.profile,44);face(P,q,s);mitchHair(s);
+   if(q.gasp>.05f){float g=q.gasp;oval(s.on(0,b.mouthY-.02f,.018f,0).at({},.18f),LIPS,.092f*(.6f+.4f*g),.118f*g,.056f,22);oval(s.on(0,b.mouthY-.02f,.034f,0).at({},.18f),IRIS,.068f*(.6f+.4f*g),.092f*g,.052f,22);}}
  for(int s:{0,1}){
    int k=s?1:-1;V shoulder=top.pos({k*b.shoulderX,b.shoulderY,.012f}),w=q.root.pos(q.hand[s]);
    V elbow=joint(shoulder,w,q.root.dir({k*.41f,-1,-.34f}),.746f,.746f);elbow.y=max(elbow.y,q.root.o.y+q.elbowFloor);
-   sleeve(shoulder,elbow,w,P);
+   if(adult)mitchSleeve(shoulder,elbow,w,P);else sleeve(shoulder,elbow,w,P);
    if(q.finger[s]>.5f)mitchPointing(w,q.root.dir(q.aim[s]));else{V f=unit(q.aim[s]);float up=ease(f.y,.35f,.80f);palm(w,q.root.dir(f),q.root.dir(V{0,1-up,up}),P.skin,q.open[s]);}   // a raised hand shows its palm
  }
  return h;
 }
 
 // --- Acting -------------------------------------------------------------------------------------------
-void standing(MitchPose&p){atSides(p);p.smile=.65f;}
+void standing(MitchPose&p){atSides(p);p.smile=.65f;if(form==PORTRAIT)for(int s:{0,1}){p.hand[s].x=(s?1:-1)*.84f;p.hand[s].y+=mitchBuild().shoulderY-buildOf({}).shoulderY;}}
 // Breath, a small nod on the longer words, and blinks at the ends of phrases. Call it after the other poses.
 void alive(MitchPose&p,float amount=1){p.bob+=idle()+.030f*amount*ch[BEAT];p.nod+=.045f*amount*ch[BEAT];p.lids*=ch[BLINK];}
-float mitchChin(){Build b=buildOf(mitchPerson());return STAND+b.headY+b.bot;}                // height of his chin when standing
+float mitchChin(){Build b=mitchBuild();return STAND+b.headY+b.bot;}                // height of his chin when standing
 // Moves one hand. x is measured from the middle, up from the chin, so it fits every build.
 void mitchHand(MitchPose&p,int s,float q,V at,V aim,float open=0){
  at.y+=mitchChin();p.hand[s]=blend(p.hand[s],at,q);p.aim[s]=blend(p.aim[s],aim,q);p.open[s]=mix(p.open[s],open,q);
@@ -166,7 +192,7 @@ void wave(MitchPose&p,float q,int s=1){
 }
 // Points at a place in the world with the hand on that side, and looks at it.
 void pointAt(MitchPose&p,float q,V target){
- V t=toRoot(p.root,target);int s=t.x>0;float k=s?1:-1;Build b=buildOf(mitchPerson());V from={k*b.shoulderX,b.shoulderY+STAND,0},u=unit(t-from);
+ V t=toRoot(p.root,target);int s=t.x>0;float k=s?1:-1;Build b=mitchBuild();V from={k*b.shoulderX,b.shoulderY+STAND,0},u=unit(t-from);
  V hand=from+u*1.34f;if(hand.z<.25f)hand.z=.25f;
  p.hand[s]=blend(p.hand[s],hand,q);p.aim[s]=blend(p.aim[s],unit(t-hand),q);p.finger[s]=q>.35f;
  p.turn+=q*max(-.42f,min(.42f,.5f*atan2f(t.x,max(.3f,t.z))));p.gazeX=mix(p.gazeX,max(-1.f,min(1.f,u.x*1.4f)),q);p.gazeY=mix(p.gazeY,max(-1.f,min(1.f,u.y*1.2f)),q);
@@ -180,6 +206,6 @@ void surprised(MitchPose&p,float q){
  p.lean-=.07f*q;p.bob+=.06f*q;p.brow=mix(p.brow,1.8f,q);p.gasp=q;p.mouth=mix(p.mouth,form==BLOCK?1.f:0.f,q);p.smile=mix(p.smile,.0f,q);
 }
 void thinking(MitchPose&p,float q){
- mitchHand(p,1,q,{.17f,-.10f,form==PORTRAIT?.62f:.74f},{-.50f,.75f,-.10f});mitchHand(p,0,q,{.10f,-.72f,.62f},{1,.05f,.12f});
+ mitchHand(p,1,q,{.17f,-.10f,.74f},{-.50f,.75f,-.10f});mitchHand(p,0,q,form==PORTRAIT?V{.06f,-.74f,.80f}:V{.10f,-.72f,.62f},{1,.05f,.12f});
  p.tilt+=.10f*q;p.turn+=.10f*q;p.gazeX=mix(p.gazeX,-.6f,q);p.gazeY=mix(p.gazeY,.9f,q);p.brow=mix(p.brow,.8f,q);p.smile=mix(p.smile,.18f,q);
 }

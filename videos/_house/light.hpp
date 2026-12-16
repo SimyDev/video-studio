@@ -107,8 +107,9 @@ V pigment(V n,int m,float u,float v,V p,float oc,bool far,bool edge=false,int x=
    break;}
  case DECO:{
    float spot=sat(.39f+.745f*lit),cold=sat(dot(unit({1,.528f,-.74f}),n));
-   c=c*(.398f+.69f*spot-.197f*shadowed)+V{26,15,28}*(1-spot)+V{66,28,22}*cold;
-   c=c+V{122,98,71}*((metal?.94f:.127f)*bell(18*(1-shine)))+V{122,81,61}*rim*.64f;
+   float glow=m>=MITCH_HAIR&&m<=MITCH_FADE15?.25f:1;                                  // less edge light on short hair
+   c=c*(.398f+.69f*spot-.197f*shadowed)+V{26,15,28}*(1-spot)+V{66,28,22}*cold*glow;
+   c=c+V{122,98,71}*((metal?.94f:.127f)*bell(18*(1-shine)))+V{122,81,61}*rim*.64f*glow;
    if(metal)c=c+V{124,96,74}*bell(7.6f*(n.x+.43f*n.y-.19f*sinf(timeS)));
    if(m==TABLE){float vein=p.x+p.z*.566f+.104f*sinf(p.z*4.4f)+.011f*sinf(p.z*28);c=c+V{47,29,28}*bell(12*sinf(vein*2.98f));}
    if(m==GOLD&&far)c=pc[m]*1.154f;
