@@ -26,7 +26,7 @@ Telegram bot.
 1. I record a voiceover on my phone or laptop and send the file to the Telegram bot, with
    the topic as the caption (e.g. "doordash drivers"). I can add tags for the look and the builder: "doordash drivers #look-blueprint #astra".
 2. The bot saves it on the USAB, checks it with ffprobe, and replies with its format and
-   length plus **[Start] [Later]**.
+   length plus **[Use Claude] [Use Astra 6.3] [Later]**.
 3. **Start** → the AI creates a film folder from the house film, aligns my recording
    (word-level timings), shows me the transcript to confirm (from phase 5), builds the film
    with the `3d-animated-video` skill, checks its review sheets, and renders a draft
@@ -295,6 +295,8 @@ permission and session-resume flags.
 ## AI builders
 - Two AIs can build a film: Claude Code and Codex. The defaults are in `.env`: `BUILDER` (claude or codex), `CLAUDE_MODEL`, `CLAUDE_EFFORT`,
   `CODEX_MODEL`, `CODEX_EFFORT`. With `CLAUDE_MODEL` empty, it's Opus 5.5 for first builds and redos and Sonnet 5.5 for changes.
+- The reply to a recording has **[Use Claude] [Use Astra 6.3]**, and a tap on one starts the video. `/go` asks the same for a saved one.
+  If a tag already chose, there's a plain **[Start]**.
 - Tags in a caption win over them: `#claude`, `#astra` (or `#codex`), `#model-<name>`, `#effort-<low|medium|high|xhigh|max>`. A model without
   a builder tag picks the builder that has it. An unknown name is reported, and the default is used.
 - **A video stays with the builder that made it,** also for changes, redos and retries, whatever the default is by then. In feedback,

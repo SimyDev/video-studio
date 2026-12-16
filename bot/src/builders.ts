@@ -80,7 +80,8 @@ export const builderOf = (job: Pick<Job, "engine">): BuilderName => (job.engine 
 /** What makes the job's next version. The builder is the job's own for good; tags only win from the defaults in .env. */
 export function settingsFor(job: Pick<Job, "engine" | "model" | "effort" | "kind">, kind: Request["kind"] | undefined, defaults: Defaults): Settings {
   // Scripts are always Claude's: writing one needs to open web pages.
-  const builder = job.kind === "script" ? "claude" : builderOf(job);
+  // Nobody chose yet: what it would be if it started now.
+  const builder = job.kind === "script" ? "claude" : job.engine === null ? defaults.builder : builderOf(job);
   const usual = defaults[builder];
   return { builder, model: job.model ?? usual.model ?? (kind === "change" ? SMALL_MODEL : BIG_MODEL), effort: job.effort ?? usual.effort };
 }
@@ -88,6 +89,13 @@ export function settingsFor(job: Pick<Job, "engine" | "model" | "effort" | "kind
 export const BUILDER_TITLES: Record<BuilderName, string> = { claude: "Claude", codex: "Astra (Codex)" };
 export const describeSettings = ({ builder, model, effort }: Settings): string =>
   `🤖 ${BUILDER_TITLES[builder]} · ${model} · ${effort ? `${effort} effort` : "default effort"}`;
+
+/** For a button: "Claude", "Astra 6.3". */
+export function shortTitle(builder: BuilderName, defaults: Defaults): string {
+  if (builder === "claude") return "Claude";
+  const [, number, name] = /^gpt-([\d.]+)-([a-z]+)$/.exec(defaults.codex.model) ?? [];
+  return name ? `${name[0]!.toUpperCase()}${name.slice(1)} ${number}` : defaults.codex.model;
+}
 
 export interface AskedBuilder {
   /** The text without the tags. */
@@ -127,14 +135,15 @@ export function askedBuilder(text: string): AskedBuilder {
   return asked;
 }
 
-/** Settles a new video's tags: who builds it, with what. A model without a builder tag picks the builder that has it. */
+/** Settles a new video's tags: who builds it, with what. A model without a builder tag picks the builder that has it. An engine of null: the owner still has to choose. */
 export function chooseBuilder(asked: AskedBuilder, defaults: Defaults): Pick<Job, "engine" | "model" | "effort"> & { twin: { model: string | null } | null; problems: string[] } {
   const problems = [...asked.problems];
   const { models, effort } = asked;
   // Claude's is the first of the two, and keeps the plain name.
   if (asked.compare) return { engine: "claude", model: models.claude ?? null, effort, twin: { model: models.codex ?? null }, problems };
   const [only, ...more] = Object.keys(models) as BuilderName[];
-  const builder = asked.builder ?? (only && more.length === 0 ? only : defaults.builder);
+  const builder = asked.builder ?? (more.length > 0 ? defaults.builder : only);
+  if (!builder) return { engine: null, model: null, effort, twin: null, problems };
   for (const other of BUILDERS) {
     if (other !== builder && models[other]) problems.push(`${models[other]} isn't one of ${BUILDER_TITLES[builder]}'s models, so I'm leaving it out.`);
   }

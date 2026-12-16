@@ -109,18 +109,18 @@ test("the caption can name a look, and an unknown one gets buttons", async () =>
   assert.match(known!, /_doordash-dispatch\n[^]*Look: blueprint/);
   writeFileSync(sourceFile, "second");
   const [unknown] = await send({ document: wav, caption: "pizza, look: bluprint" });
-  assert.match(unknown!, /_pizza\n[^]*don't know a look called "bluprint"[^]*Start to use clay/);
+  assert.match(unknown!, /_pizza\n[^]*don't know a look called "bluprint"[^]*choose a builder to use clay/);
   const rows = calls.find((c) => c.method === "sendMessage")!.body.reply_markup.inline_keyboard;
-  assert.deepEqual(rows.map((row: unknown[]) => row.length), [2, 4, 4]);
-  const data = rows[1].concat(rows[2]).find((button: any) => button.text === "blueprint").callback_data;
+  assert.deepEqual(rows.map((row: unknown[]) => row.length), [2, 1, 4, 4]);
+  const data = rows[2].concat(rows[3]).find((button: any) => button.text === "blueprint").callback_data;
   calls.length = 0;
   await bot.handleUpdate({
     update_id: ++updateId,
     callback_query: { id: "q", from: { id: ME, is_bot: false, first_name: "x" }, chat_instance: "c", data, message: { message_id: 1, date: 0, chat: { id: ME, type: "private", first_name: "x" }, text: unknown } },
   } as any);
   const edit = calls.find((c) => c.method === "editMessageText")!.body;
-  assert.match(edit.text, /Duration: 1:15\n[^❓]*Look: blueprint$/);
-  assert.equal(edit.reply_markup.inline_keyboard.length, 1);
+  assert.match(edit.text, /Duration: 1:15\n[^❓]*Look: blueprint\n\n🤖 Who should build it\?$/);
+  assert.equal(edit.reply_markup.inline_keyboard.length, 2);
 });
 
 test("tags choose the builder, model, effort and look", async () => {
@@ -128,7 +128,12 @@ test("tags choose the builder, model, effort and look", async () => {
     writeFileSync(sourceFile, caption);
     return (await send({ document: wav, caption }))[0]!;
   };
-  assert.match(await tagged("no tags"), /🤖 Claude · claude-opus-5-5 · default effort$/);
+  const keys = () => calls.find((c) => c.method === "sendMessage")!.body.reply_markup.inline_keyboard.flat().map((button: any) => `${button.text}=${button.callback_data.replace(/\d+/, "N")}`);
+  const untagged = await tagged("no tags #effort-low");
+  assert.match(untagged, /Effort: low\n\n🤖 Who should build it\?$/);
+  assert.deepEqual(keys(), ["Use Claude=start:N:claude", "Use Astra 6.3=start:N:codex", "Later=later:N"]);
+  assert.match(await tagged("with claude #claude"), /🤖 Claude · claude-opus-5-5 · default effort$/);
+  assert.deepEqual(keys(), ["Start=start:N", "Later=later:N"]);
   assert.match(await tagged("burgers #astra #effort-low #look-deco"), /_burgers\n[^]*Look: deco\n🤖 Astra \(Codex\) · gpt-6\.3-astra · low effort$/);
   assert.match(await tagged("tacos #compare"), /_tacos\n[^]*🤖 Claude · [^]*🤖 Astra [^]*⚖️ Both build it/);
   assert.match(await tagged("soup #effort-insane"), /_soup\n[^]*❓ I don't know the effort "insane"/);

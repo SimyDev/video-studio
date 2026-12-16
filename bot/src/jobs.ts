@@ -110,7 +110,7 @@ export interface Job {
   /** The cleaned-up recording, if that's what the film uses. Use takeOf() to get the right one. */
   take_path: string | null;
   duration_s: number | null;
-  /** The AI that builds it: claude or codex. It stays the same, also for changes and redos. Null is from before there was a choice. */
+  /** The AI that builds it: claude or codex. It stays the same, also for changes and redos. Null until somebody chooses. */
   engine: string | null;
   session_id: string | null;
   current_version: number;
@@ -352,6 +352,11 @@ export class JobStore {
       });
       return this.get(twinId)!;
     })();
+  }
+
+  /** Who builds it. Only before anything was started with another one. */
+  setBuilder(id: number, builder: BuilderName): void {
+    this.#db.prepare("UPDATE jobs SET engine = ? WHERE id = ? AND engine IS NULL").run(builder, id);
   }
 
   /** For the next versions. Null leaves one as it is. */

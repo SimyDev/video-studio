@@ -102,11 +102,11 @@ async function text(message: string): Promise<string> {
   return calls.slice(start).filter((c) => c.method === "sendMessage").map((c) => c.body.text).filter((t) => !isStatusMessage(t)).at(-1) ?? "";
 }
 
-async function tap(data: string): Promise<string> {
+async function tap(data: string, text = "r"): Promise<string> {
   const start = calls.length;
   await bot.handleUpdate({
     update_id: ++nextId,
-    callback_query: { id: "q", from, chat_instance: "c", data, message: { message_id: 1, date: 0, chat: chatInfo, text: "r" } },
+    callback_query: { id: "q", from, chat_instance: "c", data, message: { message_id: 1, date: 0, chat: chatInfo, text } },
   } as any);
   return calls.slice(start).find((c) => c.method === "answerCallbackQuery")!.body.text;
 }
@@ -161,11 +161,32 @@ test("a double tap on Start queues the job once", async () => {
   assert.equal(await tap(`start:${id}`), "Already started");
 });
 
-test("Later keeps a Start button", async () => {
+test("a builder's button starts the video with that builder, once", async () => {
+  const [a, b] = [add("a"), add("b")];
+  const text = "Saved: a\n\n🤖 Who should build it?";
+  assert.equal(await tap(`start:${a}:codex`, text), "Added to the queue for Astra 6.3");
+  assert.equal(calls.find((c) => c.method === "editMessageText")!.body.text, "Saved: a\n\n🤖 Astra (Codex) · gpt-6.3-astra · high effort");
+  assert.equal(await tap(`start:${a}:claude`, text), "Already started");
+  await tap(`start:${b}:claude`, text);
+  assert.deepEqual([store.get(a)!.engine, store.get(b)!.engine], ["codex", "claude"]);
+  await tap(`start:${add("c")}`);
+  assert.equal(store.get(b + 1)!.engine, "claude", "an old Start button uses the default");
+});
+
+test("/go asks who should build a video that nobody chose a builder for", async () => {
+  const id = add("pizza");
+  await text("/go pizza");
+  const asked = calls.findLast((c) => c.method === "sendMessage")!.body;
+  assert.match(asked.text, /Who should build it\?$/);
+  assert.equal(asked.reply_markup.inline_keyboard[0][1].callback_data, `start:${id}:codex`);
+  assert.equal(status(id), "received");
+});
+
+test("Later keeps the buttons to start it", async () => {
   const id = add("a");
   assert.equal(await tap(`later:${id}`), "Saved for later");
   const edit = calls.find((c) => c.method === "editMessageReplyMarkup")!;
-  assert.equal(edit.body.reply_markup.inline_keyboard[0][0].callback_data, `start:${id}`);
+  assert.equal(edit.body.reply_markup.inline_keyboard[0].map((button: any) => button.callback_data).join(), `start:${id}:claude,start:${id}:codex`);
   assert.equal(status(id), "received");
 });
 

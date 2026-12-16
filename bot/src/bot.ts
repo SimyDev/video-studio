@@ -3,7 +3,7 @@ import { access, mkdir, readFile, rm, stat, statfs, writeFile } from "node:fs/pr
 import { isAbsolute, join, parse } from "node:path";
 import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
 import type { Assistant } from "./assistant.ts";
-import { askedBuilder, type AskedBuilder, BUILDER_TITLES, builderOf, chooseBuilder, describeSettings, loadDefaults, settingsFor } from "./builders.ts";
+import { askedBuilder, type AskedBuilder, BUILDER_TITLES, type BuilderName, builderOf, BUILDERS, chooseBuilder, describeSettings, loadDefaults, settingsFor, shortTitle } from "./builders.ts";
 import { askedChannel, askedSponsor, channel, channelNames, channelOf, channels, DEFAULT_CHANNEL, filmPath } from "./channels.ts";
 import type { Config } from "./config.ts";
 import {
@@ -54,6 +54,8 @@ interface IncomingFile {
 
 /** The setting with the channel of the next recording. Empty means the default. */
 const NEXT_CHANNEL = "next_channel";
+/** At the end of a message with a button for each builder. */
+const WHO = "🤖 Who should build it?";
 /** The setting with the script file that waits for its recording. */
 const PENDING_SCRIPT = "pending_script";
 const PAIR_LIMIT_S = 10 * 60;
@@ -209,7 +211,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     "For another look than the usual one, name it there, like: doordash dispatch, look: blueprint",
     "As a tag it works too: #look-blueprint",
     `Looks: ${LOOKS.join(", ")}`,
-    `For another builder than ${BUILDER_TITLES[builders.builder]}: #claude or #astra. Also #model-<name> and #effort-<low|medium|high>.`,
+    "Then choose who builds it with a button, or put #claude or #astra in the caption. Also #model-<name> and #effort-<low|medium|high>.",
     "With #compare, both build the same recording, one after the other, and you get two previews. Changes always go to the one that made the video.",
     "",
     "Or just write what you want, like: what was that video about restaurants? Send me yesterday's video. Do the DoorDash one over with more color.",
@@ -300,6 +302,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function start(ctx: Context, job: Job): Promise<void> {
     if (WAITING.includes(job.status)) await sendResult(job);
     else if (await noRoom(ctx, job)) return;
+    else if (job.kind === "video" && job.engine === null) await ctx.reply(`${job.slug}\n\n${WHO}`, { reply_markup: startButtons(job) });
     else if (!queueJob(job.id)) await ctx.reply(`${job.slug} is already started.`);
   }
 
@@ -345,24 +348,39 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await ctx.reply(`Cancelled ${job.slug}. ${job.kind === "script" ? "" : "The recording is kept, so "}/go can start it again.`);
   }
 
-  bot.callbackQuery(/^start:(\d+)$/, async (ctx) => {
+  bot.callbackQuery(/^start:(\d+)(?::(claude|codex))?$/, async (ctx) => {
     const id = Number(ctx.match[1]);
     if (await noRoom(ctx, store.get(id))) {
       await ctx.answerCallbackQuery();
       return;
     }
-    const started = queueJob(id);
+    const builder = ctx.match[2] as BuilderName | undefined;
+    const started = queueJob(id, builder);
     // Buttons first: answering fails if the tap is old (the bot was off).
-    await setButtons(ctx, undefined);
-    await ctx.answerCallbackQuery({ text: started ? "Added to the queue" : "Already started" });
+    const text = ctx.callbackQuery.message?.text;
+    if (started && builder && text?.endsWith(WHO)) {
+      // What was chosen takes the place of the question.
+      await ctx.editMessageText(text.slice(0, -WHO.length) + describeSettings(settingsFor(store.get(id)!, undefined, builders))).catch((error) => logError(config, error));
+    } else await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: started ? `Added to the queue${builder ? ` for ${shortTitle(builder, builders)}` : ""}` : "Already started" });
   });
 
   bot.callbackQuery(/^later:(\d+)$/, async (ctx) => {
-    await setButtons(ctx, new InlineKeyboard().text("Start", `start:${ctx.match[1]}`));
+    const job = store.get(Number(ctx.match[1]));
+    await setButtons(ctx, job && STARTABLE.includes(job.status) ? startButtons(job, false) : undefined);
     await ctx.answerCallbackQuery({ text: "Saved for later" });
   });
 
-  const startButtons = (id: number) => new InlineKeyboard().text("Start", `start:${id}`).text("Later", `later:${id}`);
+  /** A button for each builder, unless a tag already chose one. */
+  function startButtons({ id, engine }: Pick<Job, "id" | "engine">, later = true): InlineKeyboard {
+    const buttons = new InlineKeyboard();
+    if (engine !== null) buttons.text("Start", `start:${id}`);
+    else {
+      for (const builder of BUILDERS) buttons.text(`Use ${shortTitle(builder, builders)}`, `start:${id}:${builder}`);
+      if (later) buttons.row();
+    }
+    return later ? buttons.text("Later", `later:${id}`) : buttons;
+  }
 
   bot.callbackQuery(/^look:(\d+):([a-z]+)$/, async (ctx) => {
     const job = store.get(Number(ctx.match[1]));
@@ -371,7 +389,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     if (open) {
       store.setLook(job.id, look);
       const text = ctx.callbackQuery.message?.text ?? job.slug;
-      await ctx.editMessageText(`${text.split("\n\n❓")[0]}\n\nLook: ${look}`, { reply_markup: startButtons(job.id) });
+      await ctx.editMessageText(`${text.split("\n\n❓")[0]}\n\nLook: ${look}${job.engine === null ? `\n\n${WHO}` : ""}`, { reply_markup: startButtons(job) });
     } else await setButtons(ctx, undefined);
     await ctx.answerCallbackQuery({ text: open ? `Look: ${look}` : "Already started" });
   });
@@ -1116,7 +1134,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   bot.on("message", (ctx) => ctx.reply(help));
 
-  function queueJob(id: number): boolean {
+  /** Without a builder, it's the one that was chosen before, or the default. */
+  function queueJob(id: number, builder: BuilderName = builders.builder): boolean {
+    const job = store.get(id);
+    if (job?.kind === "video" && STARTABLE.includes(job.status)) store.setBuilder(id, builder);
     if (!store.transition(id, STARTABLE, "queued")) return false;
     enqueued(id);
     return true;
@@ -1597,19 +1618,20 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       const second = twin && settingsFor({ ...job, engine: "codex", model: twin.model }, undefined, builders);
       const about = [
         ...(from.name === DEFAULT_CHANNEL ? [] : [`Channel: ${from.name}`, ...(job.sponsor ? [`Sponsor: ${job.sponsor}`] : [])]),
-        describeSettings(settingsFor(job, undefined, builders)),
+        ...(job.engine !== null ? [describeSettings(settingsFor(job, undefined, builders))] : job.effort ? [`Effort: ${job.effort}`] : []),
         ...(second ? [describeSettings(second), "⚖️ Both build it, one after the other. You check the transcript once."] : []),
       ];
       const pairing = !sent || !script ? (late ? `\n\n📄 ${late.name} came more than 10 minutes before this, so I haven't paired them. If they belong together, /cancel this one and send both again.` : "") : `\n\n📎 Paired with ${await aboutScript(sent, script, from)}${
         videoId && job.slug !== videoId ? `\n\nThere's already something called ${videoId}, so this one's folders are called ${job.slug}.` : ""
       }`;
       const report = `${formatReport(job.slug, info, asked.look, about)}${pairing.slice(0, MAX_EDIT - 1000)}${wish.unknown ? `\n\n❓ ${noSponsor(wish.unknown, job)}` : ""}${problems.map((problem) => `\n\n❓ ${problem}`).join("")}`;
-      const buttons = startButtons(job.id);
-      if (!asked.unknown) await ctx.reply(report, { reply_markup: buttons });
+      const buttons = startButtons(job);
+      const question = job.engine === null ? `\n\n${WHO}` : "";
+      if (!asked.unknown) await ctx.reply(report + question, { reply_markup: buttons });
       else {
         LOOKS.forEach((look, i) => (i % 4 === 0 ? buttons.row() : buttons).text(look, `look:${job.id}:${look}`));
         const usual = await defaultLook(config.repoDir);
-        await ctx.reply(`${report}\n\n❓ I don't know a look called "${asked.unknown}". Pick one below, or tap Start to use ${usual}.`, { reply_markup: buttons });
+        await ctx.reply(`${report}\n\n❓ I don't know a look called "${asked.unknown}". Pick one below, or ${question ? "choose a builder" : "tap Start"} to use ${usual}.${question}`, { reply_markup: buttons });
       }
     } catch (error) {
       if (error instanceof NotAudioError) {
