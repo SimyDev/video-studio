@@ -15,3 +15,6 @@ Every request and what changed, newest last. History only, not rules: see `prefe
 
 ## 2026-12-15_your-website-is-not-a-business-card
 - 2026-12-15, v1. Asked for: "Your website is not a business card", with a cleaned-up recording, the confirmed transcript and no look or other wishes. Built: 21 shots, 44.4 s, from `_house` in clay, nothing said cut. The website is a clay browser window that turns from a business card into a salesperson, and leads are yellow tokens. Waiting for feedback.
+
+## packers-playoff-path-wk15-2026 (sports)
+- 2026-12-16, v1. Asked for: the 16-row scene list from the script file, with a cleaned-up recording, the stats check off and no other wishes. Built: 19 shots, 66.4 s, from `videos/sports/_house`, nothing said cut. The voice says 6-7 for the Packers and the Rams, the charts show 7-6 from `stats.json`. Left the list in rows 1, 5, 12, 14, 15 and 16, see the film's `notes.md`. Waiting for feedback.

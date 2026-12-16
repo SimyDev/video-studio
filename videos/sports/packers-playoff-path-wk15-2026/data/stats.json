@@ -213,7 +213,7 @@
   "gb_max_wins": {
    "value": 11,
    "label": "Packers wins if they win out (derived: 7 + 4)",
-   "source": "Derived from gb_wins + gb_games_left",
+   "source": "Derived from the Packers' record and games left",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
@@ -223,11 +223,31 @@
   "gb_max_losses": {
    "value": 6,
    "label": "Packers losses if they win out (derived)",
-   "source": "Derived from gb_losses",
+   "source": "Derived from the Packers' record and games left",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
     "path": "/gb_max_losses/value"
+   }
+  },
+  "sea_nfc_rank": {
+   "value": 7,
+   "label": "Seahawks NFC seed position",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/sea_wins/label"
+   }
+  },
+  "lar_nfc_rank": {
+   "value": 8,
+   "label": "Rams NFC seed position",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/lar_wins/label"
    }
   },
   "sea_lead_over_gb": {
