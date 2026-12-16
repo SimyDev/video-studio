@@ -12,3 +12,6 @@ Every request and what changed, newest last. History only, not rules: see `prefe
 
 ## 2026-12-15_doordash2
 - 2026-12-15, v1. Asked for: "doordash2", with a new cleaned-up recording, the confirmed transcript and no look or other wishes. Built: 17 shots, 38.2 s, from `_house`, nothing said cut. New idea so it doesn't repeat the two earlier films on this topic: a game show with three drivers at podiums and DeepRed as the scoreboard. Waiting for feedback.
+
+## 2026-12-15_your-website-is-not-a-business-card
+- 2026-12-15, v1. Asked for: "Your website is not a business card", with a cleaned-up recording, the confirmed transcript and no look or other wishes. Built: 21 shots, 44.4 s, from `_house` in clay, nothing said cut. The website is a clay browser window that turns from a business card into a salesperson, and leads are yellow tokens. Waiting for feedback.
