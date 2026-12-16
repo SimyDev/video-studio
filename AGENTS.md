@@ -10,7 +10,7 @@ These rules are for work in `videos/`. Bot work (`bot/`) follows `BUILD_SPEC.md`
 4. Check `videos/index.md` for similar past videos. Reuse existing props before modelling new ones, when they fit the look and setting asked for.
 
 ## The brand: the same in every video
-- **Mitch** is the channel's mascot and the only host. He's in `mitch.hpp`: black comb-over with a fade and a hard part on his right, grey quarter zip, white tee, black pants, white shoes. Never redesign, rename or replace him, and don't add to his outfit unless the owner asks. Other characters may look like anyone, but not like him.
+- **Mitch** is the channel's mascot and the only host. He's in `mitch.hpp`: black comb-over with a fade and a hard part on his right, slim black and gold browline glasses, grey quarter zip, white tee, black pants, white shoes. Never redesign, rename or replace him, and don't add to his outfit unless the owner asks. Other characters may look like anyone, but not like him.
 - **Hook:** Mitch is in the first shot, inside the scene, from the first frame. The question is on screen and the voice starts right away. No logo, title card or intro before it.
 - **Outro:** Mitch is in the last shot and waves from `cue::outro`, in the hold after the last word. That hold is `V.tail` (1.3 s) and must stay under 1.5 s. No separate end card.
 - **In between,** show Mitch only when he fits the story. A pointing hand in his sleeve counts as him.

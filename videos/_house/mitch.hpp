@@ -1,5 +1,5 @@
-// MITCH, the channel's mascot. Late 20s, black boxy comb-over with a fade and a hard part on his right, thin
-// grey quarter zip, black pants. mitch(pose) draws him in any look and returns his head.
+// MITCH, the channel's mascot. Late 20s, black boxy comb-over with a fade and a hard part on his right, slim
+// black and gold browline glasses, thin grey quarter zip, black pants. mitch(pose) draws him in any look and returns his head.
 // His colours are MASCOT in brand.py. Don't change him for one video: he's the same in all of them.
 //
 //   MitchPose p;p.root=...;standing(p);alive(p);        // on his feet, breathing and blinking with the voice
@@ -70,39 +70,91 @@ struct BoxCut{
    float thin=S*(under?-.012f:.010f+.030f*ease(y,lo,hi+.05f*t));
    return {sn*mix(q.x+thin,max(q.x+thin,A*k*b),g),y,c*mix(q.z+thin,max(q.z+thin,C*k*b),g)};
  }
- // A line from the hairline towards the crown at a fixed distance from the middle, sunk into the hair.
- Poly parting(float x)const{Poly p;for(int i=0;i<=36;i++){float f=mix(.55f,2.05f,i/36.f),a=span(min(f,.99f)).x,b=.998f*B;if(fabsf(point(-f,a).x)<x)continue;
-   for(int n=0;n<18;n++){float y=(a+b)/2;(fabsf(point(-f,y).x)>x?a:b)=y;}
-   auto add=[&](float y){V q=point(-f,y)*.986f;p.push_back({q.x/s.b.w,q.y/s.b.top,q.z/s.b.d});};
-   if(p.empty()){float lo=span(min(f,.99f)).x+.03f*s.b.top;for(int n=0;n<6;n++)if(a-lo>.05f)add(mix(lo,a,n/6.f));}   // down the front face to the hairline
-   add(a);}return p;}
+ // The hard part is a groove cut into the hair along x=-PART, with skin at the bottom. The hair rounds over into it, and it
+ // narrows to a point towards the crown. The mesh is finer on that side, and triangles are split along the edge of the groove.
+ static constexpr float PART=.455f,WIDE=.013f,DEEP=.050f,ROLL=.045f,END=-.22f;
  void draw(int hair)const{
-   const int n=120,bands=16,per=2,rows=bands*per+14;vector<V> P((rows+1)*n);
+   const float deep=form==TOY?.020f:DEEP;            // the wooden head is boxier and sits right under the hair
+   struct L{V p,n;float d;};const int near=320,far=60,n=near+far,bands=16,per=3,rows=bands*per+56;vector<L> P((rows+1)*n);
    for(int j=0;j<n;j++){
-     float th=2*PI*j/n;V e=span(acosf(max(-1.f,min(1.f,cosf(th)))));
-     for(int i=0;i<=rows;i++)P[i*n+j]=point(th,i<=bands*per?mix(e.x,e.y,float(i)/(bands*per)):B*sinf(mix(asinf(e.y/B),PI/2,float(i-bands*per)/(rows-bands*per))),!i);
+     float th=j<near?-PI*(j+.5f)/near:PI-PI*(j-near+.5f)/far;V e=span(acosf(max(-1.f,min(1.f,cosf(th)))));
+     for(int i=0;i<=rows;i++){
+       V a=point(th,i<=bands*per?mix(e.x,e.y,float(i)/(bands*per)):B*sinf(mix(asinf(e.y/B),PI/2,float(i-bands*per)/(rows-bands*per))),!i);
+       float t=a.x<0?ease(a.z,END*S,(END+.30f)*S):0,d=t>0?fabsf(a.x+S*PART)-S*WIDE*(2*t-1):9;   // d<0 is inside the groove
+       if(d<ROLL*S)a=a*(1-t*deep*S*(1-ease(d,0,ROLL*S))/sqrtf(dot(a,a)));
+       P[i*n+j]={a,{},d};
+     }
    }
-   auto vert=[&](int i,int j){j=(j+n)%n;V a=P[min(rows,i+1)*n+j]-P[max(0,i-1)*n+j],b=P[i*n+(j+1)%n]-P[i*n+(j+n-1)%n],q=i==rows?V{0,1,0}:cross(b,a);
-     if(dot(q,q)<1e-12f)q={0,1,0};q=unit(q);if(dot(q,P[i*n+j])<0)q=q*-1;return project(s.h.pos(P[i*n+j]),unit(s.h.dir(q)));};
+   for(int i=0;i<=rows;i++)for(int j=0;j<n;j++){
+     V a=P[min(rows,i+1)*n+j].p-P[max(0,i-1)*n+j].p,b=P[i*n+(j+1)%n].p-P[i*n+(j+n-1)%n].p,q=i==rows?V{0,1,0}:cross(a,b);
+     if(dot(q,q)<1e-14f)q={0,1,0};P[i*n+j].n=unit(q);
+   }
+   auto vert=[&](const L&a){return project(s.h.pos(a.p),unit(s.h.dir(a.n)));};
+   auto fan=[&](const vector<L>&v,int m){for(size_t k=2;k<v.size();k++)tri(vert(v[0]),vert(v[k-1]),vert(v[k]),m);};
+   auto face=[&](const L&a,const L&b,const L&c,int m){
+     int low=(a.d<0)+(b.d<0)+(c.d<0);if(low%3==0){tri(vert(a),vert(b),vert(c),low?int(MITCH_SKIN):m);return;}
+     const L*v[3]={&a,&b,&c};vector<L> in,ex;
+     for(int k=0;k<3;k++){const L&x=*v[k],&y=*v[(k+1)%3];(x.d<0?in:ex).push_back(x);
+       if((x.d<0)!=(y.d<0)){float f=x.d/(x.d-y.d);L z={x.p+(y.p-x.p)*f,unit(x.n+(y.n-x.n)*f),0};in.push_back(z);ex.push_back(z);}}
+     fan(in,MITCH_SKIN);fan(ex,m);
+   };
    part++;
-   for(int i=0;i<rows;i++){int b=i/per,m=b<bands-1?MITCH_FADE15-b:hair;for(int j=0;j<n;j++)quad(vert(i,j),vert(i,j+1),vert(i+1,j+1),vert(i+1,j),m);}
+   for(int i=0;i<rows;i++){int b=i/per,m=b<bands-1?MITCH_FADE15-b:hair;
+     for(int j=0;j<n;j++){int k=(j+1)%n;const L&a=P[i*n+j],&c=P[i*n+k],&d=P[(i+1)*n+k],&e=P[(i+1)*n+j];face(a,c,d,m);face(a,d,e,m);}}
  }
 };
 void mitchHair(const Skull&s){
  BoxCut box(s);box.draw(MITCH_HAIR);const float S=box.S;
- const Poly comb={{-.46f,.86f,.58f},{-.28f,1.02f,.72f},{.06f,1.10f,.79f},{.50f,1.02f,.71f},{.83f,.78f,.50f},{.96f,.56f,.34f}};
+ const Poly comb={{-.42f,.86f,.58f},{-.25f,1.02f,.72f},{.06f,1.10f,.79f},{.50f,1.02f,.71f},{.83f,.78f,.50f},{.96f,.56f,.34f}};
  const float tall[]={.93f,1.01f,1.045f,1.04f,1.02f,.99f,.96f,.93f,.90f};
  for(int j=0;j<9;j++){Poly q;for(V p:comb)q.push_back({p.x,p.y*tall[j],p.z-j*(.10f+.085f*p.z/.79f)});lock(s,MITCH_HAIR,q,.112f*S,.060f*S,18);}
- lock(s,MITCH_SKIN,box.parting(.69f*s.b.w),.031f*S,.024f*S,12);
 }
 void mitchHairBlocks(Space h){                       // the same cut in boxes
  const int c=MITCH_HAIR;auto brick=[&](float x,float y,float z,float w,float t,float l,int q){box(h.at({x,y,z}),q,w,t,l);};
  for(int i=0;i<5;i++){int q=i<4?MITCH_FADE15-i*4:c;float y=-.04f+.125f*i;                  // the fade, in steps
    for(int s:{-1,1})brick(s*(.655f+.006f*i),y,-.12f,.05f+.02f*i,.126f,.92f,q);brick(0,y-.16f,-.46f,1.35f+.02f*i,i?.126f:.40f,.24f+.03f*i,q);}
  brick(0,.50f,-.46f,1.42f,.20f,.38f,c);
- brick(-.60f,.63f,0,.28f,.36f,1.24f,c);brick(-.435f,.63f,0,.07f,.335f,1.235f,MITCH_SKIN);  // boxy side, then the part
+ brick(-.60f,.63f,0,.28f,.36f,1.24f,c);brick(-.43f,.59f,0,.07f,.30f,1.17f,MITCH_SKIN);      // boxy side, then the part, set in
  brick(.185f,.70f,.02f,1.17f,.46f,1.26f,c);brick(.20f,.97f,.0f,.96f,.12f,1.06f,c);
  brick(.10f,.74f,.62f,1.00f,.36f,.18f,c);brick(.52f,.62f,.62f,.46f,.34f,.15f,c);brick(.75f,.46f,.06f,.13f,.40f,1.02f,c);
+}
+
+// --- Glasses: slim browlines, a gold wire round each lens and a black bar over the top of it -------------
+// A tube through c, r[i] wide, squared off a little. Closed runs back into its start.
+void frameTube(const Poly&c,const vector<float>&r,V front,bool closed,int mat){
+ const int n=c.size(),m=14;auto at=[&](int i){return closed?c[(i+n)%n]:c[max(0,min(n-1,i))];};vector<Vert> a(m),b(m);part++;
+ auto sq7=[](float x){return copysignf(powf(fabsf(x),.7f),x);};
+ for(int i=0;i<=(closed?n:n-1);i++){V t=unit(at(i+1)-at(i-1)),side=unit(cross(t,front)),up=unit(cross(side,t));
+   for(int j=0;j<m;j++){V o=side*sq7(cosf(2*PI*j/m))+up*sq7(sinf(2*PI*j/m));b[j]=project(c[i%n]+o*r[i%n],unit(o));}
+   if(i)for(int j=0;j<m;j++){int k=(j+1)%m;quad(a[j],a[k],b[k],b[j],mat);}
+   swap(a,b);}
+ if(!closed)for(int e:{0,n-1})ball(c[e],r[e]*.98f,mat,12);
+}
+void mitchGlasses(const Skull&s){
+ const Space&h=s.h;const float U=unitOf(h),w=s.b.w,d=s.b.d,W=.186f,H=.138f,cx=.252f,y0=s.b.eyeY-(form==TOY?.034f:.022f),out=.085f;const int N=72;
+ auto on=[&](float x,float y,float o){V r=s.radius(.45f*y);return h.pos({x,y,r.z*sqrtf(max(.02f,1-sq(min(fabsf(x),.97f*r.x)/r.x)))+o});};
+ for(int k:{-1,1}){
+   Poly lens,bar,arm;vector<float> rb;const V front=unit(h.dir({k*.42f,0,1}));
+   auto rim=[&](int i,float o,float up=0){float a=2*PI*i/N,x=copysignf(powf(fabsf(cosf(a)),.667f),cosf(a)),y=copysignf(powf(fabsf(sinf(a)),.667f),sinf(a));
+     return on(k*(cx+W*x*(1+.08f*y)),y0+H*y+.016f*max(0.f,x)*max(0.f,y)+up,o);};
+   for(int i=0;i<N;i++)lens.push_back(rim(i,out));frameTube(lens,vector<float>(N,.011f*U),front,true,MITCH_WIRE);
+   const int a=4,b=N/2-4;                       // how high the bar ends on the sides, in steps of 5 degrees
+   for(int i=a;i<=b;i++){float e=ease(min(i-a,b-i)/7.f,0,1);bar.push_back(rim(i,out+.006f,.007f*e));rb.push_back(U*.025f*mix(.50f,1.f,e)*(1+.16f*e*sat(cosf(2*PI*i/N))));}
+   frameTube(bar,rb,front,false,MITCH_FRAME);
+   const float hy=y0+H*.66f,hx=cx+W*1.03f,a0=asinf(min(.99f,(hx+.045f)/(w+.055f)));arm.push_back(on(k*hx,hy,out));   // round the head to the top of the ear
+   for(int i=0;i<=16;i++){float u=i/16.f,t=mix(a0,PI*.5f+.10f,u);arm.push_back(h.pos({k*(w+.055f)*sinf(t),mix(hy,.075f,u),(d+.055f)*cosf(t)}));}
+   frameTube(arm,vector<float>(arm.size(),.017f*U),h.j,false,MITCH_FRAME);
+ }
+ Poly q;for(int i=0;i<=16;i++){float u=i/8.f-1,v=1-u*u;q.push_back(on(u*(cx-W*.93f),y0+.052f+.022f*v,out+.012f*v));}frameTube(q,vector<float>(17,.015f*U),h.k,false,MITCH_WIRE);
+}
+void mitchGlassesBlocks(Space h){
+ auto brick=[&](float x,float y,float z,float w,float t,float l,int q){box(h.at({x,y,z}),q,w,t,l);};
+ for(int s:{-1,1}){
+   brick(s*.275f,.140f,.630f,.41f,.050f,.07f,MITCH_FRAME);brick(s*.275f,-.120f,.620f,.38f,.028f,.04f,MITCH_WIRE);
+   for(int k:{-1,1})brick(s*.275f+k*.176f,0,.620f,.028f,.24f,.04f,MITCH_WIRE);
+   brick(s*.60f,.138f,.625f,.24f,.042f,.05f,MITCH_FRAME);brick(s*.715f,.138f,.26f,.04f,.042f,.73f,MITCH_FRAME);
+ }
+ brick(0,.075f,.625f,.17f,.030f,.04f,MITCH_WIRE);
 }
 
 // --- Quarter zip --------------------------------------------------------------------------------------
@@ -154,7 +206,8 @@ void mitchPointing(V p,V dir){
  for(int j=0;j<3;j++)ball(a.pos({(.005f-.052f*j)*k,-.010f*k,.195f*k}),.042f*k,skin,12);
  rod(a.pos({.095f*k,-.02f*k,.06f*k}),a.pos({.045f*k,-.065f*k,.17f*k}),.036f*k,skin,12);
 }
-Space mitch(const MitchPose&q){
+Space mitch(const MitchPose&pose){
+ MitchPose q=pose;q.brow+=form==TOY?1.7f:form==BLOCK?1.2f:.6f;        // keeps his brows clear of the glasses
  Smooth skin;
  const Person P=mitchPerson();const Build b=mitchBuild();Space top=torsoOf(q);const bool adult=form==PORTRAIT;const int soft=adult?SOFT:form;
  {As f(soft);legs(P,q,top);}
@@ -165,8 +218,8 @@ Space mitch(const MitchPose&q){
  mitchTop(top,P,b);
  Space h=turnY(top.at({0,b.headY,.079f}),q.turn).at({},q.nod-.77f*q.lean,-q.tilt);h.j=h.j*.97f;if(adult)h=scaled(h,HEAD);
  As f(soft);
- if(form==BLOCK){blockHead(P,q,h);mitchHairBlocks(h);}
- else{Skull s(h,b);revolved(h,P.skin,s.profile,44);face(P,q,s);mitchHair(s);
+ if(form==BLOCK){blockHead(P,q,h);mitchHairBlocks(h);mitchGlassesBlocks(h);}
+ else{Skull s(h,b);revolved(h,P.skin,s.profile,44);face(P,q,s);mitchHair(s);mitchGlasses(s);
    if(q.gasp>.05f){float g=q.gasp;oval(s.on(0,b.mouthY-.02f,.018f,0).at({},.18f),LIPS,.092f*(.6f+.4f*g),.118f*g,.056f,22);oval(s.on(0,b.mouthY-.02f,.034f,0).at({},.18f),IRIS,.068f*(.6f+.4f*g),.092f*g,.052f,22);}}
  for(int s:{0,1}){
    int k=s?1:-1;V shoulder=top.pos({k*b.shoulderX,b.shoulderY,.012f}),w=q.root.pos(q.hand[s]);

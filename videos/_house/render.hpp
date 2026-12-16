@@ -111,7 +111,7 @@ void shade(uint8_t* out,bool set){
        int xx=x+a.dx,yy=y+a.dy;
        if(xx<0||yy<0||xx>=W||yy>=H)continue;
        auto &s=pix[yy*W+xx];float dz=s.z-o.z;
-       if(!s.id||dz<-.21f)continue;
+       if(!s.id||dz<-.21f||((s.mat==MITCH_FRAME||s.mat==MITCH_WIRE)&&o.mat!=s.mat))continue;   // thin glasses would smudge his face
        float d=dz*dz+sq(a.dist),h=n.z*dz+(n.x*a.dx-n.y*a.dy)*delta;
        occ+=sat((h-.012f)*1.4f/sqrtf(d))*(.109f/(.109f+d));
      }

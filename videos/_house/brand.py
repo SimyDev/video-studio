@@ -18,7 +18,7 @@ def outro(V):
     assert V.tail < 1.5, f'the hold after the last word is {V.tail}s. The outro has to stay under 1.5s'
     return round(V.duration - V.tail, 3)
 
-# --- Mitch's colours. Grey quarter zip, black hair and pants, white tee, nudged per look so they read the same. ---
+# --- Mitch's colours. Grey quarter zip, black hair and pants, white tee, black and gold glasses, nudged per look so they read the same. ---
 def _by(*colours): return dict(zip(LOOKS, colours), default=colours[1])
 def _mixed(a, b, q): return '#' + ''.join(f'{round(int(a[i:i+2], 16) * (1 - q) + int(b[i:i+2], 16) * q):02x}' for i in (1, 3, 5))
 #          graphite   clay       blueprint  print      riviera    voxel      woodshop   deco
@@ -34,6 +34,8 @@ MASCOT = {
     'MITCH_PANTS': _by('#272c37', '#201e24', '#17407a', '#29272d', '#24242d', '#201a33', '#2b2324', '#2a222e'),
     'MITCH_TEE': _by('#f1efe6', '#fff4e2', '#e3f4ff', '#fff3da', '#fff9ea', '#fff3e4', '#fff0d8', '#fff4dc'),
     'MITCH_ZIP': _by('#343a46', '#474452', '#34649c', '#3a373d', '#3c3f4c', '#4b4372', '#4a3f3f', '#40363f'),
+    'MITCH_FRAME': _by('#1b1d24', '#1b1a1f', '#0c2f66', '#1f1d22', '#1c1b22', '#17122b', '#1f1818', '#17131b'),
+    'MITCH_WIRE': _by('#d0a660', '#c99c52', '#f2dda0', '#c8923a', '#cfa050', '#f0b94a', '#c9923f', '#d3a356'),
 }
 
 # --- Small movements on the voice. ---

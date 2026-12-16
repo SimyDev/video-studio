@@ -39,7 +39,7 @@ channel instead. A Minnesota business can occasionally be the example in a natio
 ## Brand
 Separate name and accounts from Simy Dev, so sponsors see a neutral media channel.
 Name not chosen yet.
-The mascot is Mitch (late 20s, black comb-over with a fade and a part, grey quarter zip).
+The mascot is Mitch (late 20s, black comb-over with a fade and a part, slim black and gold browline glasses, grey quarter zip).
 
 ## Platform rules
 - Avoid "AI slop." My own voice, edited scripts and a consistent brand are the human layer.
