@@ -1,7 +1,10 @@
 # packers-playoff-path-wk15-2026
 
-How the Packers can still make the playoffs (v5). Started from `videos/sports/_house`, whose `README.md` has the commands and the standard components. This version is a coach's chalkboard, with its own colours.
+Started from `videos/sports/_house`. v6: a TV broadcast package in red, white and blue on royal navy, with a chart in every shot.
 
-- `film.py`: the words, the 19 shots and the sounds. The chalkboard colours are set at the top, before anything reads them. Captions take ink and accent from there, so they are chalk white with the spoken word in gold.
-- `board.py`: everything that is drawn, with the house `Canvas`. The helpers at the top draw chalk: `stroke` (a wobbly line drawn in over time), `ring`, `arrow`, `dashed`, `ex` and `oh` (teams as X's and O's), `tally` (tally marks in fives), `write` (text that comes up on a word), `orbit` (a turning dashed ring, so no shot stands still), `box` and `house`. Then come `Board` (eraser swirls behind every shot), `Title`, and one component per kind of shot: `Hook`, `TeamCard`, `Standings`, `Rematch`, `Tiebreak`, `Play`, `Game`, `Home`, `Help`, `Twist`, `Clash`, `Climb`, `Gap`, `Left`, `Christmas` and `Ask`.
-- `notes.md`: what changed and why, and where the voice and the numbers differ.
+Run everything with `../../../.venv/bin/python`: `kit.py` checks the film, `review.py stills|cuts|safe|strip` makes the sheets.
+
+## Files
+- `film.py`: the words, the shots, the sounds, and this film's colours (set at the top, before `draw` is imported).
+- `broadcast.py`: this film's own components, drawn with the Canvas only: `Backdrop`, `Title`, `From`, `Snow`, `Hook` (seed ladder), `Waffle`, `Standings`, `RecordPair`, `TieBreak`, `Big`, `Road`, `Gauntlet` (schedule plus win-rate donut), `Pie`, `Steps`, `Calendar`, `Duel`, `Projection`, `WinBars`, `Gauge`, `Poll`.
+- From the house film and unchanged: everything else. Used from `charts.py`: `PlayerCard`, `Scoreboard`, `ComparisonBars`.

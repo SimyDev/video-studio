@@ -4,6 +4,28 @@
 
 ## Versions
 
+### v6, 2026-12-16
+Started over. Asked for: "not a fan of this aesthetic or color scheme … a more universal sports color theme … red white and blue … more graphs / charts". No caption. 19 shots, 66.4 s, all of the recording used, nothing cut. The stats check was off. `kit.py` passes with no notes.
+
+**Different from v5**
+- New colours: red (the Packers, also the captions' spoken word), white and blue (the other side) on royal navy, set at the top of `film.py` for this film only. Where three teams share a chart, Seattle is blue, the Rams white and Green Bay red. `channels/sports.json` and the house files are unchanged.
+- New look: a TV broadcast package. Slanted red kicker plates, Bebas headlines with a red, white and blue rule under them, and pinstripes that drift along the top.
+- A chart in every shot (`broadcast.py`, plus `PlayerCard`, `Scoreboard` and `ComparisonBars` from the house film): a ladder of NFC seeds with the playoff line, a waffle of the 13 games, standings with win-rate bars and the lead as two bars, a record pair and the 26-13 scoreboard, the tie as comparison bars and a tiebreaker card, the four games as a road with W's, a schedule that fills in one row per game with each opponent's win rate as a donut, a home/away pie, two step cards, a calendar of the last three weeks, a tug of war, a projection line from 7-6 to 11-6 against Seattle's 8 wins, grouped win bars with L and W stamps, a room-for-error gauge, Green Bay against Chicago as comparison bars in snow, and a YES/NO poll.
+
+**Voice and screen differ.** The voice and captions say "6-7" for Green Bay (0:04) and for the Rams (0:13). `stats.json` has 7-6 for both, so 7-6 is on screen.
+
+**Left the scene list**
+- Row 1: "1 spot out" is "Only 1 game behind the last playoff spot". 9th is two places below the last spot.
+- Row 3: a standings table of its own, because `RankingTable` numbers rows from 1 and these are seeds 7 to 9 (from `sea_nfc_rank`, `lar_nfc_rank`, `gb_nfc_rank`).
+- Row 4: "November · Final", not "Week 12", because the voice says November.
+- Row 5: wins, losses and win % as `ComparisonBars`, and the head-to-head in a tiebreaker card as "1 head-to-head win", not 1-0, because there is no stat for the 0.
+- Rows 7 to 10: one shot each, a schedule of its own with win-rate bars and a donut, not `RankingTable` (records like 1-12 are made with `say`, which `RankingTable` doesn't take). No week numbers, because no stat has them.
+- Row 12 is two shots (`help`, `twist`). Row 13: a tug of war headed "Week 16" (`closing_weeks_first`), not a `Scoreboard`, which needs a score. Row 14: there are no weekly numbers, so the line climbs one win per game left from 7-6 to 11-6; only the ends are labelled. Row 15: three columns of wins, not `ComparisonBars`, which takes two sides. Row 16 is three shots (`left`, `christmas`, `ask`).
+
+**Not backed up by a source file:** Christmas for the Chicago game, Seattle as defending champions, and the Rams game being in November (from the voiceover and the scene list). Home and away come from the label of `gb_games_left` (MIA, @CHI, HOU, DET). The waffle groups wins and losses, it's not the order played, and says so. Nothing was looked up online. No change to `data/stats.json`.
+
+**For the house film, if wanted:** a theme setting in the channel file (all of v2, v5 and v6 set colours in `film.py`), `From` (a part that cuts in on a word), and `Gauntlet`, `Pie`, `Gauge` and `Waffle` from `broadcast.py`.
+
 ### v5, 2026-12-16
 Started over. Asked for: "not a fan of this aesthetic or color scheme … something completely different". No caption. 19 shots, 66.4 s, all of the recording used, nothing cut. The stats check was off.
 
