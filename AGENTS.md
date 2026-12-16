@@ -78,6 +78,7 @@ Sports explained with data, for a separate account. Its settings are in `channel
 - Every stat has a `value`, `label`, `source` and `as_of`, and points at the place in `data/sources/` where it can be found again. The top of `stats.py` describes the file.
 - If a number isn't there, or what's said differs from it, **stop and ask the owner**. Don't pick the closest one, and don't change a number to make the check pass.
 - A number that counts nothing, like "49ers", goes in `NOT_STATS` in `film.py` with its reason. The owner gets to see that list.
+- **The stats check can be off.** The owner switches it with `/stats` in the bot. The prompt then says so, and `data/unchecked` is there (only the bot adds or removes it). Then don't stop over a number: show `stats.json` as it is, keep the owner's words, and list in the summary where they differ. Never writing a stat from memory still holds.
 
 **Style: `sports-data`**
 - Flat 2D on the dark background, white text. One accent colour, and the second colour only for the other player or team. Team colours are fine. No logos, no real photos and no likenesses: a player is initials or a silhouette.

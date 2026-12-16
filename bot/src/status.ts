@@ -31,7 +31,7 @@ const STEPS = {
 } satisfies Record<string, JobStatus[]>;
 
 /** The job's one status message, which gets edited as the job moves along. */
-export function statusText(job: Job): string {
+export function statusText(job: Job, statsCheck = true): string {
   let steps: JobStatus[] = STEPS[job.kind === "script" ? "script" : job.approved ? "approved" : channelOf(job).stats ? "with_stats" : "video"];
   // Only its first version is checked against the file.
   if (job.script && !job.approved && !job.request && job.current_version <= 1) steps = steps.toSpliced(1, 0, "checking_script");
@@ -41,7 +41,7 @@ export function statusText(job: Job): string {
   if (position >= 0) {
     const lines = steps.map((status, i) => {
       const icon = i < position ? "✅" : i === position ? "⏳" : "▫️";
-      return `${icon} ${label(status)}`;
+      return status === "checking_stats" && !statsCheck ? "⏭️ Stats check is off" : `${icon} ${label(status)}`;
     });
     return [heading, "", ...lines].join("\n");
   }

@@ -18,6 +18,8 @@ export interface FilmTask extends Task {
   defaultLook: string;
   /** The script file that came with the recording, as text for the AI. */
   plan?: string;
+  /** I switched the stats check off, so nobody compared the numbers with anything. */
+  unchecked?: boolean;
 }
 
 const ALONE = "Nobody can answer questions while you work, so decide for yourself and tell me at the end.";
@@ -29,8 +31,11 @@ const CLOSING =
 const STATS_CHECK =
   " \`kit.py\` has to pass too. It checks every number, and the bot runs the house film's own version of it before rendering. Its notes about shots that stand still count as things to fix.";
 
+const NO_STATS_CHECK =
+  " \`kit.py\` has to pass too. I switched the stats check off, so it doesn't compare the numbers with anything. What it says about typed numbers are notes. Its notes about shots that stand still count as things to fix.";
+
 /** For every headless film run, first or continued. */
-const filmRules = ({ job, repo, version }: Task, say: string) => {
+const filmRules = ({ job, repo, version, unchecked }: FilmTask, say: string) => {
   const film = filmPath(job);
   const { films, stats } = channelOf(job);
   return `${ALONE} Rules for this run:
@@ -38,7 +43,7 @@ const filmRules = ({ job, repo, version }: Task, say: string) => {
 - Only these commands are allowed: \`.venv/bin/python …\` from the repo root, \`cd ${film} && ${film.replace(/[^/]+/g, "..")}/.venv/bin/python …\`, \`ffmpeg\`, \`ffprobe\`, \`git -C ${repo} add …\`, \`git -C ${repo} commit …\` (never with \`cd\` in the same command), and read-only commands like \`ls\`, \`cat\`, \`head\`, \`grep\`, \`find\`, \`wc\` and \`git -C ${repo} status|log|diff|show …\`. A \`cd\` stays in effect for the commands after it. Keep commands simple: no redirects, environment variables or loops. Change files only with the Edit and Write tools.
 - ${REFUSED}
 - Never change \`${films}/_house\` or any other house film. They're read-only. If you think a house film should change, say what and why in your closing message, and I'll decide.
-- Don't run \`export.py\` or \`validate.py\`. The bot renders the draft and sends it. Your check is the review sheets: open every one and judge it.${stats ? STATS_CHECK : ""}
+- Don't run \`export.py\` or \`validate.py\`. The bot renders the draft and sends it. Your check is the review sheets: open every one and judge it.${stats ? (unchecked ? NO_STATS_CHECK : STATS_CHECK) : ""}
 - Add this version to \`${film}/notes.md\` and \`memory/feedback-log.md\`, then commit only \`${film}\` and that log, as \`${job.slug} v${version}: <summary>\`. Never push.
 
 ${CLOSING} Say ${say}, anything you cut from the recording, any claim in the film you couldn't back up, anything that was refused, and any change you'd suggest to the house film.`;
@@ -62,9 +67,9 @@ ${transcript}
 const startCommand = ({ job, house }: FilmTask, extra = "") =>
   `\`.venv/bin/python bot/python/start_film.py ${job.slug} --take ${takeOf(job)} --from ${house}${extra}\``;
 
-const lookWish = ({ job, look, house, defaultLook }: FilmTask) =>
+const lookWish = ({ job, look, house, defaultLook, unchecked }: FilmTask) =>
   channelOf(job).style
-    ? channelRules(job)
+    ? channelRules(job, unchecked)
     : look === null
     ? `I didn't set a look, so use the default, ${defaultLook}. Only if my own words above ask for another one, add \`--looks <name>\` to the command.`
     : look === defaultLook
@@ -72,12 +77,17 @@ const lookWish = ({ job, look, house, defaultLook }: FilmTask) =>
     : `The look is ${look}, and \`${house}\` is its house film. It may never have been tuned for this look, so check every model and caption in it and fix what's wrong in this video's own folder. Say in your closing message what the house film should take over.`;
 
 /** What's different for a channel with its own style. */
-function channelRules(job: Job): string {
+function channelRules(job: Job, unchecked = false): string {
   const { name, brief, preferences, host, stats } = channelOf(job);
   const sponsor = job.sponsor
     ? `\n\nThis video has a sponsor. Set \`SPONSOR = '${job.sponsor}'\` in \`film.py\`, and give the part of the recording that is about the sponsor to a shot called \`sponsor\`. If nothing is said about one, add a silent \`('sponsor', 3)\` before the last shot. The kit draws the read, the end card and the disclosure by itself.`
     : "";
-  return `This one is for the ${name} channel, which has its own account and its own style. Follow "The ${name} channel" in AGENTS.md: it replaces what the rest of that file says about Mitch, looks, the 3D kit and the format. Read \`${brief}\` and \`${preferences}\` instead of the tech channel's.${host ? "" : " There is no host."}${stats ? `
+  return `This one is for the ${name} channel, which has its own account and its own style. Follow "The ${name} channel" in AGENTS.md: it replaces what the rest of that file says about Mitch, looks, the 3D kit and the format. Read \`${brief}\` and \`${preferences}\` instead of the tech channel's.${host ? "" : " There is no host."}${stats && unchecked ? `
+
+I switched the stats check off for now, so build it with what there is and don't stop over a number. Its numbers are in \`${filmPath(job)}/data/stats.json\`. Nobody checked them, and they can differ from what I say. Ignore \`spoken\` and \`missing\` in that file.
+- Show the values as they are in that file, through \`stat('…')\`, and leave my words as I said them. Only a correction of mine in this message changes a value.
+- If a shot needs a number that isn't there, you may add it to that file, with \`value\`, \`label\`, \`source\` and \`as_of\`, but only one that I say, or that is in \`data/sources/\`. Never one from memory, and never an invented source. For one that I only say, the source is "Voiceover" and the date is today.
+- List in your closing message where the voice and the screen say different numbers, so I know.` : stats ? `
 
 Its numbers are ready in \`${filmPath(job)}/data/stats.json\`, checked against their sources. That folder is read-only for you. Use only these stats, through \`stat('…')\`, and never type a number, not even one you are sure of. If a shot would need a number that isn't there, show something else and tell me what was missing.` : ""}${sponsor}`;
 }
@@ -112,10 +122,10 @@ const undone = (request: Request | null) =>
 
 /** Asks for the next version, with everything else left alone. */
 export function changePrompt(task: FilmTask): string {
-  const { job, version, request, look, house } = task;
+  const { job, version, request, look, house, unchecked } = task;
   const { style } = channelOf(job);
   const newLook = style
-    ? `\n\n${channelRules(job)}`
+    ? `\n\n${channelRules(job, unchecked)}`
     : look
     ? `\n\nI want it in the ${look} look: set \`STYLES = ['${look}']\` in \`film.py\` and keep the story, staging and timing. \`${house}\` is that look's house film. Every shot changes with the look, so check all of them, and fix what doesn't work in it.`
     : "";

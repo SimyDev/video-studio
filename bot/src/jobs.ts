@@ -72,7 +72,7 @@ export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean", "lear
 export type ApprovedStage = (typeof APPROVED_STAGES)[number];
 
 /** What the owner's next text message is for. */
-export type Expects = "transcript" | "check" | "stats" | "change" | "redo";
+export type Expects = "transcript" | "repeat" | "check" | "stats" | "change" | "redo";
 
 /** A "Not 100% sure" item from a script file. */
 export interface CheckItem {

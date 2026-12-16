@@ -1,14 +1,33 @@
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { filmPath, type StatsApi } from "./channels.ts";
 import { PYTHON, runCommand } from "./command.ts";
-import type { Job } from "./jobs.ts";
+import type { Job, JobStore } from "./jobs.ts";
 import { safeExtension } from "./media.ts";
 
 /** The work can't go on without an answer from the owner. The message is the question. */
 export class NeedsAnswer extends Error {
   waitAs: "awaiting_stats" | "awaiting_check" = "awaiting_stats";
+}
+
+/** The owner can switch the stats check off with /stats. It's on unless they did. */
+export const statsCheckIsOn = (store: JobStore): boolean => store.setting("stats_check") !== "off";
+
+/** A film with this file in its data folder was made while the check was off. Its own check.py reads it too. */
+export const uncheckedFile = (job: Job): string => `${filmPath(job)}/data/unchecked`;
+
+export async function markUnchecked(repo: string, job: Job, unchecked: boolean): Promise<void> {
+  const path = join(repo, uncheckedFile(job));
+  if (unchecked) await writeFile(path, "The owner had the stats check switched off when this version was made. Only the bot adds or removes this file.\n");
+  else await rm(path, { force: true });
+}
+
+/** Without the check, a film still needs a stats.json to read. This makes an empty one if there's none. */
+export async function ensureStats(repo: string, job: Job): Promise<void> {
+  const path = join(dataDir(repo, job), "stats.json");
+  await mkdir(sourcesDir(repo, job), { recursive: true });
+  if (!existsSync(path)) await writeFile(path, `${JSON.stringify({ stats: {}, spoken: [], missing: [] }, null, 1)}\n`);
 }
 
 /** What's known about a file in data/sources. The check only believes a source and a date that are in here or in the file. */

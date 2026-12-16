@@ -9,7 +9,7 @@ const LIMIT_MS = 60_000;
 
 /** Everything a plain message can lead to. The bot does it with its own code; the AI only picks. */
 export const ACTIONS = [
-  "status", "queue", "go", "cancel", "change", "redo", "approve", "reopen", "script", "lessons", "rules", "remove_rule", "disk", "help",
+  "status", "queue", "go", "cancel", "change", "redo", "approve", "reopen", "script", "repeat", "lessons", "rules", "remove_rule", "disk", "help",
   "send", "find", "show", "answer", "reply", "unsupported",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -24,6 +24,8 @@ export interface Choice extends Filter {
   part: (typeof PARTS)[number] | null;
   /** Position in the list of rules, from 1. */
   rule: number | null;
+  /** A rough time in the recording, as M:SS. */
+  at: string | null;
   say: string | null;
   later: string | null;
 }
@@ -44,10 +46,11 @@ const fields = {
   look: nullable("string", "Only to find a video that already has this look", LOOKS),
   kind: nullable("string", "script if a script to record is meant. video if it plainly can't be a script. Otherwise null", ["video", "script"]),
   latest: { type: "boolean", description: "True only if the message itself says newest, latest, last or most recent. Not for \"the video we made today\" or \"yesterday's video\"" },
-  text: nullable("string", "change, redo: what should be different, in the owner's own words. script: the topic. answer: the question. Otherwise null"),
+  text: nullable("string", "change, redo: what should be different, in the owner's own words. script: the topic. answer: the question. repeat: only the phrase that was said more than once, word for word. Otherwise null"),
   new_look: nullable("string", "change, redo: the look the new version should get, if one is named", LOOKS),
   part: nullable("string", "show: which text", PARTS),
   rule: nullable("integer", "remove_rule: the number of the rule in the list, if it's plain which one"),
+  at: nullable("string", "repeat: the rough time in the recording as M:SS, if one is named"),
   say: nullable("string", "reply: what you say. unsupported: what can't be done, as one plain sentence"),
   later: nullable("string", "If the message asks for more than one thing: the rest, in a few words"),
 };
@@ -65,6 +68,7 @@ Actions:
 - redo: a video made over again from the same recording. "Do it again", "do it over", "start over".
 - approve: the newest version is good.
 - reopen: open a finished video again, when they don't say what should be different. If they do, it's change or redo, also for a finished one.
+- repeat: while a transcript is being checked, they say that a phrase in the recording is said twice or wasn't caught as a repeat. Not for a wish about a finished video.
 - script: write a new script about a topic.
 - lessons: look for lessons in a finished video's feedback.
 - rules: list the confirmed rules. remove_rule: remove one.
@@ -76,12 +80,13 @@ Actions:
 - reply: small talk, or you can't tell what they want at all. Then ask one short question in say.
 - unsupported: they want something that none of the actions does. Say plainly in say that the bot can't do that, and what comes closest, if anything does. Don't pick an action that only resembles it.
 
-What the bot can't do: post to TikTok, Instagram or anywhere else, see views or comments, delete videos or files, make a video without a voiceover (they can send a recording as a file with the topic as the caption, or ask for a script to record), make or change a voice, add a rule from a message (rules come from lessons after a video is approved), change the default look, redesign the mascot, change its own settings, schedule anything, or do anything outside this studio.
+What the bot can't do: post to TikTok, Instagram or anywhere else, see views or comments, delete videos or files, make a video without a voiceover (they can send a recording as a file with the topic as the caption, or ask for a script to record), make or change a voice, add a rule from a message (rules come from lessons after a video is approved), change the default look, redesign the mascot, change its own settings (except the stats check for sports videos: the command /stats switches it on or off), schedule anything, or do anything outside this studio.
 
 Rules:
 - slug: only when the conversation makes plain which one it is, for example "that one" right after one was named. If the owner names a topic, use words instead, even if you saw a matching folder name: there can be more than one.
 - A message that names a day, a topic or a title stands on its own: fill in only that, and leave slug and latest empty. The bot asks if several videos fit.
 - "It", "that one" and "this video" mean the one the conversation was about last. Lines like "(about 2026-12-15_pizza)" say which one that was.
+- If a video is waiting for its transcript check, a message that names no other video is about that one. It can't be changed or done over yet: there's only a recording and its transcript.
 - Use words the owner used, without endings like 's. Fix obvious typos.
 - "Today", "last week" and so on: copy the days from the calendar you get. "The video we made today" has a time and no words.
 - text is passed on to the one who makes the new version. Keep the owner's own words as a complete wish, and leave out only which video it is and that it should be made over: "do the pizza video over with more color" becomes "with more color", and "in the pizza one, make the ending slower" becomes "make the ending slower". Never add wishes of your own. If it points to something earlier ("same as before"), say what that was. Null if they didn't say.
@@ -102,6 +107,7 @@ function parseChoice(answer: string): Choice {
     to: isDay(choice.to) ? choice.to : null,
     state: choice.state && choice.state in STATES ? choice.state : null,
     text: text(choice.text),
+    at: text(choice.at),
     say: text(choice.say),
     later: text(choice.later),
   };
@@ -124,7 +130,7 @@ export class Assistant {
     });
   }
 
-  async choose(message: string, about: { lines: Line[]; rules: string[]; now?: Date }): Promise<Choice> {
+  async choose(message: string, about: { lines: Line[]; rules: string[]; checking?: string; now?: Date }): Promise<Choice> {
     const said = about.lines.map(({ who, text }) => `${who === "me" ? "owner" : "bot"}: ${text}`).join("\n");
     return parseChoice(
       await this.#ask(SYSTEM, SCHEMA, `<calendar time_zone="${TIME_ZONE}">
@@ -138,7 +144,7 @@ ${about.rules.map((rule, i) => `${i + 1}. ${rule}`).join("\n") || "(none)"}
 <conversation>
 ${said || "(nothing yet)"}
 </conversation>
-
+${about.checking ? `\nWaiting for its transcript check: ${about.checking}\n` : ""}
 The owner's new message:
 <message>
 ${message}

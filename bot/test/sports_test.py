@@ -63,6 +63,10 @@ class Film(unittest.TestCase):
     def test_explained_number(self): self.code(("NOT_STATS = {}", "NOT_STATS = {'49ers': 'a team name'}"), ("'in his career'", "'against the 49ers'")); self.assertIn('"49ers" on screen: a team name', self.passes())
     def test_voice_says_another_number(self): self.code(('4,095 points', '4,059 points')); self.fails('you say "4,059"')
     def test_said_but_not_shown(self): self.code(("StatCard(stat('marlow_total')", "StatCard(stat('okada_total')"), ("stat('marlow_total'), stat('okada_total')", "stat('okada_total'), stat('okada_total')")); self.fails('marlow_total is not on screen there')
+    def test_check_switched_off(self):
+        self.stats(lambda d: d['stats']['marlow_total'].update(value=4096, source='ESPN')); self.code(('4,095 points', '4,059 points'), ("'in his career'", "'in 8 seasons'")); self.fails('is 4096')
+        (self.film / 'data/unchecked').write_text('off'); self.assertIn('Not checked', self.passes()); self.assertIn('note: shot', self.check()[1])
+        self.code(("box=(60, 500, 960, 1300)", "box=(60, 1300, 960, 1900)")); self.fails('outside the safe zone')
     def test_own_drawing(self): (self.film / 'extra.py').write_text('from PIL import Image\n'); self.fails('extra.py uses PIL')
     def test_outside_the_safe_zone(self): self.code(("box=(60, 500, 960, 1300)", "box=(60, 1300, 960, 1900)")); self.fails('outside the safe zone')
 

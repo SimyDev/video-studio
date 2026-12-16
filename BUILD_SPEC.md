@@ -61,6 +61,10 @@ One bot and one flow, with a file per channel in `channels/`. **tech** is the de
 - **Stats (sports):** after the transcript check there's a step `checking_stats`. The AI writes `data/stats.json` from the source files and
   every entry says where in the file the number is. `stats.py` then compares each value with its file, and each number I say with
   its stat. If something is missing or different, the bot asks me in Telegram and the job waits in `awaiting_stats`. Nothing is built until it's right.
+  - **On/off:** `/stats` switches this check for all sports videos (setting `stats_check`, on by default), also from the button under a
+    stats question or by writing "turn the stats check off". Off: no AI run and no questions, the film gets `stats.json` as it is, and videos
+    that wait in `awaiting_stats` go on by themselves. The bot puts `data/unchecked` in the film's folder, so `check.py` leaves the numbers alone
+    there but still checks the layout, the safe zone and the disclosure. The preview's list says it wasn't checked. On again: from each video's next version.
   - Sources: a CSV, JSON or text file sent to the bot, or put in the video's `data/` folder. My own answer counts as one too.
   - Or a sports data API: fill in `stats.api` in `channels/sports.json` and put its key in `.env` as `SPORTS_API_KEY`. The bot
     makes the requests. The AI never sees the key.
@@ -113,6 +117,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 ├── CLAUDE.md / AGENTS.md       ← how to build a video (Claude / Codex); same rules
 ├── .claude/skills/3d-animated-video/   ← the film kit (skill, starter, examples)
 ├── channels/                   ← one settings file per channel: tech.json, sports.json
+├── logs/timings.csv            ← how long each step took (gitignored)
 ├── data/<video-id>/            ← from a script file: stats.json and script.json
 ├── memory/
 │   ├── channel.md              ← what the channel is
@@ -203,6 +208,8 @@ Minimum tables:
   - **Reopen:** a change or redo of an archived video copies its recording back from the NAS first. The
     approved version stays there, as `final-v<N>.mp4` once a newer one is archived. If nothing happens for 7
     days, it goes back to being archived.
+- **The video's stage decides what a message is about.** If one is waiting for its transcript check, a message that names no
+  other video goes to that check (`review` in `bot.ts`), never to the changes for a finished video.
 - Progress: keep one status message per job and edit it (aligning → building →
   rendering), instead of sending a new message per step.
 
@@ -279,6 +286,9 @@ permission and session-resume flags.
   left out. Changed and deleted files are kept for 30 days in `_backups/changed/`.
 - **Cleanup:** delete media for abandoned jobs after 7 days, plus temp and render caches. Warn me a
   day before, with **[Keep it]**. Never delete without that warning.
+- **Timings:** every run of transcribe, AI build, AI edit, draft render, final render and archive gets a line in `logs/timings.csv` (gitignored):
+  slug, version, step, start, end, duration in seconds, and `done`, `failed` or `stopped`. Times are Chicago time. Sending to Telegram isn't counted.
+  The message that a video is on the NAS ends with a summary. A crash or power cut loses the line of the step that was running.
 - **Start message:** the bot says "Back online" whenever it starts, and whether the server rebooted.
 - **Disk guard:** warn me in Telegram below 30 GB free. Refuse to start new jobs below 15 GB.
 
@@ -331,7 +341,13 @@ permission and session-resume flags.
       repeated sentences (the last take stays). Pauses over 0.5 s are shortened to 0.35 s. What it
       isn't sure about is offered, not cut.
     - **Transcript check:** shows every cut struck through and every shortened pause. Each one can
-      be kept, and I can always use my original instead.
+      be kept, and I can always use my original instead. The list is in order of time.
+    - **Find a repeat:** I send a phrase, and roughly when if I know. `clean.py takes` listens again (10 s around it, or to
+      everything), cuts every take but the last, and the list is sent again. If the next time is more than 15 s later, it's only offered.
+    - **`cut 0:47–0:48`** cuts that part, also with tenths of a second. Times are in my original recording.
+    - **Whisper** listens in pieces, split at pauses, with `condition_on_previous_text=False`: what it heard before makes it skip
+      repeats. My caption and the glossary only give the spelling of names, because Whisper can write the hint itself into the text.
+      Repeats are also found by the pauses between words: "It ends, | and it ends with".
     - **My original recording is never changed**, and it's what goes to the NAS as `voiceover.<ext>`.
       The cleaned-up one goes to `voice/take.wav`, with `voice/cuts.json`.
     - **Not the default until I say so:** until then I get a before and after of every recording.

@@ -2,13 +2,15 @@
 
   .venv/bin/python clean.py find <kit folder> <recording> [names to listen for]
   .venv/bin/python clean.py render <recording>
+  .venv/bin/python clean.py takes <recording> <phrase> [about when, in seconds]
 
 The recording itself is only ever read. Everything goes in a clean/ folder next to it:
   denoised.wav   the whole recording without background noise (DeepFilterNet)
   plan.json      the words and the cuts, in seconds of the recording. Each cut has "cut": true or false
   take.wav       what the film uses: denoised, cut, and evened out (FFmpeg loudnorm)
 
-find does everything. render makes take.wav again after "cut" was changed in plan.json."""
+find does everything. render makes take.wav again after "cut" was changed in plan.json. takes changes nothing: it listens
+again, 10 s around the time or to all of it, and prints every time the phrase was said as JSON."""
 import difflib, functools, json, re, subprocess, sys, wave
 from pathlib import Path
 import numpy as np
@@ -21,10 +23,14 @@ LOUDNESS = 'I=-16:TP=-1.5:LRA=7'
 # Whisper leaves out fillers and stutters unless the text before it is full of them.
 VERBATIM = 'Um, uh, so, uh, I I was, like, um, going to the the, uh, store. Hmm. And, um, we w- we went, er, home.'
 
+# It writes the way the text before it is written: with punctuation, and a score as 9-4.
+WRITTEN = "OK, here it is. They are 9-4, 3rd in the league. Ready? Let's go."
+
 # ---- What to cut. Works on (text, start, end) words.
 
 FILLERS = re.compile(r'(u+[hm]+|uhm+|e+r+m*|e+h+|a+h+|h+m+|m+h*m+|mhm)$')
 DOUBLED = set('that had very really no yes so bye ha far long many much never more again now well is do'.split())   # people say these twice on purpose
+LINKS = set('and but so or then now well the a an oh ok okay um uh'.split())       # come and go between two takes of a phrase
 plain = lambda w: re.sub(r"[^\w]", '', w.lower().replace('’', "'"))
 broken = lambda w: w.rstrip('.,').endswith('-')           # a word that was cut off: "w-"
 
@@ -61,6 +67,23 @@ def find_cuts(words):
             alike = sum(m.size for m in difflib.SequenceMatcher(None, first, again, autojunk=False).get_matching_blocks()) / size
             if alike >= .7: return 'sentence', True
         if size <= 5 and same >= 2 and size - same <= 2 and fresh(last + 1) and not new_sentence: return 'restart', False
+    def echo():
+        """A phrase that breaks off and is said again a few words on: "It ends, and it ends with". Text alone can't tell that
+        from a sentence that goes on, but the pause in the word times can. Returns (how many words to cut, kind, sure)."""
+        gap = lambda k: words[left[k + 1]][1] - words[left[k]][2]
+        if not fresh(at): return None
+        for size in range(min(40, n - at - 2), 1, -1):
+            first = said[at:at + size]; end = at + size - 1
+            if len(set(first) - LINKS) < min(2, size): continue
+            for between in range(1, 4 if size > 2 else 3):
+                again = end + 1 + between; links = said[end + 1:again]
+                if said[again:again + size] != first: continue
+                if size == 2 and set(links) - LINKS: continue
+                near = words[left[again]][1] - words[left[end]][2] < 3
+                stop = max(range(end, again), key=gap)          # up to the longest pause before the second time
+                if near and size >= 5 and not set(links) - LINKS: return stop - at + 1, 'sentence', True      # nobody says that much twice on purpose
+                if near and gap(stop) >= .15: return stop - at + 1, 'repeat', False
+        return None
     while at < n:
         hit = None
         for size in range(min(80, n - at - 1), 0, -1):              # the longest first
@@ -70,6 +93,9 @@ def find_cuts(words):
             size = 1; w, nxt = words[left[at]][0], said[at + 1]; starts = nxt != said[at] and nxt.startswith(said[at])
             if broken(w): hit = ('restart', starts)                 # "w- we" is sure, a lone "how-" is not
             elif starts and ends(at) == ',': hit = ('restart', bool(re.fullmatch(said[at] + r"['’]\w+\W*", words[left[at + 1]][0].lower())))     # "I, I've"
+        if not hit:
+            hit = echo()
+            if hit: size, *hit = hit
         if not hit: at += 1; continue
         found.append([left[at], left[at + size - 1], *hit]); at += size
     out = []
@@ -178,14 +204,82 @@ def whisper():
     from faster_whisper import WhisperModel
     return WhisperModel('small', device='cpu', compute_type='int8', local_files_only=True)      # align.py's model, so it's there
 
+SETTINGS = dict(language='en', word_timestamps=True, vad_filter=False, condition_on_previous_text=False)     # what it heard before makes it skip repeats
 def listen(x, prompt=None):
     small = x[:len(x) // 3 * 3].reshape(-1, 3).mean(axis=1)         # 16 kHz
-    got, _ = whisper().transcribe(small, language='en', word_timestamps=True, vad_filter=False, initial_prompt=prompt, condition_on_previous_text=False)
+    got, _ = whisper().transcribe(small, initial_prompt=prompt, **SETTINGS)
     return [(w.word, float(w.start), float(w.end)) for s in got for w in s.words]
 
+def transcript(x, prompt=None):
+    """All words, heard piece by piece. In one go Whisper adds and skips words where its own 30 s windows meet."""
+    return join_tokens([(w, p + a / 100, q + a / 100) for a, b in pieces(x) for w, p, q in listen(x[a * HOP:b * HOP], prompt)])
 def verbatim(x):
     """Every word, fillers and stutters included."""
-    return join_tokens([(w, p + a / 100, q + a / 100) for a, b in pieces(x) for w, p, q in listen(x[a * HOP:b * HOP], VERBATIM)])
+    return transcript(x, VERBATIM)
+
+NUMBERS = {w: str(i) for i, w in enumerate('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split())}
+
+def spelled(words, hinted, hint):
+    """The words as they were heard, with names written the way the hearing with the hint has them. Nothing else is
+    taken from that one, because Whisper sometimes writes down the hint itself, or leaves out words."""
+    core = lambda w: re.sub(r'^\W+|\W+$', '', w); names = {core(w) for w in (hint or '').split() if core(w)[:1].isupper()}; out = []
+    for op, a, b, c, d in difflib.SequenceMatcher(None, [plain(w[0]) for w in words], [plain(w[0]) for w in hinted], autojunk=False).get_opcodes():
+        ours, theirs = words[a:b], hinted[c:d]
+        if op == 'equal': out += [(w.replace(core(w), core(h[0])) if core(h[0]) in names else w, p, q) for (w, p, q), h in zip(ours, theirs)]; continue
+        if op == 'replace' and len(theirs) == 1:
+            new = core(theirs[0][0]); old = ' '.join(w[0] for w in ours); one, two = plain(old), plain(new)
+            if new in names and len(two) > 3 and difflib.SequenceMatcher(None, one, two).ratio() >= .75:
+                out.append((new + re.search(r'\W*$', old)[0], ours[0][1], ours[-1][2])); continue
+        out += ours
+    return out
+
+def phrase_takes(phrase, words):
+    """Every time a phrase was said, as (first word, last word). A take can miss or add a small word, be cut off ("en-"), or in a
+    long phrase have another word."""
+    split = lambda text: [NUMBERS.get(t, t) for t in re.findall(r"\w+", text.lower().replace("'", '').replace('’', ''))]
+    want = split(phrase); heard = [(t, i, broken(w[0])) for i, w in enumerate(words) for t in split(w[0])]
+    small = LINKS if set(want) - LINKS else set(); allowed = len([t for t in want if t not in small]) // 4; found = []
+    cost = lambda t: 0 if t in small or FILLERS.match(t) else 1
+    def same(t, h): return t == h[0] or (h[2] and t.startswith(h[0])) or (len(t) > 3 and difflib.SequenceMatcher(None, t, h[0]).ratio() >= .8)
+    for i in range(len(heard)):
+        # How far each start of the phrase can be matched from here: (cost, -words matched).
+        row = [(sum(map(cost, want[:k])), 0) for k in range(len(want) + 1)]
+        for j in range(i, min(len(heard), i + len(want) + 3)):
+            new = [(row[0][0] + cost(heard[j][0]) + (j == i) * 99, 0)]; hit = []
+            for k, t in enumerate(want):
+                match = (row[k][0], row[k][1] - 1) if same(t, heard[j]) else None
+                if match: hit.append((match[0] + sum(map(cost, want[k + 1:])), match[1]))
+                skip = (row[k + 1][0] + cost(heard[j][0]) + (j == i) * 99, row[k + 1][1])      # a take starts with a word of the phrase
+                new.append(min(x for x in (match, skip, (new[k][0] + cost(t), new[k][1])) if x))
+            row = new
+            if hit and min(hit)[0] <= allowed and (min(hit)[1] < 0): found.append((*min(hit), heard[i][1], heard[j][1]))
+    out = []
+    for c, m, a, b in sorted(found, key=lambda f: (f[0], f[1], f[3] - f[2], f[2])):
+        if (not small or any(plain(words[k][0]) not in small for k in range(a, b + 1))) and all(b < p or q < a for p, q in out): out.append((a, b))
+    return sorted(out)
+
+def loose_ends(found, words):
+    """Adds what was left of a take to it: "now we got the, | now we got", where only "now we got" was asked for."""
+    out = []
+    for (a, b), (c, _) in zip(found, found[1:] + [(len(words), 0)]):
+        rest = words[b + 1:c]
+        if c < len(words) and 0 < len(rest) <= 2 and all(plain(w[0]) in LINKS or broken(w[0]) for w in rest) and words[c][1] - rest[-1][2] >= .15: b = c - 1
+        out.append((a, b))
+    return out
+
+NEAR = 10       # seconds to listen on both sides of a rough time
+def takes(recording, phrase, about=None):
+    """Listens again for one phrase, twice: what one hearing leaves out, the other may have."""
+    x = read_wav(recording.parent / 'clean/denoised.wav'); length = len(x) / RATE
+    if about is not None and about > length: sys.exit(f'clean: the recording is only {length:.0f} s long.')
+    a, b = (0, length) if about is None else (max(0, about - NEAR), min(length, about + NEAR)); part = x[int(a * RATE):int(b * RATE)]; out = []
+    for prompt in (VERBATIM, WRITTEN):
+        words = transcript(part, prompt)
+        for p, q in loose_ends(phrase_takes(phrase, words), words):
+            one = [dict(word=w, start=round(s + a, 3), end=round(e + a, 3)) for w, s, e in words[p:q + 1]]
+            if all(one[-1]['end'] <= t['start'] or t['end'] <= one[0]['start'] for t in out):
+                out.append(dict(start=one[0]['start'], end=one[-1]['end'], text=' '.join(w['word'] for w in one), words=one))
+    return sorted(out, key=lambda t: t['start'])
 
 def meant(x, words):
     """Whether a short repeat is just how the sentence goes, as in "as they put it, it works". Normally Whisper
@@ -218,7 +312,7 @@ def unheard(x, plan):
 def find(kit, recording, hint):
     folder = recording.parent / 'clean'; folder.mkdir(exist_ok=True); denoise(recording, folder); take = folder / 'take.wav'
     x = read_wav(folder / 'denoised.wav'); length = len(x) / RATE; loud = voiced(level(x))
-    plan = dict(length=round(length, 2), shorten_pauses=True, cuts=[], words=[]); kept = [[0., length]]; now = x; heard = verbatim(now)
+    plan = dict(length=round(length, 2), shorten_pauses=True, cuts=[], words=[]); kept = [[0., length]]; now = x; heard = verbatim(now); said = {}       # the words of each cut
     if not heard: sys.exit(f'clean: no speech was recognized in {recording.name}. Is it the right recording?')
     # With a stumble gone, the rest is heard better, and Whisper can miss a repeat the first time. So listen again after cutting.
     for _ in range(4):
@@ -231,24 +325,32 @@ def find(kit, recording, hint):
             new = new or sure; number = len(plan['cuts']) + 1
             plan['cuts'].append(dict(id=number, kind=kind, start=start, end=end, cut=sure, text=' '.join(w['word'] for w in spoken[a:b + 1])))
             for w in spoken[a:b + 1]: w['cut'] = number
+            said[number] = spoken[a:b + 1]
         gone = [w for w in plan['words'] if w.get('cut') and plan['cuts'][w['cut'] - 1]['cut']]      # from earlier rounds
         plan['words'] = sorted(gone + spoken, key=lambda w: w['start']); save(folder, plan)
         if not new: break
         # The pauses stay for now: Whisper needs them to tell sentences apart.
         render(folder, pauses=False); kept = json.loads((folder / 'plan.json').read_text())['kept']; now = read_wav(take); heard = verbatim(now)
-    # What's left is transcribed the normal way. Those are the film's words.
-    render(folder); plan = json.loads((folder / 'plan.json').read_text())
+    # What's left is transcribed the normal way. Those are the film's words. Whisper likes to write something that's said twice
+    # only once, so the repeats that are only offered are left out while it listens. Their words are known already.
+    plan = json.loads((folder / 'plan.json').read_text()); offered = [c for c in plan['cuts'] if not c['cut']]
+    for c in offered: c['cut'] = True
+    save(folder, plan); render(folder); plan = json.loads((folder / 'plan.json').read_text())
     sys.path.insert(0, kit)
     from voice import transcribe
     take.with_suffix('.words.json').unlink(missing_ok=True)
-    words = [w for w in plan['words'] if w.get('cut') and plan['cuts'][w['cut'] - 1]['cut']]
-    for w, a, b in transcribe(take, hint):
-        a, b = to_source(float(a), float(b), plan['kept'], loud); offered = [c['id'] for c in plan['cuts'] if not c['cut'] and c['start'] <= (a + b) / 2 <= c['end']]
-        words.append(dict(word=w.strip(), start=a, end=b, **({'cut': offered[0]} if offered else {})))
-    plan['words'] = words
+    hinted = join_tokens([(w, float(a), float(b)) for w, a, b in transcribe(take, hint)])
+    words = [w for cut in said.values() for w in cut]
+    for w, a, b in spelled(transcript(read_wav(take), WRITTEN), hinted, hint):
+        a, b = to_source(a, b, plan['kept'], loud); words.append(dict(word=w, start=a, end=b))
+    plan['words'] = words; ids = {c['id'] for c in offered}
+    for c in plan['cuts']: c['cut'] = c['id'] not in ids
+    save(folder, plan)
+    if offered: render(folder); plan = json.loads((folder / 'plan.json').read_text()); words = plan['words']
     for a, b in unheard(x, plan): plan['cuts'].append(dict(id=len(plan['cuts']) + 1, kind='unclear', start=a, end=b, cut=False, text=''))
-    words.sort(key=lambda w: w['start']); save(folder, plan)
+    words.sort(key=lambda w: w['start']); plan['cuts'].sort(key=lambda c: c['start']); save(folder, plan)
 
 if __name__ == '__main__':
     if sys.argv[1] == 'find': find(sys.argv[2], Path(sys.argv[3]).resolve(), sys.argv[4] if len(sys.argv) > 4 else None)
+    elif sys.argv[1] == 'takes': print(json.dumps(takes(Path(sys.argv[2]).resolve(), sys.argv[3], float(sys.argv[4]) if len(sys.argv) > 4 else None), ensure_ascii=False))
     else: render(Path(sys.argv[2]).resolve().parent / 'clean')

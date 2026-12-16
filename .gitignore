@@ -4,6 +4,7 @@ node_modules/
 .venv/
 __pycache__/
 bot/tools/
+logs/
 
 # Film folders: code goes in git, media and compiled files don't.
 videos/*/voice/

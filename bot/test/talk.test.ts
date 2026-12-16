@@ -45,7 +45,7 @@ const assistant = {
   async choose(message: string, about: any) {
     heard.push({ message, ...about });
     if (next instanceof Error) throw next;
-    return { slug: null, words: null, from: null, to: null, state: null, look: null, kind: null, latest: false, text: null, new_look: null, part: null, rule: null, say: null, later: null, ...next };
+    return { slug: null, words: null, from: null, to: null, state: null, look: null, kind: null, latest: false, text: null, new_look: null, part: null, rule: null, at: null, say: null, later: null, ...next };
   },
   async answer(question: string, records: string[]) {
     asked.push({ question, records });
@@ -360,6 +360,47 @@ test("what's harmless runs right away, and the rest waits for Do it", async () =
   const before = heard.length;
   await say("yes", { action: "reply", say: "Yes to what?" });
   assert.equal(heard.length, before + 1, "yes only counts right after the question");
+});
+
+test("while a transcript is being checked, messages are about that check, not about a finished video", async () => {
+  const id = add("packers path", today, { status: "awaiting_transcript" }, { said: "Then Houston at home. And it ends with Detroit." });
+  put(join(media, job(id).slug, "clean/plan.json"), JSON.stringify({
+    length: 9, shorten_pauses: true, cuts: [], pauses: [], kept: [[0, 9]], words: JSON.parse(words("Then Houston at home. And it ends with Detroit.")),
+  }));
+  store.setTake(id, join(media, job(id).slug, "clean/take.wav"));
+  put(join(repo, "bot/python/clean.py"), `import json, sys
+w = lambda t, a: [dict(word=x, start=a + i * .1, end=a + i * .1 + .1) for i, x in enumerate(t.split())]
+print(json.dumps([dict(start=x[0]['start'], end=x[-1]['end'], text='', words=x) for x in (w('It ends,', 3.6), w('And it ends', 4.0))] if sys.argv[3] == 'and it ends' else []))`);
+  const list = () => messages().at(-1);
+  const before = heard.length;
+
+  // The message that was taken for a change to a finished video.
+  await say('There\'s a point in the audio whereas you missed it, I say "and it ends" twice. Could you fix that?');
+  await until(() => /You changed the cuts/.test(list().text));
+  assert.match(list().text, /1\. "It ends," at 0:04 \(said twice\)/);
+  assert.ok(buttons(list()).some(({ text }) => text === "Keep 1"));
+  assert.match(messages().at(-2).text, /home\. It ends, \[1\] And it ends with Detroit\./);
+  assert.equal(heard.length, before, "that didn't need the AI");
+  assert.match((await say("cut 0:08–0:09")).text, /^Transcript: /);
+
+  // In other words, the AI picks it, and it knows what's being checked.
+  assert.match((await say("I said and it ends two times at 0:04", { action: "repeat", text: "and it ends", at: "0:04" })).text, /Listening for "and it ends" around 0:04/);
+  assert.equal((heard.at(-1) as any).checking, job(id).slug);
+  await until(() => /Nothing has changed/.test(list().text));
+  // A wish for the video itself is answered, and never queued. Not even if it's a reply to the transcript.
+  assert.match((await say("make the ending slower", { action: "change", text: "make the ending slower" })).text, /isn't built yet\. It's waiting for you to check the transcript/);
+  assert.match((await say("fix packers", { action: "change", slug: job(id).slug, text: "x" })).text, /isn't built yet/);
+  assert.deepEqual([job(id).status, job(id).request], ["awaiting_transcript", null]);
+  // Other requests still work, also about another video.
+  assert.match((await say("what's running?", { action: "status" })).text, /Nothing is running/);
+  const other = add("blue whales", today, { status: "awaiting_review", current_version: 1 });
+  await library.refreshAll();
+  assert.match((await say("make the whales one slower", { action: "change", words: "whales", text: "slower" })).text, /I'll make v2/);
+
+  // With two to check, it asks.
+  const second = add("second check", today, { status: "awaiting_transcript" }, { said: "One two three four." });
+  assert.match((await say("cut 0:01-0:02")).text, /Which video is that about\?/);
+  for (const one of [id, second, other]) store.transition(one, [job(one).status], "cancelled");
 });
 
 test("an offer no longer counts once the video has changed", async () => {

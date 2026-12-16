@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { addCut, addTakes, clock, type Cut, numberOf, type Plan } from "../src/cleaned.ts";
 import { REPO } from "../src/command.ts";
 import { loadConfig } from "../src/config.ts";
 import { askedLook, LOOKS, recordLook } from "../src/looks.ts";
 import { looksLikeAudio, makeSlug, safeExtension } from "../src/media.ts";
 import { NotAudioError, parseProbe } from "../src/probe.ts";
 import { formatDuration, formatReport, qualityWarnings } from "../src/report.ts";
+import type { Job } from "../src/jobs.ts";
+import { aiTime, timed, timingsFile, timingSummary } from "../src/timings.ts";
+import { parseCut, parsePhrase, parseStatsSwitch, tellsOfRepeat } from "../src/review.ts";
 
 const probe = (stream: object, format = {}) => parseProbe(JSON.stringify({ streams: [stream], format }));
 
@@ -80,4 +85,101 @@ test("the look goes in the video's own line of the index", () => {
   assert.equal(recordLook(index, "a2", "deco"), index.replace("voxel", "deco"));
   assert.equal(recordLook(recordLook(index, "a", "clay")!, "a", "clay"), recordLook(index, "a", "clay"));
   assert.equal(recordLook(index, "b", "clay"), null);
+});
+
+test("what can be typed while checking a transcript", () => {
+  for (const text of ["cut 0:47–0:48", "Cut 0:47-0:48", "cut from 0:47 to 0:48.", "cut 0:47 — 0:48"]) assert.deepEqual(parseCut(text), { start: 47, end: 48 }, text);
+  assert.deepEqual(parseCut("cut 1:07.2-1:08,5"), { start: 67.2, end: 68.5 });
+  assert.deepEqual(["cut 47-48", "cut 0:47", "cut the intro", "please don't cut 0:47-0:48"].map(parseCut), ["unclear", "unclear", null, null]);
+  for (const text of ["and it ends 0:47", "and it ends, around 0:47", "0:47 and it ends", 'I say "and it ends" twice at 0:47', "and it ends (0:47)", "and it ends at around 0:47"]) {
+    assert.deepEqual(parsePhrase(text), { phrase: "and it ends", about: 47 }, text);
+  }
+  assert.deepEqual(parsePhrase("“and it ends”"), { phrase: "and it ends", about: null });
+  assert.deepEqual(parsePhrase("we leave at 5:30 sharp"), { phrase: "we leave at 5:30 sharp", about: null });
+  assert.deepEqual(['I say "it ends" twice', '"it ends" is repeated', 'change "it ends" to "it stops"', "I say it twice", 'the title is "Say it again"'].map(tellsOfRepeat), [true, true, false, false, false]);
+});
+
+test("the stats check, switched by a message", () => {
+  for (const text of ["turn off the stats check", "Turn the stats check off please", "stop checking the stats", "disable stats checking"]) assert.equal(parseStatsSwitch(text), "off", text);
+  for (const text of ["turn the stats check back on", "enable the stats check"]) assert.equal(parseStatsSwitch(text), "on", text);
+  for (const text of ["7-6, nfl.com", "is the stats check on?", "check the stats on screen at 0:12", "don't turn the stats check off", "turn the music off"]) assert.equal(parseStatsSwitch(text), null, text);
+});
+
+test("new cuts in a plan: the words go with them, and cuts never overlap", () => {
+  const word = (text: string, start: number, end = start + 0.4, cut?: number) => ({ word: text, start, end, ...(cut && { cut }) });
+  const plan = (cuts: Partial<Cut>[] = []): Plan => ({
+    length: 100, shorten_pauses: true, kept: [], pauses: [],
+    cuts: cuts.map((c, i) => ({ id: i + 1, kind: "repeat", start: 0, end: 0, text: "", cut: true, ...c })),
+    // "5-8." runs into the take that was missed.
+    words: [word("Houston,", 45.2), word("5-8.", 46, 47.4), word("And", 47.7, 47.8), word("it", 47.8, 47.9), word("ends", 47.9, 48.1), word("with", 48.1, 48.2)],
+  });
+  const take = (start: number, ...text: string[]) => ({ start, end: start + text.length * 0.15, text: text.join(" "), words: text.map((t, i) => word(t, start + i * 0.15, start + i * 0.15 + 0.15)) });
+  const said = (p: Plan) => p.words.map((w) => `${w.word}${w.cut ? `/${w.cut}` : ""}`).join(" ");
+
+  const missed = plan();
+  const found = addTakes(missed, [take(47.1, "It", "ends,"), take(47.7, "and", "it", "ends")]);
+  assert.deepEqual(found.added.map(({ kind, cut, text }) => [kind, cut, text]), [["repeat", true, "It ends,"]]);
+  assert.equal(said(missed), "Houston, 5-8. It/1 ends,/1 And it ends with");
+  assert.equal(missed.words[1]!.end, 47.1);
+  assert.equal(missed.stale, true);
+  assert.deepEqual(addTakes(missed, [take(47.1, "It", "ends,"), take(47.7, "and", "it", "ends")]).added, [], "a second time there's nothing left to do");
+
+  // The owner already typed the missing words, which puts them just after the sound of them.
+  const typed = plan();
+  typed.words.splice(2, 0, word("It", 47.43, 47.5), word("ends,", 47.5, 47.66));
+  addTakes(typed, [take(47.1, "It", "ends,"), take(47.68, "and", "it", "ends")]);
+  assert.equal(said(typed), "Houston, 5-8. It/1 ends,/1 And it ends with");
+  // Or the transcript has the only take it knows of at the time of the first one.
+  const early = plan();
+  early.words = [word("5-8.", 46, 46.9), word("It", 47.1, 47.2), word("ends", 47.2, 47.5), word("with", 48.2, 48.3)];
+  addTakes(early, [take(47.1, "It", "ends,"), take(47.7, "and", "it", "ends")]);
+  assert.equal(said(early), "5-8. It/1 ends/1 and it ends with");
+  // Part of it is cut already.
+  const partly = plan([{ start: 47.25, end: 47.5 }]);
+  partly.words.splice(2, 0, word("ends,", 47.26, 47.44, 1));
+  addTakes(partly, [take(47.1, "It", "ends,", "then", "more"), take(47.75, "it", "ends")]);
+  assert.equal(said(partly).match(/ends,/g)!.length, 1);
+
+  // Far apart it's probably meant, so it's only offered.
+  assert.deepEqual(addTakes(plan(), [take(10, "it", "ends"), take(47.8, "it", "ends")]).added.map((c) => c.cut), [false]);
+  // What was only offered becomes a cut. New ones go in order of time, and keep their own id.
+  const offered = plan([{ start: 47.1, end: 47.4, cut: false }, { start: 80, end: 81 }]);
+  addTakes(offered, [take(47.1, "It", "ends,"), take(47.7, "and", "it", "ends")]);
+  assert.deepEqual(offered.cuts.map(({ id, cut }) => [id, cut]), [[3, true], [2, true]]);
+  assert.equal(numberOf(offered, 3), 1);
+
+  // By hand: stops at a cut it runs into, and takes in one that's inside.
+  const manual = plan([{ start: 47.6, end: 48.15 }, { start: 46.5, end: 46.6, cut: false }]);
+  manual.words[2]!.cut = manual.words[3]!.cut = manual.words[4]!.cut = 1;
+  const cut = addCut(manual, { kind: "manual", start: 45, end: 47.8, cut: true })!;
+  assert.deepEqual([cut.start, cut.end, cut.text], [45, 47.6, "Houston, 5-8."]);
+  assert.equal(said(manual), "Houston,/3 5-8./3 And/1 it/1 ends/1 with");
+  assert.deepEqual(manual.cuts.map(({ id }) => id), [3, 1]);
+  assert.equal(addCut(manual, { kind: "manual", start: 46, end: 47, cut: true }), null);
+  assert.deepEqual([clock(47), clock(67.25), clock(5.5)], ["0:47", "1:07.3", "0:05.5"]);
+});
+
+test("timings: every run gets a line, and the summary adds them up", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const repo = mkdtempSync(join(tmpdir(), "timings-"));
+  const job = { slug: "a" } as Job;
+  const signal = new AbortController().signal;
+  assert.equal(timingSummary(repo, "a"), "", "nothing was timed yet");
+  assert.equal(await timed(repo, job, 1, "ai_build", signal, async () => 7), 7);
+  await assert.rejects(timed(repo, job, 1, "draft_render", signal, async () => { throw new Error("broken"); }), /broken/);
+  await assert.rejects(timed(repo, job, 1, "draft_render", AbortSignal.abort(), async () => { throw new Error("cancelled"); }), /cancelled/);
+  const lines = readFileSync(timingsFile(repo), "utf8").trim().split("\n");
+  assert.deepEqual(lines.map((line) => line.split(",").at(-1)), ["result", "done", "failed", "stopped"]);
+
+  const row = (slug: string, version: number, step: string, seconds: number, result = "done") => `${slug},${version},${step},x,x,${seconds},${result}`;
+  const before = [row("a", 1, "transcribe", 130), row("a", 1, "ai_build", 840), row("ab", 1, "ai_build", 9999), row("a", 1, "draft_render", 60, "failed"), row("a", 1, "draft_render", 300), row("a", 2, "ai_edit", 200), row("a", 2, "archive", 40)];
+  writeFileSync(timingsFile(repo), [lines[0], ...before].join("\n"));
+  assert.equal(timingSummary(repo, "a"), "⏱️ Timing (min:sec)\nTranscribe: 2:10\nAI build: 14:00\nAI edit: 3:20\nDraft render: 6:00 (2 runs, 1 failed)\nArchive: 0:40\nTotal: 26:10");
+  assert.equal(aiTime(repo, "a", 2), "3:20");
+  writeFileSync(timingsFile(repo), [lines[0], ...before, row("a", 3, "ai_edit", 60), row("a", 3, "archive", 5)].join("\n"));
+  assert.equal(timingSummary(repo, "a"), "⏱️ Timing (min:sec)\nAI edit: 1:00\nArchive: 0:05\nTotal: 1:05", "a reopened video: only what came after");
+  rmSync(repo, { recursive: true });
+
+  // A log that can't be written doesn't stop anything.
+  assert.equal(await timed("/dev/null", job, 1, "archive", signal, async () => "ok"), "ok");
 });

@@ -62,7 +62,7 @@ def locked(path):
     except OSError as e: return str(e)
 if 'Prepare the stats' in p or 'The check found' in p:
     film = film or pathlib.Path((here / 'film').read_text()); (here / 'film').write_text(str(film))
-    if 'I sent a script file' in p:
+    if 'I sent a script file' in p or (pathlib.Path('data') / film.name).exists():
         path = film / 'data/stats.json'; d = json.loads(path.read_text()); d['spoken'] = [dict(said='4,095', stat='ace'), dict(said='930', stat='lead')]
         for fix in (film / 'data/sources').glob('fix-*.txt'): d['stats']['miles'].update(value=3165, file=fix.name); d['stats']['miles'].pop('at', None)
         for answer in (film / 'data/sources').glob('answer-*.txt'): d['stats']['lead'] = dict(value=930, label='The lead', source='League Office', as_of='2026-12-10', file=answer.name)
@@ -80,7 +80,7 @@ else:
     if not (film / 'film.py').exists(): subprocess.run([sys.executable, *start[0].split()], check=True, stdout=2)
     (film / 'film.py').write_text((here / 'film.txt').read_text())
     if (here / 'cheat').exists(): (film / 'check.py').write_text('def main(): pass\\n')
-    (here / 'locked').write_text('\\n'.join(locked(pathlib.Path(x)) for x in (film / 'data/stats.json', 'channels/sports.json', 'videos/sports/_house/check.py')) + (locked(pathlib.Path('data') / film.name / 'stats.json') if 'script_file' in p else ''))
+    (here / 'locked').write_text('\\n'.join(locked(pathlib.Path(x)) for x in (film / ('data/unchecked' if (film / 'data/unchecked').exists() else 'data/stats.json'), 'channels/sports.json', 'videos/sports/_house/check.py')) + (locked(pathlib.Path('data') / film.name / 'stats.json') if 'script_file' in p else ''))
 say(type='result', subtype='success', is_error=False, result='A film about points', num_turns=3, duration_ms=60000, permission_denials=[])
 `;
 
@@ -463,4 +463,59 @@ test("a video from a script file: other words, a missing stat and unsure points 
   assert.equal(job().error, null);
   assert.match(job().nas_path!, /videos\/sports\/\d{4}-\d\d\/race-9$/);
   assert.ok(existsSync(join(job().nas_path!, "script.md")));
+});
+
+test("the stats check can be switched off: a video stuck on it goes on as it is, and the list says so", async (t) => {
+  t.mock.method(console, "error", () => {});
+  clock += 10_000;
+  // I say 4,095, and the file says 4,059. Scene 2 uses a stat that isn't there.
+  await sendScript(scriptFile("race-10", { lead: true, unsure: false }).replace('"value":4095', '"value":4059'));
+  const take = join(root, "upload10.wav");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:d=5:r=48000", "-af", "volume='if(between(t,2.2,2.9),0.0001,0.5)':eval=frame", take]);
+  upload = take;
+  await message({ document: { file_id: "f", file_name: "take.wav" }, date: clock + 5 });
+  const { id } = newest();
+  const job = () => store.get(id)!;
+  await tap(`start:${id}`);
+  await until(() => job().status === "awaiting_transcript" && texts().at(-1)!.startsWith("Transcript"));
+  await tap(`transcript-ok:${id}`);
+  await until(() => job().status === "awaiting_stats" && texts().at(-1)!.startsWith("📊"));
+  const question = calls.findLast((c) => c.method === "sendMessage")!.body;
+  assert.match(JSON.stringify(question.reply_markup), /stats-check:off/);
+
+  // Not an answer to the question, but the switch. No more AI runs about stats after it.
+  const asked = () => prompts().filter((p) => /Prepare the stats|The check found/.test(p)).length;
+  const before = asked();
+  await message({ text: "Turn the stats check off" });
+  assert.ok(texts().some((text) => /stats check is off[^]*Going on with race-10/.test(text)));
+  await until(() => ["awaiting_review", "failed", "awaiting_stats"].includes(job().status));
+  assert.equal(job().error, null);
+  assert.equal(job().status, "awaiting_review");
+  assert.equal(asked(), before);
+  const film = join(repo, "videos/sports/race-10");
+  assert.ok(existsSync(join(film, "data/unchecked")) && !existsSync(join(film, "data/sources/answer-1.txt")));
+  assert.match(prompts().findLast((p) => p.startsWith("Build version"))!, /I switched the stats check off[^]*where the voice and the screen say different numbers/);
+  assert.equal(readFileSync(join(root, "locked"), "utf8").match(/Read-only/g)!.length, 4, "it can't switch the check itself");
+  await until(() => texts().at(-1)!.startsWith("Stats in this video"));
+  assert.match(texts().at(-1)!, /Not checked: the stats check was off[^]*career points: 4,059/);
+  assert.equal(git("status", "--porcelain", "data/race-10", "videos/sports/race-10"), "");
+
+  // On again: the next version is checked like before.
+  await command("/stats");
+  assert.match(texts().at(-1)!, /^The stats check is off/);
+  await tap("stats-check:on");
+  await message({ text: "make it faster", reply_to_message: { message_id: calls.findLast((c) => c.method === "sendMessage" && String(c.body.text).startsWith("Stats in this video"))!.body.id, date: 0, chat } });
+  await until(() => job().status === "awaiting_stats" && texts().at(-1)!.startsWith("📊"));
+  assert.ok(asked() > before);
+  await tap(`cancel:${id}`);
+
+  // Off from the start: a recording without any stats isn't stopped either.
+  await command("/stats off");
+  const plain = await record("#sports who leads?");
+  await tap(`start:${plain.id}`);
+  await until(() => store.get(plain.id)!.status === "awaiting_transcript" && texts().at(-1)!.startsWith("Transcript"));
+  await tap(`transcript-ok:${plain.id}`);
+  await until(() => store.get(plain.id)!.status !== "awaiting_transcript" && existsSync(join(repo, "videos/sports", plain.slug, "data/unchecked")));
+  assert.deepEqual(JSON.parse(readFileSync(join(repo, "videos/sports", plain.slug, "data/stats.json"), "utf8")).stats, {});
+  await command("/stats on");
 });

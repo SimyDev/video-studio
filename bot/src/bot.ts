@@ -6,7 +6,7 @@ import type { Assistant } from "./assistant.ts";
 import { askedChannel, askedSponsor, channel, channelNames, channelOf, channels, DEFAULT_CHANNEL, filmPath } from "./channels.ts";
 import type { Config } from "./config.ts";
 import {
-  clean, cleanTake, describePlan, listeningCopies, markedTranscript, type Plan, quote, readPlan, replaceWords, saveWords, splitMarked, spokenWords, writePlan,
+  addCut, addTakes, clean, cleanTake, clock, describePlan, findTakes, listeningCopies, markedTranscript, numberOf, type Plan, quote, readPlan, replaceWords, saveWords, splitMarked, spokenWords, writePlan,
 } from "./cleaned.ts";
 import { CANCELLABLE, type CheckItem, type Job, type JobStatus, type JobStore, type Request, RUNNING, STARTABLE, takeOf, WAITING } from "./jobs.ts";
 import { LoginError } from "./engine.ts";
@@ -21,16 +21,18 @@ import { plainName } from "./names.ts";
 import { NotAudioError, probeAudio, probeVideo } from "./probe.ts";
 import { scriptPath } from "./prompts.ts";
 import { formatDuration, formatReport } from "./report.ts";
+import { parseCut, parsePhrase, parseStatsSwitch, tellsOfRepeat } from "./review.ts";
 import { Runner } from "./runner.ts";
 import { parsePost, parseScript } from "./script.ts";
 import {
   compareScript, folderName, isScriptFile, isUsable, itemsOf, maxScriptBytes, noteAnswer, parseScriptFile, planKeys, readScript, saveScript, scriptDir, type ScriptFile, stateOf, unknownComponents,
 } from "./scriptfile.ts";
-import { addAnswer, addSource, isStatsFile } from "./stats.ts";
+import { addAnswer, addSource, isStatsFile, statsCheckIsOn } from "./stats.ts";
 import { startMessage } from "./startup.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
 import { addTalk, lineOf } from "./talk.ts";
 import { scriptProgress, statsDone, STATUS_AFTER_STEPS, type Step } from "./steps.ts";
+import { aiTime, timingSummary } from "./timings.ts";
 import { correctWords, readWords, transcriptText, type Word, writeWords } from "./transcript.ts";
 
 /** Everything the bot can be told. /help and Telegram's command menu are both made from this list. */
@@ -61,6 +63,7 @@ const COMPARE_LIMIT_MS = 60_000;
 const MIN_SAID = 0.4;
 const DISK_CHECK_MS = 3600_000;
 const RENDER_LIMIT_MS = 5 * 60_000;
+const LISTEN_LIMIT_MS = 15 * 60_000;
 /** Telegram allows 100 buttons under a message. */
 const MAX_CUT_BUTTONS = 80;
 
@@ -184,6 +187,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     { name: "lessons", args: "<video>", does: "Look for lessons in an archived video's feedback", run: lessons },
     ...channelNames().toReversed().map(channelCommand),
     { name: "rules", does: "List your confirmed rules, and remove any of them", run: rules },
+    { name: "stats", args: "[on|off]", does: "Switch the stats check for sports videos on or off", run: statsCommand },
     { name: "disk", does: "Show the server's free space and the last backup", run: disk },
     { name: "help", does: "List the commands", run: (ctx) => ctx.reply(help) },
   ];
@@ -198,6 +202,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     "Or just write what you want, like: what was that video about restaurants? Send me yesterday's video. Do the DoorDash one over with more color.",
     "I ask before I do anything slow, costly or permanent.",
     "",
+    "While you check a transcript: Find a repeat looks for a phrase you said twice, and cut 0:47–0:48 cuts that part. Times are in your original recording.",
     "To change a video or script, reply to it and say what you want.",
     "",
     ...commands.map(({ name, args, does }) => `/${name}${args ? ` ${args}` : ""}: ${does}`),
@@ -399,17 +404,128 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   bot.callbackQuery(/^(cut|pauses):(\d+)(?::(\d+))?$/, async (ctx) => {
     const open = await openPlan(ctx, Number(ctx.match[2]));
     if (!open) return;
-    const { job, plan } = open;
-    const cut = plan.cuts.find((c) => c.id === Number(ctx.match[3]));
-    if (cut) cut.cut = !cut.cut;
-    else plan.shorten_pauses = !plan.shorten_pauses;
-    plan.stale = true;
-    await writePlan(job, plan);
+    const { job } = open;
+    const { plan, cut } = await inTurn(async () => {
+      const plan = (await readPlan(job))!;
+      const cut = plan.cuts.find((c) => c.id === Number(ctx.match[3]));
+      if (cut) cut.cut = !cut.cut;
+      else if (ctx.match[1] === "pauses") plan.shorten_pauses = !plan.shorten_pauses;
+      else return { plan, cut }; // it became part of another cut
+      plan.stale = true;
+      await writePlan(job, plan);
+      return { plan, cut };
+    });
     await ctx
       .editMessageText(describePlan(plan), { reply_markup: cutButtons(job, plan) })
       .catch((error) => logError(config, error));
-    await ctx.answerCallbackQuery({ text: cut ? `${cut.cut ? "Cut" : "Kept"}: ${quote(cut)}` : plan.shorten_pauses ? "Shortened" : "Kept" });
+    await ctx.answerCallbackQuery({ text: ctx.match[1] === "cut" && !cut ? "That's part of another cut now" : cut ? `${cut.cut ? "Cut" : "Kept"}: ${quote(cut)}` : plan.shorten_pauses ? "Shortened" : "Kept" });
   });
+
+  /** Changes to a plan, one after the other: a search for a repeat can finish while a button is tapped or the take is made. */
+  let planning: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const result = planning.then(work);
+    planning = result.catch(() => {});
+    return result;
+  }
+
+  bot.callbackQuery(/^repeat:(\d+)$/, async (ctx) => {
+    const open = await openPlan(ctx, Number(ctx.match[1]));
+    if (!open) return;
+    await ctx.answerCallbackQuery();
+    if (!open.job.take_path) return void (await ctx.reply(noCuts(open.job)));
+    store.expect(open.job.id, "repeat");
+    await ctx.reply("What did you say more than once? Send me the words, and roughly when if you know, like:\n\nand it ends 0:47\n\nWith a time I listen 10 seconds around it, which is quick. Without one I listen to the whole recording. Times are in your original recording.");
+  });
+
+  const noCuts = (job: Job) => `${job.slug} uses your original recording, with nothing cut. Tap Use the cleaned-up one first, if it has that button.`;
+
+  /** Looks for the takes of a phrase, and cuts all but the last one. The bot goes on while it listens. */
+  async function findRepeat(ctx: Context, job: Job, phrase: string, about: number | null): Promise<void> {
+    const plan = await readPlan(job);
+    if (!plan || !job.take_path) return void (await ctx.reply(noCuts(job)));
+    const again = (text: string) => ctx.reply(text, { reply_markup: new InlineKeyboard().text("Find a repeat", `repeat:${job.id}`) });
+    if (job.expects === "repeat") store.expectNothing();
+    if (!/[\p{L}\p{N}]/u.test(phrase)) return void (await again("I need the words that you said more than once."));
+    if (about !== null && about > plan.length) return void (await again(`The recording is only ${formatDuration(plan.length)} long, so I haven't looked.`));
+    const where = about === null ? "in the whole recording" : `around ${clock(about)}`;
+    await ctx.reply(`👂 Listening for "${phrase}" ${where}…`);
+    void (async () => {
+      const takes = await findTakes(config.repoDir, AbortSignal.timeout(LISTEN_LIMIT_MS), job, phrase, about);
+      const result = await inTurn(async () => {
+        const now = store.get(job.id)!;
+        const plan = now.status === "awaiting_transcript" && now.take_path ? await readPlan(now) : null;
+        if (!plan) return null;
+        const found = addTakes(plan, takes);
+        if (found.added.length > 0) await writePlan(now, plan);
+        return { ...found, plan, now };
+      });
+      if (!result) return void (await ctx.reply(`I found "${phrase}" ${takes.length} times in ${job.slug}, but you've gone on with it in the meantime, so I haven't changed anything.`));
+      const { added, last, gone, plan, now } = result;
+      if (added.length === 0) {
+        const times = takes.map((take) => clock(Math.round(take.start * 10) / 10)).join(" and ");
+        const heard = takes.length === 0 ? `I don't hear "${phrase}" ${where}.` : takes.length === 1 ? `I only hear "${phrase}" once ${where}, at ${times}.` : `I hear "${phrase}" at ${times}, ${gone > 0 ? "and all but the last are cut already" : "and that's in the list already"}.`;
+        return void (await again(`${heard} Nothing has changed.\n\nTry again with other words${about === null ? "" : ", or without the time to search everything"}. Or cut it yourself, like: cut 0:47–0:48`));
+      }
+      const cuts = added.map((cut) => `${numberOf(plan, cut.id)}. ${quote(cut)} at ${clock(Math.round(cut.start * 10) / 10)}${cut.cut ? "" : ", which I haven't cut: the next time is much later, so it may be meant"}`);
+      await ctx.reply(`Found "${phrase}" ${takes.length} times. The last one stays, at ${clock(Math.round(last!.start * 10) / 10)}. New in the list:\n${cuts.join("\n")}`);
+      await sendCuts(now, plan);
+    })().catch(async (error) => {
+      logError(config, error);
+      await again(`I couldn't listen for that: ${describe(config, error).slice(0, 400)}`).catch((e) => logError(config, e));
+    });
+  }
+
+  /** "cut 0:47–0:48" */
+  async function cutRange(ctx: Context, job: Job, range: ReturnType<typeof parseCut>): Promise<void> {
+    const plan = await readPlan(job);
+    if (!plan || !job.take_path) return void (await ctx.reply(noCuts(job)));
+    if (range === null || range === "unclear") return void (await ctx.reply("I can't read those times. Write it like: cut 0:47–0:48, or more precisely: cut 0:47.1–0:47.6"));
+    const { start, end } = range;
+    if (start >= end) return void (await ctx.reply("The second time has to be later than the first, like: cut 0:47–0:48"));
+    if (start >= plan.length) return void (await ctx.reply(`The recording is only ${formatDuration(plan.length)} long. Times are in your original recording.`));
+    const added = await inTurn(async () => {
+      const plan = (await readPlan(job))!;
+      const cut = addCut(plan, { kind: "manual", start, end: Math.min(end, plan.length), cut: true });
+      if (cut) await writePlan(job, plan);
+      return cut && { cut, plan };
+    });
+    if (!added) return void (await ctx.reply(`${clock(start)}–${clock(end)} is cut already.`));
+    if (job.expects) store.expectNothing();
+    await sendCuts(job, added.plan);
+  }
+
+  /** A message about a video whose transcript is being checked. */
+  async function review(ctx: Context, job: Job, text: string): Promise<unknown> {
+    const range = parseCut(text);
+    if (range) return cutRange(ctx, job, range);
+    const { phrase, about } = parsePhrase(text);
+    if (job.expects === "repeat") return findRepeat(ctx, job, phrase, about);
+    const plan = await readPlan(job);
+    const words = plan ? spokenWords(job, plan) : await readWords(takeOf(job));
+    // The whole transcript, corrected. Asked for, a text of about that length gets an answer about it too.
+    const isWhole = correctWords(words, text).kept >= MIN_KEPT || (job.expects === "transcript" && text.split(/\s+/).length >= words.length / 2);
+    if (isWhole) return correctTranscript(ctx, job, text);
+    if (tellsOfRepeat(text)) return findRepeat(ctx, job, phrase, about);
+    if (!talk) return job.expects === "transcript" ? correctTranscript(ctx, job, text) : explainCheck(ctx, job);
+    talk.hear(ctx, text, job);
+  }
+
+  async function explainCheck(ctx: Context, job: Job): Promise<void> {
+    const canCut = job.take_path !== null;
+    const keyboard = new InlineKeyboard().text("Edit the words", `transcript-edit:${job.id}`);
+    if (canCut) keyboard.text("Find a repeat", `repeat:${job.id}`);
+    await ctx.reply(
+      [
+        `${job.slug} isn't built yet. It's waiting for you to check the transcript, so this is what can change now:`,
+        ...(canCut ? ["- Something you said twice: tap Find a repeat.", "- Any other part: write its times, like cut 0:47–0:48."] : []),
+        "- A word I misheard: tap Edit the words.",
+        "",
+        "Wishes for the video itself can come once you've seen the preview. If you meant another video, reply to it or name it.",
+      ].join("\n"),
+      { reply_markup: keyboard },
+    );
+  }
 
   bot.callbackQuery(/^hear:(\d+)$/, async (ctx) => {
     const open = await openPlan(ctx, Number(ctx.match[1]));
@@ -462,6 +578,39 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     enqueued(id);
     return true;
   }
+
+  async function statsCommand(ctx: Context): Promise<void> {
+    const asked = String(ctx.match ?? "").trim().toLowerCase();
+    if (asked === "on" || asked === "off") return switchStatsCheck(ctx, asked);
+    const on = statsCheckIsOn(store);
+    await ctx.reply(
+      on ? "The stats check is on. For sports videos I compare every number with its source and with what you say, and stop to ask if they differ."
+        : "The stats check is off. Sports videos are built with the numbers as they are.",
+      { reply_markup: new InlineKeyboard().text(on ? "Turn it off" : "Turn it on", `stats-check:${on ? "off" : "on"}`) },
+    );
+  }
+
+  /** Off also lets the videos go on that were only waiting for an answer about their stats. */
+  async function switchStatsCheck(ctx: Context, to: "on" | "off"): Promise<void> {
+    store.set("stats_check", to);
+    if (to === "on") {
+      await ctx.reply("The stats check is on again, from the next version of each sports video.");
+      return;
+    }
+    const waiting = store.withStatus("awaiting_stats").filter((job) => channelOf(job).stats);
+    await ctx.reply(
+      `The stats check is off. I build sports videos with the numbers as they are and don't ask about them, so a wrong one can end up on screen. Each preview's list says it wasn't checked. /stats turns it back on.${
+        waiting.length > 0 ? `\n\nGoing on with ${waiting.map(({ slug }) => slug).join(", ")}.` : ""
+      }`,
+    );
+    for (const { id } of waiting) checkStatsAgain(id);
+  }
+
+  bot.callbackQuery(/^stats-check:(on|off)$/, async (ctx) => {
+    await setButtons(ctx, undefined);
+    await switchStatsCheck(ctx, ctx.match[1] as "on" | "off");
+    await ctx.answerCallbackQuery();
+  });
 
   async function answerStats(ctx: Context, job: Job, text: string): Promise<void> {
     if (!channelOf(job).stats) {
@@ -528,7 +677,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     for (const [i, part] of parts.entries()) {
       const last = i === parts.length - 1;
       const sent = await bot.api.sendMessage(chatId, part, {
-        reply_markup: last && channelOf(job).stats ? new InlineKeyboard().text("Answer", `stats-answer:${job.id}`).text("Check again", `stats-again:${job.id}`) : undefined,
+        reply_markup: last && channelOf(job).stats ? new InlineKeyboard().text("Answer", `stats-answer:${job.id}`).text("Check again", `stats-again:${job.id}`).row().text("Turn the stats check off", "stats-check:off") : undefined,
       });
       store.addMessage(job.id, sent.message_id);
     }
@@ -760,6 +909,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         if (!(await dropRule(rule.id))) return ctx.reply("That rule is already gone.");
         return ctx.reply(`🗑 Removed:\n\n${rule.text}`);
       },
+      findRepeat: (ctx, job, phrase, about) => findRepeat(ctx, job, phrase, about === null ? null : parsePhrase(`x ${about}`).about),
+      explainCheck,
       noRoom,
       sendResult,
       sendPreview,
@@ -871,6 +1022,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function aboutScript({ name }: SentScript, script: ScriptFile, of = channel(scriptChannel(script) ?? DEFAULT_CHANNEL)): Promise<string> {
     const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
     const own = await unknownComponents(config.repoDir, of, script);
+    const allowed = of.stats && !statsCheckIsOn(store) ? script.statProblems : [];
+    const problems = script.problems.filter((problem) => !allowed.includes(problem));
     return [
       name,
       `Video ID: ${script.videoId || "none, so I make up the folder name"}`,
@@ -880,7 +1033,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       `Stats: ${script.stats ? script.stats.length : "no stats.json block"}`,
       `Not 100% sure: ${script.hasCheckList ? count(script.unsure.length, "item") : "no check list found"}`,
       ...(own.length > 0 ? [`Not in the kit, so the AI draws it itself: ${own.join(", ")}`] : []),
-      ...(script.problems.length > 0 ? ["", "To put right before I can build it:", ...script.problems.map((problem) => `- ${problem}`), "You can send the corrected .md with the same Video ID."] : []),
+      ...(allowed.length > 0 ? ["", "Not complete, but the stats check is off, so it doesn't stop me:", ...allowed.map((problem) => `- ${problem}`)] : []),
+      ...(problems.length > 0 ? ["", "To put right before I can build it:", ...problems.map((problem) => `- ${problem}`), "You can send the corrected .md with the same Video ID."] : []),
     ].join("\n");
   }
 
@@ -915,19 +1069,26 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   bot.on("message:text", async (ctx, next) => {
     const { text, reply_to_message: repliedTo } = ctx.message;
     if (text.startsWith("/")) return next();
+    const statsCheck = parseStatsSwitch(text);
+    if (statsCheck) return switchStatsCheck(ctx, statsCheck);
     const other = () => (talk ? talk.hear(ctx, text) : next());
     const expecting = store.expecting();
-    const job = (repliedTo && store.byMessage(repliedTo.message_id)) ?? expecting;
-    if (!job) return other();
+    const checking = store.withStatus("awaiting_transcript");
+    // What a message is about: the video it replies to, the one that asked something, or the one whose transcript is being checked.
+    const job = (repliedTo && store.byMessage(repliedTo.message_id)) ?? expecting ?? (checking.length === 1 ? checking[0] : undefined);
+    if (!job) {
+      if (checking.length > 1 && (parseCut(text) || tellsOfRepeat(text))) return ctx.reply(`Which video is that about? Reply to its transcript:\n${checking.map(({ slug }) => slug).join("\n")}`);
+      return other();
+    }
+    // The stage it's at decides, so nothing here is taken for a change to a finished video.
+    if (job.status === "awaiting_transcript") return review(ctx, job, text);
     if (job.status === "awaiting_stats") return answerStats(ctx, job, text);
     if (job.status === "awaiting_check") return fixCheck(ctx, job, text);
     const expects = job.id === expecting?.id ? expecting.expects : "change";
-    if (expects === "stats" || expects === "check") return other(); // it isn't asking any more
+    if (expects !== "change" && expects !== "redo") return other(); // it isn't asking any more
     // A reply to a video that's finished: offers to reopen it.
-    if (expects !== "transcript" && job.status === "archived" && talk) talk.offer(ctx, job, text);
-    else if (expects !== "transcript") await request(ctx, job, expects!, text);
-    else if (job.status === "awaiting_transcript") await correctTranscript(ctx, job, text);
-    else return other();
+    if (job.status === "archived" && talk) talk.offer(ctx, job, text);
+    else await request(ctx, job, expects, text);
   });
 
   bot.on("message", (ctx) => ctx.reply(help));
@@ -1054,9 +1215,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   async function sendArchived(job: Job): Promise<void> {
     toldAboutNas.delete(job.id);
+    const timing = timingSummary(config.repoDir, job.slug);
     await bot.api.sendMessage(
       chatId,
-      `📦 ${job.slug} v${job.current_version} is on the NAS, and every file was read back and matches:\n${job.nas_path}\n\nI deleted the recording, the renders and the previews from the server. The film's code and notes are kept.`,
+      `📦 ${job.slug} v${job.current_version} is on the NAS, and every file was read back and matches:\n${job.nas_path}\n\nI deleted the recording, the renders and the previews from the server. The film's code and notes are kept.${timing ? `\n\n${timing}` : ""}`,
     );
   }
 
@@ -1094,9 +1256,11 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     const { title, lines, factCheck } = parseScript(await readFile(join(config.repoDir, scriptPath(job)), "utf8"));
     const count = lines.join(" ").split(/\s+/).length;
     const at = (wordsPerMinute: number) => formatDuration((count / wordsPerMinute) * 60);
+    const took = aiTime(config.repoDir, job.slug, job.current_version);
     const about = [
       `${job.slug} v${job.current_version}`,
       `${count} words: about ${at(150)} at a normal pace, ${at(220)} if you read fast`,
+      ...(took ? [`⏱️ Writing it took ${took} (min:sec)`] : []),
       "",
       store.version(job.id, job.current_version)?.summary ?? "",
       "",
@@ -1118,10 +1282,11 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     const keyboard = new InlineKeyboard();
     plan.cuts.slice(0, MAX_CUT_BUTTONS).forEach((cut, i) => {
       if (i > 0 && i % 4 === 0) keyboard.row();
-      keyboard.text(`${cut.cut ? "Keep" : "Cut"} ${cut.id}`, `cut:${job.id}:${cut.id}`);
+      keyboard.text(`${cut.cut ? "Keep" : "Cut"} ${i + 1}`, `cut:${job.id}:${cut.id}`);
     });
     if (plan.pauses.length > 0) keyboard.row().text(plan.shorten_pauses ? "Keep the pauses" : "Shorten the pauses", `pauses:${job.id}`);
-    if (plan.stale) keyboard.row().text("Hear it again", `hear:${job.id}`);
+    keyboard.row().text("Find a repeat", `repeat:${job.id}`);
+    if (plan.stale) keyboard.text("Hear it again", `hear:${job.id}`);
     return keyboard
       .row().text(cleanupIsDefault() ? "Looks right" : "Use the cleaned-up one", `transcript-ok:${job.id}`).text("Edit the words", `transcript-edit:${job.id}`)
       .row().text("Use my original", `take:original:${job.id}`);
@@ -1130,11 +1295,13 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   /** Makes the take again after its cuts were changed. Returns false if that failed, after saying so. */
   async function renderCuts(ctx: Context, job: Job): Promise<boolean> {
     try {
-      await clean(config.repoDir, AbortSignal.timeout(RENDER_LIMIT_MS), "render", job.voiceover_path);
-      const plan = (await readPlan(job))!;
-      delete plan.stale;
-      await writePlan(job, plan);
-      await saveWords(job, plan);
+      await inTurn(async () => {
+        await clean(config.repoDir, AbortSignal.timeout(RENDER_LIMIT_MS), "render", job.voiceover_path);
+        const plan = (await readPlan(job))!;
+        delete plan.stale;
+        await writePlan(job, plan);
+        await saveWords(job, plan);
+      });
       return true;
     } catch (error) {
       logError(config, error);
@@ -1191,26 +1358,32 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     if (job.script) await sendComparison(job, plan ? spokenWords(job, plan) : await readWords(takeOf(job)));
     if (plan && job.take_path) {
       if (audio) await sendAudio(job, audio);
-      const heading = `Transcript: ${job.slug}\n\n`;
-      const { text, entities } = markedTranscript(job, plan);
-      for (const part of splitMarked(heading + text, entities.map((e) => ({ ...e, offset: e.offset + heading.length })))) {
-        await bot.api.sendMessage(chatId, part.text, { entities: part.entities });
-      }
-      const about = splitText(describePlan(plan));
-      for (const [i, part] of about.entries()) {
-        await bot.api.sendMessage(chatId, part, { reply_markup: i === about.length - 1 ? cutButtons(job, plan) : undefined });
-      }
-      return;
+      return sendCuts(job, plan);
     }
     const words = plan ? spokenWords(job, plan) : await readWords(takeOf(job));
     const parts = splitText(`Transcript${plan ? " of your original, with nothing cut" : ""}: ${job.slug}\n\n${transcriptText(words)}`);
     for (const [i, part] of parts.entries()) {
       const isLast = i === parts.length - 1;
-      await bot.api.sendMessage(chatId, part, {
+      const sent = await bot.api.sendMessage(chatId, part, {
         reply_markup: isLast
           ? confirmButtons(job, plan !== null)
           : undefined,
       });
+      store.addMessage(job.id, sent.message_id);
+    }
+  }
+
+  /** The transcript with every cut marked, and the list of cuts with their buttons. */
+  async function sendCuts(job: Job, plan: Plan): Promise<void> {
+    const heading = `Transcript: ${job.slug}\n\n`;
+    const { text, entities } = markedTranscript(job, plan);
+    for (const part of splitMarked(heading + text, entities.map((e) => ({ ...e, offset: e.offset + heading.length })))) {
+      store.addMessage(job.id, (await bot.api.sendMessage(chatId, part.text, { entities: part.entities })).message_id);
+    }
+    const about = splitText(describePlan(plan));
+    for (const [i, part] of about.entries()) {
+      const sent = await bot.api.sendMessage(chatId, part, { reply_markup: i === about.length - 1 ? cutButtons(job, plan) : undefined });
+      store.addMessage(job.id, sent.message_id);
     }
   }
 
@@ -1231,9 +1404,12 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         return;
       }
       if (plan) {
-        replaceWords(job, plan, words);
-        await writePlan(job, plan);
-        await saveWords(job, plan);
+        await inTurn(async () => {
+          const now = (await readPlan(job))!;
+          replaceWords(job, now, correctWords(spokenWords(job, now), text).words);
+          await writePlan(job, now);
+          await saveWords(job, now);
+        });
       } else {
         await writeWords(takeOf(job), words);
       }
@@ -1287,7 +1463,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function sendStatus(jobId: number): Promise<void> {
     const job = store.get(jobId);
     if (!job) return;
-    const text = statusText(job);
+    const text = statusText(job, statsCheckIsOn(store));
     const messageId = job.status_message_id;
     if (messageId !== null) {
       if (shownText.get(messageId) === text) return;

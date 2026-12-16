@@ -24,6 +24,8 @@ export interface ScriptFile {
   stats: ScriptStat[] | null;
   /** What has to be put right before this can be built, in plain words. */
   problems: string[];
+  /** The ones of them that are about its stats. They don't count while the stats check is off. */
+  statProblems: string[];
   /** The "Not 100% sure" items. */
   unsure: string[];
   hasCheckList: boolean;
@@ -412,12 +414,13 @@ export function parseScriptFile(markdown: string, today = todayIso()): ScriptFil
   const spoken = section ? spokenLines(section) : [];
   const block = statsBlock(lines);
   const { stats, problems } = block === null ? { stats: null, problems: [] as string[] } : statsOf(block, today);
-  if (typeof found === "string") problems.unshift(found);
   const keys = new Set(stats?.map(({ key }) => key));
   for (const [i, scene] of scenes.entries()) {
     const gone = scene.keys.filter((key) => !keys.has(key));
     if (gone.length > 0) problems.push(`Scene ${i + 1} ("${scene.line.slice(0, 60)}") uses ${gone.join(", ")}, which ${gone.length > 1 ? "aren't" : "isn't"} in stats.json.`);
   }
+  const statProblems = [...problems];
+  if (typeof found === "string") problems.unshift(found);
   const check = sectionOf(lines, "check");
   const alone = lines.findIndex(({ text, level }) => level > 0 && UNSURE.test(text));
   const unsure = check ? unsureOf(check) : alone >= 0 ? unsureOf([lines[alone]!, ...under(lines, alone)]) : [];
@@ -432,6 +435,7 @@ export function parseScriptFile(markdown: string, today = todayIso()): ScriptFil
     scenes,
     stats,
     problems,
+    statProblems,
     unsure: [...new Set(unsure)].slice(0, MAX_UNSURE),
     hasCheckList: check !== null || alone >= 0,
   };

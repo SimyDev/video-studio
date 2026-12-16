@@ -38,6 +38,7 @@ let store: JobStore;
 let bot: Bot;
 let runner: Runner;
 
+const transcripts = new Set<number>();
 const server = createServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
@@ -47,6 +48,7 @@ const server = createServer(async (req, res) => {
   const message = { message_id: ++nextId, date: 0, chat: { id: ME, type: "private" } };
   const result = method === "getMe" ? { id: 1, is_bot: true, first_name: "b", username: "b" } : message;
   res.setHeader("content-type", "application/json");
+  if (/^Transcript/.test(calls.at(-1)?.body?.text ?? "") && method === "sendMessage") transcripts.add((result as { message_id: number }).message_id);
   res.end(JSON.stringify({ ok: true, result }));
 });
 
@@ -109,7 +111,8 @@ const reply = (to: number, text: string) =>
   bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, text, reply_to_message: { message_id: to, date: 0, chat } } } as any);
 const command = (text: string) =>
   bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, text, entities: [{ type: "bot_command", offset: 0, length: text.split(" ")[0]!.length }] } } as any);
-const messages = (id: number) => JSON.parse(job(id).preview_message_ids) as number[];
+/** A video's messages since its transcript check: its previews. */
+const messages = (id: number) => (JSON.parse(job(id).preview_message_ids) as number[]).filter((message) => !transcripts.has(message));
 const inRepo = (path: string) => join(repo, path);
 /** A video with a finished first version. */
 async function finished(topic: string): Promise<number> {
@@ -151,7 +154,7 @@ before(async () => {
   put(join(house, "validate.py"),
     "import pathlib, subprocess, sys\nif pathlib.Path('broken').exists(): sys.exit('no visible cut at frame 12')\npathlib.Path('review').mkdir(exist_ok=True)\nsubprocess.run('ffmpeg -v error -y -i out/clay.mp4 -frames:v 1 review/check-clay.jpg'.split(), check=True)\n");
   put(join(repo, "videos/index.md"), "# Videos\n");
-  put(join(repo, ".gitignore"), ".env\nvideos/*/voice/\nvideos/*/out/\nvideos/*/review/\n__pycache__/\n");
+  put(join(repo, ".gitignore"), ".env\nvideos/*/voice/\nvideos/*/out/\nvideos/*/review/\n__pycache__/\nlogs/\n");
   mkdirSync(join(repo, "memory"));
   put(join(repo, ".env"), "BOT_TOKEN=secret\n");
   put(join(repo, "memory/feedback-log.md"), "log\n");
@@ -230,7 +233,7 @@ test("start, fix a name, confirm, build, preview", async () => {
   assert.match(readFileSync(join(root, "house"), "utf8"), /Read-only/, "not even a script can change the house film");
   assert.match(readFileSync(join(root, "secrets"), "utf8"), /denied/i, "or read the bot's secrets");
   assert.equal(readFileSync(join(root, "private"), "utf8"), "[[], 0]", "or SSH keys, or another process's environment");
-  assert.match(job(id).preview_message_ids, /^\[\d+\]$/);
+  assert.equal(messages(id).length, 1);
   assert.equal(job(other).status, "awaiting_transcript");
 });
 
@@ -296,8 +299,12 @@ test("a job cancelled before an edit arrives doesn't take the next message", asy
     message: { message_id: ++nextId, date: 0, chat, from, text: "/cancel dropped", entities: [{ type: "bot_command", offset: 0, length: 7 }] },
   } as any);
   assert.equal(job(id).status, "cancelled");
-  await say("A system called DeepRed jumps in.");
-  assert.match(sent().at(-1)!, /^Send me a voiceover/);
+  const words = join(media, "2026-12-15_dropped/voiceover.words.json");
+  const before = readFileSync(words, "utf8");
+  await say("A system called DeepRed jumps in!");
+  assert.equal(readFileSync(words, "utf8"), before);
+  assert.match(sent().at(-1)!, /^Transcript: 2026-12-15_other\n/, "it's about the one video that's being checked");
+  await command("/cancel other");
 });
 
 test("a look from the caption gets its own house film, once, and can be changed later", async () => {
@@ -520,7 +527,11 @@ test("Approve renders the final, waits for the NAS, archives it and only then de
   assert.equal(calls.filter((c) => c.method === "sendDocument").length, 1, "trying the NAS again doesn't send the video again");
   assert.equal(runs().length, aiRuns + 1, "trying again only adds the look for lessons");
   const closing = sent().slice(-2);
-  assert.match(closing[0]!, /^📦/);
+  assert.match(closing[0]!, /^📦[^]*⏱️ Timing \(min:sec\)\n[^]*Final render: 0:\d\d[^]*Archive: 0:\d\d \(\d+ runs, \d+ failed\)\nTotal: \d+:\d\d$/);
+  const timings = readFileSync(inRepo("logs/timings.csv"), "utf8").trim().split("\n");
+  assert.equal(timings[0], "slug,version,step,start,end,duration_s,result");
+  assert.match(timings.at(-1)!, /^2026-12-15_approved,2,archive,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d+\.\d,done$/);
+  assert.ok(timings.some((line) => line.startsWith("2026-12-15_approved,2,final_render,") && line.endsWith(",done")));
   assert.match(closing[1]!, /^No new lessons/);
   const folder = join(nas, "2026-12/2026-12-15_approved");
   assert.equal(job(id).nas_path, folder);
@@ -678,8 +689,13 @@ test("headless runs are limited to the film's files and tools", () => {
 
 // Stands in for clean.py: cuts "called", offers "deep", and shortens one pause.
 const CLEANER = `import json, pathlib, sys
-mode, take = sys.argv[1], pathlib.Path(sys.argv[-1] if sys.argv[1] == 'render' else sys.argv[3]); out = take.parent / 'clean'; out.mkdir(exist_ok=True)
+mode, take = sys.argv[1], pathlib.Path(sys.argv[3] if sys.argv[1] == 'find' else sys.argv[2]); out = take.parent / 'clean'; out.mkdir(exist_ok=True)
 if take.read_text().startswith('broken'): sys.exit('clean: no speech was recognized')
+if mode == 'takes':
+    (out / 'asked').write_text(json.dumps(sys.argv[3:]))
+    word = lambda w, a, b: dict(word=w, start=a, end=b)
+    say = lambda *w: dict(start=w[0]['start'], end=w[-1]['end'], text=' '.join(x['word'] for x in w), words=list(w))
+    print(json.dumps([say(word('jumps', 2.42, 2.49)), say(word('jumps', 2.6, 2.9))] if sys.argv[3] == 'jumps' else [say(word('red', 2.0, 2.4))] if sys.argv[3] == 'red' else [])); sys.exit()
 if mode == 'find':
     words = [dict(word=w, start=i / 2, end=i / 2 + .4) for i, w in enumerate('A system called deep red jumps in.'.split())]
     words[2]['cut'] = 1; words[3]['cut'] = 2
@@ -709,7 +725,7 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   assert.equal(last(2).text, "Transcript: 2026-12-15_cleaned\n\nA system called [1] deep [2] ⏸ red jumps in.");
   assert.deepEqual(last(2).entities.map((e: any) => [e.type, last(2).text.substr(e.offset, e.length)]), [["strikethrough", "called"]]);
   assert.match(last(1).text, /0:04 became 0:03[^]*struck through above:\n1\. "called" at 0:01 \(said twice\)[^]*Not cut, unless you tap it:\n2\. "deep" at 0:02[^]*1 pause over half a second is shortened, 0\.5 s/);
-  assert.deepEqual(buttons(last(1)), ["Keep 1", "Cut 2", "Keep the pauses", "Use the cleaned-up one", "Edit the words", "Use my original"]);
+  assert.deepEqual(buttons(last(1)), ["Keep 1", "Cut 2", "Keep the pauses", "Find a repeat", "Use the cleaned-up one", "Edit the words", "Use my original"]);
   assert.deepEqual(words(join(clean, "take.words.json")), ["A 0", "system 0.5", "deep 1.05", "red 1.55", "jumps 2.05", "in. 2.55"]);
 
   // Fixing a word leaves the cut words alone.
@@ -729,6 +745,35 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   assert.equal(last(2).text.substr(last(2).entities[0].offset, 4), "Deep");
   assert.equal(readFileSync(join(clean, "take.wav"), "utf8"), "cleaned [2]");
   assert.deepEqual(words(join(clean, "take.words.json")).slice(2, 4), ["called 1", "red 1.55"]);
+
+  // A repeat that was missed: every take but the last is cut, and the list is sent again, in order of time.
+  const asked = () => JSON.parse(readFileSync(join(clean, "asked"), "utf8"));
+  const before = readFileSync(join(clean, "plan.json"), "utf8");
+  await tap(`repeat:${id}`);
+  await say("red 0:02");
+  await until(() => /only hear "red" once around 0:02, at 0:02\. Nothing has changed/.test(sent().at(-1)!));
+  assert.deepEqual(asked(), ["red", "2"]);
+  assert.equal(job(id).expects, null, "the next message isn't taken for another phrase");
+  await tap(`repeat:${id}`);
+  await say("jumps");
+  await until(() => /You changed the cuts/.test(sent().at(-1)!));
+  assert.deepEqual(asked(), ["jumps"]);
+  assert.match(sent().at(-3)!, /Found "jumps" 2 times\. The last one stays, at 0:02\.6\. New in the list:\n3\. "jumps" at 0:02\.4$/);
+  assert.match(last(2).text, /A system called \[1\] Deep \[2\] (⏸ )?red jumps \[3\] jumps in\./);
+  assert.ok(buttons(last(1)).includes("Keep 3"));
+  // Cutting by hand. It goes between the others, and the numbers follow.
+  await say("cut 0:00–0:00.45");
+  assert.match(last(1).text, /struck through above:\n1\. "A" at 0:00–0:00\.5 \(your own cut\)\n3\. "deep"[^]*4\. "jumps"[^]*unless you tap it:\n2\. "called"/);
+  await say("cut 0:00.1-0:00.3");
+  assert.match(last(1).text, /is cut already/);
+  for (const [text, answer] of [["cut 0:02-0:01", /later than the first/], ["cut 5 to 6", /can't read those times/], ["cut 1:00-1:10", /only 0:04 long/]] as const) {
+    await say(text);
+    assert.match(last(1).text, answer);
+  }
+  await say("make it blue");
+  assert.match(last(1).text, /isn't built yet[^]*Find a repeat[^]*Edit the words/);
+  assert.equal(job(id).request, null);
+  writeFileSync(join(clean, "plan.json"), before);
 
   // There and back to the original.
   await tap(`take:original:${id}`);

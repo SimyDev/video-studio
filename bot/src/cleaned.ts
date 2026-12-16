@@ -5,12 +5,12 @@ import type { MessageEntity } from "grammy/types";
 import { PYTHON, runCommand } from "./command.ts";
 import { type Job, takeOf } from "./jobs.ts";
 import { formatDuration } from "./report.ts";
-import { type Word, writeWords } from "./transcript.ts";
+import { plain, transcriptText, type Word, writeWords } from "./transcript.ts";
 
-/** Something clean.py found. All times are in seconds of the recording as it was sent. */
+/** Something clean.py found, or the owner asked for (manual). All times are in seconds of the recording as it was sent. */
 export interface Cut {
   id: number;
-  kind: "filler" | "repeat" | "restart" | "sentence" | "unclear";
+  kind: "filler" | "repeat" | "restart" | "sentence" | "unclear" | "manual";
   start: number;
   end: number;
   text: string;
@@ -38,7 +38,10 @@ const planPath = (job: Job) => join(folder(job), "plan.json");
 
 /** Null if the recording wasn't cleaned up. */
 export async function readPlan(job: Job): Promise<Plan | null> {
-  return existsSync(planPath(job)) ? (JSON.parse(await readFile(planPath(job), "utf8")) as Plan) : null;
+  if (!existsSync(planPath(job))) return null;
+  const plan = JSON.parse(await readFile(planPath(job), "utf8")) as Plan;
+  plan.cuts.sort((a, b) => a.start - b.start);
+  return plan;
 }
 
 export async function writePlan(job: Job, plan: Plan): Promise<void> {
@@ -49,6 +52,100 @@ export async function writePlan(job: Job, plan: Plan): Promise<void> {
 /** Runs clean.py. `find` does everything, `render` makes the take again after a cut was changed. */
 export async function clean(repo: string, signal: AbortSignal, ...args: string[]): Promise<void> {
   await runCommand(PYTHON, [join(repo, "bot/python/clean.py"), ...args], { signal });
+}
+
+/** One time that a phrase was said. */
+export interface Take {
+  start: number;
+  end: number;
+  text: string;
+  words: Word[];
+}
+
+/** Listens again for a phrase, around a rough time or in the whole recording. */
+export async function findTakes(repo: string, signal: AbortSignal, job: Job, phrase: string, about: number | null): Promise<Take[]> {
+  let line = "[]";
+  await runCommand(PYTHON, [join(repo, "bot/python/clean.py"), "takes", job.voiceover_path, phrase, ...(about === null ? [] : [String(about)])], {
+    signal, onLine: (text) => (line = text),
+  });
+  return JSON.parse(line) as Take[];
+}
+
+/** Two times a phrase was said count as takes of each other if they're this close, in seconds. */
+const RETAKE_WITHIN = 15;
+const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start < b.end && b.start < a.end;
+
+/** Puts the takes of a phrase in the plan: every take but the last is cut. One that's said again much later is only offered. */
+export function addTakes(plan: Plan, takes: Take[]): { added: Cut[]; last: Take | null; gone: number } {
+  const isGone = (take: Take) => plan.cuts.some((c) => c.cut && Math.min(c.end, take.end) - Math.max(c.start, take.start) > (take.end - take.start) / 2);
+  const left = takes.filter((take) => !isGone(take));
+  const added = left.slice(0, -1).flatMap((take, i) => {
+    const cut = left[i + 1]!.start - take.end <= RETAKE_WITHIN;
+    if (!cut && plan.cuts.some((c) => overlaps(c, take))) return []; // offered already
+    return addCut(plan, { kind: "repeat", start: take.start, end: take.end, cut }, take.words, left[i + 1]!.start) ?? [];
+  });
+  // The transcript can have had the words of the last take at the time of an earlier one.
+  const last = left.at(-1);
+  if (added.length > 0 && last && !plan.words.some((word) => overlaps(word, last))) {
+    plan.words = [...plan.words, ...last.words].sort((a, b) => a.start - b.start);
+  }
+  return { added, last: last ?? null, gone: takes.length - left.length };
+}
+
+const letters = (words: Word[]) => words.map((word) => plain(word.word)).join("");
+
+/** The uncut words in the plan that say the same as a take, if they're close to it but before the next take. Typed words have rough times. */
+function typedWords(plan: Plan, heard: Word[], next: number): Word[] {
+  const { start } = heard[0]!;
+  const runs = plan.words.flatMap((first, i) => {
+    if (Math.abs(first.start - start) > 1 || first.start >= next) return [];
+    for (let end = i + 1; end <= Math.min(plan.words.length, i + heard.length + 2); end++) {
+      const run = plan.words.slice(i, end);
+      if (letters(run) === letters(heard)) return run.some((word) => isCut(plan, word)) ? [] : [run];
+    }
+    return [];
+  });
+  return runs.sort((a, b) => Math.abs(a[0]!.start - start) - Math.abs(b[0]!.start - start))[0] ?? [];
+}
+
+/**
+ * Adds a cut. It takes the place of everything inside it, and stops at cuts that it only partly covers. Null if it's all cut already.
+ * `heard` is what was said there, if that's known, and `next` is when it's said again.
+ */
+export function addCut(plan: Plan, { kind, start, end, cut }: Pick<Cut, "kind" | "start" | "end" | "cut">, heard: Word[] = [], next = Infinity): Cut | null {
+  for (const other of plan.cuts.filter((c) => c.cut)) {
+    if (other.start <= start && end <= other.end) return null;
+    if (other.start <= start && start < other.end) start = other.end;
+    else if (other.start < end && end <= other.end) end = other.start;
+  }
+  if (end - start < 0.05) return null;
+  const replaced = plan.cuts.filter((c) => overlaps(c, { start, end }));
+  const id = Math.max(0, ...plan.cuts.map((c) => c.id)) + 1;
+  const isReplaced = (word: { cut?: number }) => replaced.some((c) => c.id === word.cut);
+  const isInside = (word: Word & { cut?: number }) => {
+    const middle = (word.start + word.end) / 2;
+    return start <= middle && middle <= end && (word.cut === undefined || isReplaced(word));
+  };
+  heard = heard.filter((word) => isInside({ ...word, cut: undefined }));
+  let inside = plan.words.filter(isInside);
+  let typed: Word[] = [];
+  // The transcript can have missed this take, or have heard something else there.
+  if (heard.length > 0 && letters(inside) !== letters(heard)) {
+    typed = typedWords(plan, heard, next);
+    inside = heard;
+  }
+  const outside = plan.words.filter((word) => !isInside(word) && !typed.includes(word)).map(({ cut: old, ...word }) => {
+    if (old !== undefined && !isReplaced({ cut: old })) return { ...word, cut: old };
+    // Word times are rough, so one next to a take that was missed can run into it.
+    if (heard.length > 0 && word.start < start && word.end > start) return { ...word, end: start };
+    if (heard.length > 0 && word.start < end && word.end > end) return { ...word, start: end };
+    return word;
+  });
+  const added: Cut = { id, kind, start, end, cut, text: transcriptText(inside) };
+  plan.words = [...outside, ...inside.map(({ word, start: from, end: to }) => ({ word, start: from, end: to, cut: id }))].sort((a, b) => a.start - b.start);
+  plan.cuts = [...plan.cuts.filter((c) => !replaced.includes(c)), added].sort((a, b) => a.start - b.start);
+  plan.stale = true;
+  return added;
 }
 
 const isClean = (job: Job) => job.take_path !== null;
@@ -91,10 +188,17 @@ function inTake(plan: Plan, time: number): number {
 }
 
 const KINDS: Record<Cut["kind"], string> = {
-  filler: "filler", repeat: "said twice", restart: "false start", sentence: "said again, so the last take stays", unclear: "a sound I can't make out",
+  filler: "filler", repeat: "said twice", restart: "false start", sentence: "said again, so the last take stays", unclear: "a sound I can't make out", manual: "your own cut",
 };
 export const quote = (cut: Cut): string => (cut.text ? `"${cut.text.length > 60 ? `${cut.text.slice(0, 59)}…` : cut.text}"` : "a sound");
-const line = (cut: Cut) => `${cut.id}. ${cut.text ? `${quote(cut)} at` : "At"} ${formatDuration(cut.start)} (${KINDS[cut.kind]})`;
+/** 0:47, or 0:47.5 if it isn't a whole second. */
+export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(seconds % 1 ? 1 : 0).padStart(seconds % 1 ? 4 : 2, "0")}`;
+/** What a cut is called in the list, in the transcript and on its button: its place in time. Its id never changes, so older buttons keep working. */
+export const numberOf = (plan: Plan, id: number): number => plan.cuts.findIndex((cut) => cut.id === id) + 1;
+const line = (plan: Plan) => (cut: Cut) => {
+  const when = cut.kind === "manual" ? `${clock(cut.start)}–${clock(cut.end)}` : formatDuration(cut.start);
+  return `${numberOf(plan, cut.id)}. ${cut.text ? `${quote(cut)} at` : "At"} ${when} (${KINDS[cut.kind]})`;
+};
 
 /** The transcript with everything that's cut struck through and numbered, and every shortened pause marked. */
 export function markedTranscript(job: Job, plan: Plan): { text: string; entities: MessageEntity[] } {
@@ -106,10 +210,12 @@ export function markedTranscript(job: Job, plan: Plan): { text: string; entities
     text += word;
   };
   const pauses = plan.shorten_pauses ? [...plan.pauses] : [];
-  const unclear = plan.cuts.filter((c) => c.kind === "unclear");
+  // A sound without words only gets its number.
+  const unclear = plan.cuts.filter((c) => !plan.words.some((word) => word.cut === c.id));
+  const numberOfCut = (cut: Cut) => numberOf(plan, cut.id);
   for (let i = 0; i < plan.words.length; ) {
     const word = plan.words[i]!;
-    while (unclear.length > 0 && unclear[0]!.start < word.start) add(`[${unclear.shift()!.id}]`);
+    while (unclear.length > 0 && unclear[0]!.start < word.start) add(`[${numberOfCut(unclear.shift()!)}]`);
     const cut = plan.cuts.find((c) => c.id === word.cut);
     let next = i + 1;
     while (cut && plan.words[next]?.cut === cut.id) next++;
@@ -117,7 +223,7 @@ export function markedTranscript(job: Job, plan: Plan): { text: string; entities
     if (cut) {
       const said = plan.words.slice(i, next).map((w) => w.word).join(" ").replace(/ -(?=\S)/g, "-");
       if (cut.cut) entities.push({ type: "strikethrough", offset: text.length - said.length, length: said.length });
-      text += ` [${cut.id}]`;
+      text += ` [${numberOfCut(cut)}]`;
     }
     const following = plan.words[next];
     while (pauses.length > 0 && (!following || pauses[0]!.at < following.start)) {
@@ -126,13 +232,13 @@ export function markedTranscript(job: Job, plan: Plan): { text: string; entities
     }
     i = next;
   }
-  for (const { id } of unclear) add(`[${id}]`);
+  for (const cut of unclear) add(`[${numberOfCut(cut)}]`);
   return { text, entities };
 }
 
 /** As many lines as fit, so the message stays within Telegram's limit and can be edited. */
-function lines(cuts: Cut[]): string[] {
-  const all = cuts.map(line);
+function lines(plan: Plan, cuts: Cut[]): string[] {
+  const all = cuts.map(line(plan));
   let room = 1700;
   const fit = all.filter((text) => (room -= text.length + 1) > 0);
   return fit.length < all.length ? [...fit, `…and ${all.length - fit.length} more, marked above`] : all;
@@ -153,8 +259,8 @@ export function describePlan(plan: Plan): string {
         : "Long pauses are kept.";
   const parts = [
     plan.stale ? "✂️ You changed the cuts. Tap Hear it again to check them." : `✂️ ${formatDuration(plan.length)} became ${formatDuration(after)}. The background noise is gone and the loudness is even.`,
-    on.length > 0 ? ["Cut, struck through above:", ...lines(on)].join("\n") : "Nothing that you said is cut.",
-    off.length > 0 ? ["Not cut, unless you tap it:", ...lines(off)].join("\n") : "",
+    on.length > 0 ? ["Cut, struck through above:", ...lines(plan, on)].join("\n") : "Nothing that you said is cut.",
+    off.length > 0 ? ["Not cut, unless you tap it:", ...lines(plan, off)].join("\n") : "",
     pauses,
     on.length + off.length > 0 ? "Times are in your original recording, which is untouched." : "Your original recording is untouched.",
   ];

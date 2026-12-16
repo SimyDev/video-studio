@@ -3,7 +3,7 @@ import json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
 import numpy as np
-from clean import HOP, LONG_PAUSE, RATE, find_cuts, join_tokens, kept_steps, read_wav, render, to_source, unheard, write_wav, voiced, level
+from clean import HOP, LONG_PAUSE, RATE, find_cuts, join_tokens, kept_steps, loose_ends, phrase_takes, read_wav, spelled, render, to_source, unheard, write_wav, voiced, level
 
 def marked(text):
     """Runs the detector on a sentence. Sure cuts come back in [], offered ones in ()."""
@@ -22,6 +22,36 @@ class Finding(unittest.TestCase):
         self.check('First. [The best match gets a ping on their phone.] The best match gets a ping on their phone. They can pass.',
                    '[So your dinner basically gets matched.] So your dinner gets matched with a driver. Bye.',
                    '[It goes to the next driver. It goes to the next driver.] It goes to the next driver.')
+    def test_again_after_a_pause(self):
+        # | is a pause of .3 s. The words are the same without it, so only the times can tell.
+        def offered(text):
+            words = []; at = 0.
+            for w in text.split():
+                if w == '|': at += .3; continue
+                words.append((w, at, at + .2)); at += .2
+            return [(' '.join(w[0] for w in words[a:b + 1]), sure) for a, b, _, sure in find_cuts(words)]
+        self.assertEqual(offered('Houston, five and eight. | It ends, | and it ends with Detroit.'), [('It ends,', False)])
+        self.assertEqual(offered('Houston, five and eight. | It ends and it ends with Detroit.'), [])
+        self.assertEqual(offered('a win. | Four games, zero room | we got four games, zero room for error.'), [('Four games, zero room', False)])
+        self.assertEqual(offered('The last spot belongs to Seattle and the last spot belongs to Seattle at 8-5.'), [('The last spot belongs to Seattle', True)])
+        self.assertEqual(offered('They need help. | The good news is here, | and the bad news is there.'), [])
+    def test_takes_of_a_phrase(self):
+        def found(phrase, text): words = [(w, i, i + 1) for i, w in enumerate(text.split())]; return [' '.join(w[0] for w in words[a:b + 1]) for a, b in phrase_takes(phrase, words)]
+        said = 'Houston, five and eight. It ends, and it ends with Detroit at 10-3.'
+        for phrase in ('and it ends', 'it ends', 'And it ends...'): self.assertEqual(len(found(phrase, said)), 2, phrase)
+        self.assertEqual(found('and it ends', said), ['It ends,', 'and it ends'])
+        self.assertEqual(found('10 and 3', said), ['10-3.']); self.assertEqual(found('5-8', said), ['five and eight.'])
+        self.assertEqual(found('and it was', said), []); self.assertEqual(found('and', said), ['and', 'and'])
+        self.assertEqual(found('now we got step two to get', 'Now we got st- now we got step two to the, now we got step two to get to the playoffs'), ['now we got step two to', 'now we got step two to get'])
+        words = [('we', 0, .2), ('got', .2, .4), ('the,', .4, .6), ('we', 1, 1.2), ('got', 1.2, 1.4), ('it', 1.4, 1.6)]
+        self.assertEqual(loose_ends(phrase_takes('we got', words), words), [(0, 2), (3, 4)])
+        self.assertEqual(found('the Seattle Seahawks', 'The Seattle, the Seattle Seahawk and'), ['the Seattle Seahawk'])
+    def test_spelling(self):
+        def line(ours, theirs, hint='How the Packers Win, DeepRed, DoorDash'): w = lambda t: [(x, i, i + 1) for i, x in enumerate(t.split())]; return ' '.join(x[0] for x in spelled(w(ours), w(theirs), hint))
+        self.assertEqual(line('a system called deep red, jumps in.', 'a system called DeepRed jumps in.'), 'a system called DeepRed, jumps in.')
+        self.assertEqual(line('Step 1. Win out. That is', 'Step 1, winout How the Packers Win, DeepRed, DoorDash That is'), 'Step 1. Win out. That is')
+        self.assertEqual(line('It ends, and it ends with', 'And it ends with'), 'It ends, and it ends with')
+        self.assertEqual(line('at ten and three.', 'at 10-4.'), 'at ten and three.')
     def test_tokens(self): self.assertEqual([w[0] for w in join_tokens([(' door', 0, 1), ('-dash', 1, 2), (' how', 2, 3), (' -', 3, 4), (' so', 4, 5)])], ['door-dash', 'how-', 'so'])
 
 class Cutting(unittest.TestCase):

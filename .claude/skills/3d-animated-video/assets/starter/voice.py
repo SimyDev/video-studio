@@ -61,7 +61,7 @@ def transcribe(path, hint=None):
     try:
         try: model = WhisperModel('small', device='cpu', compute_type='int8', local_files_only=True)
         except Exception: model = WhisperModel('small', device='cpu', compute_type='int8')   # first use downloads about 480 MB
-        got, _ = model.transcribe(str(path), word_timestamps=True, vad_filter=False, hotwords=hint or None)
+        got, _ = model.transcribe(str(path), word_timestamps=True, vad_filter=False, condition_on_previous_text=False, hotwords=hint or None)
         words = [(w.word, w.start, w.end) for s in got for w in s.words]
     except Exception as e: sys.exit(f'voice: faster-whisper failed on {path.name} ({type(e).__name__}: {e}).')
     if not words: sys.exit(f'voice: faster-whisper heard no words in {path.name}. Is it the right recording?')

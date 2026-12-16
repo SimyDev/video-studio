@@ -29,6 +29,10 @@ export interface Skills {
   request(ctx: Context, job: Job, kind: Request["kind"], text: string): Promise<unknown>;
   /** Why a job can't get a new version now, or null. */
   whyNot(job: Job, kind: Request["kind"]): string | null;
+  /** Looks for the takes of a phrase in a recording whose transcript is being checked. */
+  findRepeat(ctx: Context, job: Job, phrase: string, about: string | null): Promise<unknown>;
+  /** Says what can be done while the transcript is being checked. */
+  explainCheck(ctx: Context, job: Job): Promise<unknown>;
   /** Asks what should be different, like the Changes and Redo buttons. */
   askWhat(ctx: Context, job: Job, kind: Request["kind"]): Promise<unknown>;
   approve(ctx: Context, job: Job, version: number): Promise<unknown>;
@@ -110,8 +114,8 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
     });
   }
 
-  /** Answers a message that isn't a command, a file or a reply. */
-  function talk(ctx: Context, text: string): void {
+  /** Answers a message that isn't a command, a file or a reply. `checking` is the video whose transcript the owner is checking. */
+  function talk(ctx: Context, text: string, checking?: Job): void {
     const lines = store.lines(LINES);
     store.addLine({ who: "me", text: lineOf(text) });
     later(ctx, async () => {
@@ -123,16 +127,29 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
       let choice: Choice;
       const rules = await allRules();
       try {
-        choice = await assistant.choose(text, { lines, rules: rules.map((rule) => rule.text) });
+        choice = await assistant.choose(text, { lines, rules: rules.map((rule) => rule.text), ...(checking && { checking: checking.slug }) });
       } catch (error) {
         skills.logError(error);
         await ctx.reply(`I couldn't work out what you mean, because Claude didn't answer:\n\n${skills.describe(error).slice(0, 400)}\n\nThe commands still work: /help`);
         return;
       }
       const word = choice.slug && library.shared(choice.slug, text);
+      const open = checking && store.get(checking.id);
+      if (open?.status === "awaiting_transcript" && isAbout(choice, open)) {
+        if (choice.action === "repeat" && choice.text) return skills.findRepeat(ctx, open, choice.text, choice.at);
+        if (["repeat", "change", "redo", "approve", "reopen"].includes(choice.action)) return skills.explainCheck(ctx, open);
+      }
       await act(ctx, word ? { ...choice, slug: null, words: word } : choice, rules);
       if (choice.later) await ctx.reply(`One thing at a time, so I left this for later: ${choice.later}\nSend it again when you're ready.`);
     });
+  }
+
+  /** Whether a choice names no video at all, or this one. */
+  function isAbout(choice: Choice, job: Job): boolean {
+    if (choice.slug === job.slug) return true;
+    if (!choice.slug && !choice.words && !choice.from && !choice.to && !choice.state && !choice.look && !choice.latest) return true;
+    const { jobs } = library.search(choice);
+    return jobs.length === 1 && jobs[0]!.id === job.id;
   }
 
   /** Notes which videos the next answer is about, so "it" can mean one of them. The owner doesn't see this. */
@@ -157,6 +174,11 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
       }
       case "find": return find(ctx, choice);
       case "answer": return answer(ctx, choice);
+      case "repeat": {
+        const open = store.withStatus("awaiting_transcript").filter((job) => isAbout(choice, job));
+        if (open.length === 1 && choice.text) return skills.findRepeat(ctx, open[0]!, choice.text, choice.at);
+        return ctx.reply(open.length > 0 ? "Which video is that about? Reply to its transcript." : "No video is waiting for its transcript check, so I can't look for a repeat now. To change a finished one, tell me what should be different.");
+      }
     }
     // A plain "cancel it" can only mean the one that's running.
     const named = choice.slug || choice.words || choice.from || choice.to || choice.state || choice.latest;
@@ -176,6 +198,10 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
         found = { ...found, jobs: having };
         break;
       }
+    }
+    if (found.jobs.length === 0 && (choice.action === "change" || choice.action === "redo")) {
+      const { jobs } = library.search(choice);
+      if (jobs.length === 1 && jobs[0]!.status === "awaiting_transcript") return skills.explainCheck(ctx, jobs[0]!);
     }
     if (found.jobs.length === 0) return ctx.reply(nothing(choice));
     if (found.jobs.length === 1 && found.sure) return perform(ctx, choice, found.jobs[0]!);
