@@ -21,6 +21,7 @@ export async function pushToGitHub(repo: string): Promise<void> {
 // Secrets stay on this machine. The rest can be installed or rendered again.
 const LEFT_OUT = [
   ".env", "node_modules/", ".venv/", "__pycache__/", "*.so", "videos/*/out/", "videos/*/review/", "videos/*.new/",
+  "videos/*/*/out/", "videos/*/*/review/", "videos/*/*.new/", // other channels are one folder deeper
 ];
 
 /** A copy of the repo and of the jobs database, on the NAS. */

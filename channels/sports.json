@@ -1,0 +1,39 @@
+{
+  "name": "sports",
+  "title": "Sports explainers",
+  "films": "videos/sports",
+  "archive": "videos/sports",
+  "index": "videos/sports/index.md",
+  "brief": "memory/channel-sports.md",
+  "preferences": "memory/preferences-sports.md",
+  "style": "sports-data",
+  "colors": {
+    "background": "#0A1020",
+    "panel": "#141D33",
+    "line": "#2A3652",
+    "quiet": "#465474",
+    "muted": "#A3B0CA",
+    "ink": "#FFFFFF",
+    "accent": "#F26A2E",
+    "second": "#3D8BFF"
+  },
+  "host": null,
+  "end_card": null,
+  "stats": {
+    "api": {
+      "name": "",
+      "base_url": "",
+      "key_env": "SPORTS_API_KEY",
+      "key_header": "Authorization",
+      "key_prefix": ""
+    }
+  },
+  "sponsor": {
+    "disclosure": "Sponsored · 21+ · Gambling problem? Call 1-800-GAMBLER",
+    "read_seconds": 3,
+    "end_card_seconds": 2.5,
+    "sponsors": {
+      "example": { "name": "Example Sponsor", "logo": null, "line": "This video is brought to you by", "disclosure": null }
+    }
+  }
+}

@@ -2,9 +2,10 @@
 
   .venv/bin/python bot/python/start_film.py <slug> --take <recording> [--from videos/_house] [--looks blueprint] [--redo]
 
-Runs the kit's new_film.py, copies the recording to voice/take.<ext> and its word times to
+The folder goes next to the house film, so the house film decides the channel. Runs the kit's new_film.py (a flat 2D house
+film has nothing for it, and is copied), copies the recording to voice/take.<ext> and its word times to
 voice/take.words.json, and replaces the house film's README.md and notes.md with empty ones. Mitch's own pictures (mascot.py) stay behind.
---redo starts an existing film over: it keeps voice/, out/ and notes.md and replaces everything else."""
+--redo starts an existing film over: it keeps voice/, data/, out/ and notes.md and replaces everything else."""
 import argparse, re, shutil, subprocess, sys
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
@@ -13,31 +14,37 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('slug'); ap.add_argument('--take', required=True); ap.add_argument('--from', dest='house', default='videos/_house'); ap.add_argument('--looks'); ap.add_argument('--redo', action='store_true')
     a = ap.parse_args(); take = Path(a.take).expanduser().resolve(); words = take.with_suffix('.words.json')
-    if not re.fullmatch(r'\d{4}-\d\d-\d\d_[a-z0-9-]+', a.slug): sys.exit(f'{a.slug} is not a video slug.')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', a.slug): sys.exit(f'{a.slug} is not a video slug.')
     for f in (take, words):
         if not f.exists(): sys.exit(f'{f} does not exist.')
-    film = REPO / 'videos' / a.slug; target = film
+    house_dir = (REPO / a.house).resolve(); flat = (house_dir / 'film.py').exists() and not (house_dir / 'scene.hpp').exists()
+    film = house_dir.parent / a.slug; target = film; shown = film.relative_to(REPO)
     if a.redo:
-        if not (film / 'film.py').exists(): sys.exit(f'videos/{a.slug} has no film to redo.')
+        if not (film / 'film.py').exists(): sys.exit(f'{shown} has no film to redo.')
         target = film.with_name(a.slug + '.new'); shutil.rmtree(target, ignore_errors=True)     # swapped in below, so a failure leaves the old film alone
+    if flat:
+        # Its stats may already be there. Anything else means that a film was started.
+        if target.exists() and any(f.name != 'data' for f in target.iterdir()): sys.exit(f'{shown} is not empty. Choose a new folder.')
+        shutil.copytree(house_dir, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns('out', 'review', 'voice', 'data', '__pycache__'))
+        (target / 'out').mkdir(); (target / 'review').mkdir()
     command = [sys.executable, REPO / '.claude/skills/3d-animated-video/scripts/new_film.py', target, '--from', REPO / a.house, '--no-render']
     if a.looks: command += ['--looks', a.looks]
-    if subprocess.run(command).returncode: sys.exit(1)      # it has already said why
+    if not flat and subprocess.run(command).returncode: sys.exit(1)      # it has already said why
     (target / 'mascot.py').unlink(missing_ok=True)
     readme = f'# {a.slug}\n\nStarted from `{a.house}`.\n'
     house = f'`{a.house}`{f", look {a.looks}" if a.looks else ""}'
     if a.redo:
         for old in film.iterdir():
-            if old.name in ('voice', 'out', 'notes.md'): continue
+            if old.name in ('voice', 'data', 'out', 'notes.md'): continue
             shutil.rmtree(old) if old.is_dir() else old.unlink()
         for new in target.iterdir():
             if new.name not in ('out', 'notes.md'): new.rename(film / new.name)
         shutil.rmtree(target); (film / 'README.md').write_text(readme)
-        sys.exit(print(f'ready: videos/{a.slug} starts over from {house}. voice/ and notes.md are kept'))
+        sys.exit(print(f'ready: {shown} starts over from {house}. voice/ and notes.md are kept'))
     voice = film / 'voice'; voice.mkdir()
     shutil.copy2(take, voice / f'take{take.suffix}'); shutil.copy2(words, voice / 'take.words.json')
     (film / 'README.md').write_text(readme)
     (film / 'notes.md').write_text(f'# Notes: {a.slug}\n\n**House film:** {house}\n\n## Versions\n')
-    print(f'ready: videos/{a.slug}, with voice/take{take.suffix} and its word times')
+    print(f'ready: {shown}, with voice/take{take.suffix} and its word times')
 
 if __name__ == '__main__': main()

@@ -48,6 +48,49 @@ Telegram bot.
   following the skill's `references/explainer.md` structure, with a fact-check list and
   links → I edit it, record it and send the take. Same flow from step 2.
 
+## Channels
+One bot and one flow, with a file per channel in `channels/`. **tech** is the default and works as the rest of this spec says.
+**sports** (flat 2D, sports explained with data) is for a separate account. How its films are made is in AGENTS.md.
+
+- **Picking one:** `#sports` or `#tech` in the caption of a recording. Without a tag it's tech. `/sports` makes the next recording
+  a sports video, and `/sports <video>` moves one that isn't started yet.
+- **A channel's file sets:** where its films are (`films`), its folder on the NAS (`archive`), its index, brief and preferences, its
+  one style (or null for the looks), host, end card, whether numbers have to be proven (`stats`) and its sponsors.
+- **A third channel:** add `channels/<name>.json`, a house film at `<films>/_house`, the files it names, and a section in AGENTS.md.
+  `films` has to be one folder deep in `videos/`. The tag and the command are there after a restart.
+- **Stats (sports):** after the transcript check there's a step `checking_stats`. The AI writes `data/stats.json` from the source files and
+  every entry says where in the file the number is. `stats.py` then compares each value with its file, and each number I say with
+  its stat. If something is missing or different, the bot asks me in Telegram and the job waits in `awaiting_stats`. Nothing is built until it's right.
+  - Sources: a CSV, JSON or text file sent to the bot, or put in the video's `data/` folder. My own answer counts as one too.
+  - Or a sports data API: fill in `stats.api` in `channels/sports.json` and put its key in `.env` as `SPORTS_API_KEY`. The bot
+    makes the requests. The AI never sees the key.
+  - The check runs again before each render, with the house film's version of the code. The film's data is read-only while the AI builds.
+  - Each preview comes with a list of its stats, their sources and dates.
+- **Sponsor (sports):** `sponsor: <name>` in the caption or in feedback, `sponsor: off` to remove it. Off by default. Names and the
+  disclosure text are in `channels/sports.json`. A film with a sponsor but without its disclosure doesn't render.
+
+## Script files
+A recording can come with a script file (`.md`). It's optional: without one everything works as before. `bot/src/scriptfile.ts`
+reads it, and `videos/_scripts/sports-test-script.md` is an example.
+
+- **Pairing:** a `.md` and a recording in one album belong together. Otherwise the `.md` waits 10 minutes for the next recording
+  (a voice note counts too, then). The bot says what it paired and what it found. An album with more of either isn't guessed at.
+- **What it reads,** each under its own heading: Video ID, title, voiceover script, the scene list table (VO line, component, data
+  keys), the `stats.json` code block, and "Not 100% sure" in the check list.
+- **Channel:** a file with a `stats.json` block is for sports, unless I tag `#tech`.
+- **Folders:** the Video ID is the name of all the video's folders. If it's taken, `-2` is added and the bot says so.
+  `data/<video-id>/` has `stats.json` and the parsed `script.json`. The film gets its numbers from there. The `.md` goes to the NAS.
+- **Stats:** every stat needs a key, value, label, source and as_of (one day). A value is a number, a text like `9-4-1`, or a list.
+- **It stops and asks** when a stat isn't complete or the scene list uses a key that isn't in `stats.json`. I answer in the chat, or
+  send the corrected `.md` with the same Video ID. A `#tech` video needs the corrected `.md`.
+- **Said against written:** with the transcript the bot sends every line I said differently, other numbers first. "51%" and
+  "fifty-one percent" are the same. The film uses what I said.
+- **Not 100% sure:** after the transcript check each item gets its own message with **[It's right] [Fix it]**. Nothing is built until all
+  are answered (`awaiting_check`). A correction changes `stats.json` and goes to the AI.
+- **The scene list is the build plan:** one row after the other, with its component and its keys.
+- **Only content:** plain code reads the file, and nothing in it is run. The AI gets the parsed parts, marked as data.
+  Only my own caption and my answers count as instructions.
+
 ## Components
 | Part | Choice | Notes |
 |---|---|---|
@@ -69,9 +112,12 @@ Telegram bot.
 ├── BUILD_SPEC.md
 ├── CLAUDE.md / AGENTS.md       ← how to build a video (Claude / Codex); same rules
 ├── .claude/skills/3d-animated-video/   ← the film kit (skill, starter, examples)
+├── channels/                   ← one settings file per channel: tech.json, sports.json
+├── data/<video-id>/            ← from a script file: stats.json and script.json
 ├── memory/
 │   ├── channel.md              ← what the channel is
 │   ├── preferences.md          ← my confirmed taste rules (read every run)
+│   ├── channel-sports.md, preferences-sports.md   ← the same for the sports channel
 │   ├── glossary.md             ← names Whisper gets wrong, spelled right (from phase 5)
 │   └── feedback-log.md         ← every request + what changed (history)
 ├── videos/
@@ -79,6 +125,7 @@ Telegram bot.
 │   ├── _house/                 ← the default house film (clay for now): Mitch, brand, toy box
 │   ├── _house-<look>/          ← made the first time a video uses that look
 │   ├── _mascots/               ← the five mascot designs I chose from
+│   ├── sports/                 ← the sports channel: index.md, _house/ and its videos, each with data/
 │   └── 2026-12-15_doordash-drivers/   ← new_film.py ... --from videos/_house
 │       ├── film.py, scene.hpp, art.py, ...   ← code (in git)
 │       ├── notes.md            ← brief, feedback, version history
@@ -117,6 +164,8 @@ Telegram bot.
 `received → queued → aligning → awaiting_transcript → queued → building → rendering_preview → awaiting_review`
 `→ (queued → building → …) → approved → rendering_final → archiving → learning → archived`
 
+- A video with a script file has the step `checking_script` after the transcript check. It waits in `awaiting_stats` or `awaiting_check`.
+- Sports videos have a step more before building: `checking_stats`, which waits in `awaiting_stats` when it has a question.
 - A script from `/script` is a job too: `queued → writing → script_ready`, and again for each change.
 - If the NAS can't be reached, an approved job waits in `waiting_for_nas` and is tried every 30 minutes.
 - Any step can go to `failed`: the bot sends me the step, a short error excerpt and **[Retry]**.
@@ -126,7 +175,7 @@ Telegram bot.
 
 Minimum tables:
 - `jobs`: id, slug, title, status, created_at, updated_at, voiceover_path, duration_s,
-  engine, session_id, current_version, preview_message_ids, nas_path, look, archived_path, archived_version, error
+  engine, session_id, current_version, preview_message_ids, nas_path, look, channel, sponsor, script, archived_path, archived_version, error
 - `versions`: job_id, version, kind (initial | change | redo), feedback_text, git_commit,
   preview_path, created_at
 
@@ -141,7 +190,7 @@ Minimum tables:
 - Feedback = a reply to a preview message, or the next text message after I tap **Changes**.
   Map messages to jobs using `preview_message_ids`.
 - Commands: `/help`, `/script <topic>`, `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel` (the running
-  job) or `/cancel <slug>`, `/disk` (free space).
+  job) or `/cancel <slug>`, `/disk` (free space), and one per channel: `/sports [video]`, `/tech [video]`.
 - **Plain messages:** anything that isn't a command, a file or a reply goes to a fast model (Haiku 5.5)
   with my last few messages. It has no tools and can only return JSON: one of the bot's actions, and which
   video it's about. The bot's own code does the rest.
@@ -204,6 +253,7 @@ permission and session-resume flags.
     check.jpg (contact sheet), post.md   ← caption + hashtags for upload automation later
     voice/   ← retakes of single shots, if any. The film can't be rebuilt without them
   ```
+- Other channels have the same folders inside their own: `video-archive/videos/sports/YYYY-MM/…`, with `stats.json` next to the rest.
 - Before copying and again before deleting, check that the share is really mounted (its filesystem is
   `cifs`). Never archive to a plain folder at that path.
 - Copy, verify (size + checksum), then delete the film's `voice/`, `out/` and `review/`
@@ -234,7 +284,7 @@ permission and session-resume flags.
 
 ## Secrets and auth (`.env`, gitignored)
 `BOT_TOKEN`, `ALLOWED_CHAT_ID`, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`,
-`CLAUDE_CODE_OAUTH_TOKEN`, `NAS_ARCHIVE_PATH`
+`CLAUDE_CODE_OAUTH_TOKEN`, `NAS_ARCHIVE_PATH`, and optionally `SPORTS_API_KEY`
 
 - Claude Code logs in with a long-lived token from `claude setup-token`.
 - **Never set `ANTHROPIC_API_KEY`** anywhere on this machine. It would bill API credits
@@ -294,5 +344,9 @@ permission and session-resume flags.
     (asking, confirming, doing), `library.ts` (search), `reopen.ts`.
     *Test: "can you please do the doordash video over again with my mascot", "send me the video we made
     today", "what was that video about doordash?"*
-13. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
+13. **Sports channel:** see "Channels" above. `bot/src/channels.ts`, `bot/src/stats.ts`, `bot/python/check_film.py`, `videos/sports/_house`.
+    *Test: a 30–45 s take with `#sports` and a sample CSV, and a tech video that still works as before.*
+14. **Script files:** see "Script files" above. `bot/src/scriptfile.ts`, `bot/python/compare_script.py`.
+    *Test: `videos/_scripts/sports-test-script.md` and a recording of it, in one album.*
+15. **Later:** Codex engine (GPT-6.3 Astra) behind the same interface. My `astra-3d` and
     `astra-3d-custom` Codex skills are the starting point for its instructions.

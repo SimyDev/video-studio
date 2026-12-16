@@ -29,7 +29,7 @@ export function askedLook(text: string): Asked {
 /** The look a film is made in, or null if there's no film. More than one is joined with a plus. */
 export async function filmLook(film: string): Promise<string | null> {
   const code = await readFile(join(film, "film.py"), "utf8").catch(() => "");
-  const names = code.match(/^STYLES\s*=\s*\[(.*?)\]/m)?.[1]!.match(/[a-z]+/g);
+  const names = code.match(/^STYLES\s*=\s*\[(.*?)\]/m)?.[1]!.match(/[a-z]+(-[a-z]+)*/g);
   return names?.join("+") ?? null;
 }
 
@@ -53,7 +53,7 @@ export function recordLook(index: string, slug: string, look: string): string | 
   const at = lines.findIndex((line) => line.startsWith("- ") && line.split(" · ")[1]?.replace(/[`*]/g, "").trim() === slug);
   if (at < 0) return null;
   const parts = lines[at]!.split(" · ");
-  const hasLook = parts[2]?.trim().split("+").every((name) => LOOKS.includes(name));
+  const hasLook = parts[2]?.trim() === look || parts[2]?.trim().split("+").every((name) => LOOKS.includes(name));
   parts.splice(2, hasLook ? 1 : 0, look);
   lines[at] = parts.join(" · ");
   return lines.join("\n");

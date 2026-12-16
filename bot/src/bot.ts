@@ -1,18 +1,19 @@
 import { existsSync } from "node:fs";
-import { access, mkdir, readFile, rm, statfs } from "node:fs/promises";
+import { access, mkdir, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
 import { isAbsolute, join, parse } from "node:path";
 import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile } from "grammy";
 import type { Assistant } from "./assistant.ts";
+import { askedChannel, askedSponsor, channel, channelNames, channelOf, channels, DEFAULT_CHANNEL, filmPath } from "./channels.ts";
 import type { Config } from "./config.ts";
 import {
   clean, cleanTake, describePlan, listeningCopies, markedTranscript, type Plan, quote, readPlan, replaceWords, saveWords, splitMarked, spokenWords, writePlan,
 } from "./cleaned.ts";
-import { CANCELLABLE, type Job, type JobStatus, type JobStore, type Request, RUNNING, STARTABLE, takeOf, WAITING } from "./jobs.ts";
+import { CANCELLABLE, type CheckItem, type Job, type JobStatus, type JobStore, type Request, RUNNING, STARTABLE, takeOf, WAITING } from "./jobs.ts";
 import { LoginError } from "./engine.ts";
 import { commitPaths } from "./git.ts";
 import { addToGlossary, findNames, GLOSSARY } from "./glossary.ts";
 import { askedLook, defaultLook, filmLook, LOOKS } from "./looks.ts";
-import { addPreference, PREFERENCES, readRules, removeRule, type Rule } from "./lessons.ts";
+import { addPreference, readRulesOf, removeRule, type Rule } from "./lessons.ts";
 import { describeUpdate, isNotModified, log, logReplies } from "./log.ts";
 import { Library } from "./library.ts";
 import { createJobDir, looksLikeAudio, makeSlug, moveFile, safeExtension } from "./media.ts";
@@ -22,11 +23,15 @@ import { scriptPath } from "./prompts.ts";
 import { formatDuration, formatReport } from "./report.ts";
 import { Runner } from "./runner.ts";
 import { parsePost, parseScript } from "./script.ts";
+import {
+  compareScript, folderName, isScriptFile, isUsable, itemsOf, maxScriptBytes, noteAnswer, parseScriptFile, planKeys, readScript, saveScript, scriptDir, type ScriptFile, stateOf, unknownComponents,
+} from "./scriptfile.ts";
+import { addAnswer, addSource, isStatsFile } from "./stats.ts";
 import { startMessage } from "./startup.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
 import { addTalk, lineOf } from "./talk.ts";
-import { STATUS_AFTER_STEPS, type Step } from "./steps.ts";
-import { correctWords, readWords, transcriptText, writeWords } from "./transcript.ts";
+import { scriptProgress, statsDone, STATUS_AFTER_STEPS, type Step } from "./steps.ts";
+import { correctWords, readWords, transcriptText, type Word, writeWords } from "./transcript.ts";
 
 /** Everything the bot can be told. /help and Telegram's command menu are both made from this list. */
 interface Command {
@@ -44,6 +49,16 @@ interface IncomingFile {
   mime_type?: string;
 }
 
+/** The setting with the channel of the next recording. Empty means the default. */
+const NEXT_CHANNEL = "next_channel";
+/** The setting with the script file that waits for its recording. */
+const PENDING_SCRIPT = "pending_script";
+const PAIR_LIMIT_S = 10 * 60;
+/** The files of an album come as separate messages, right after each other. */
+const ALBUM_WAIT_MS = 4000;
+const COMPARE_LIMIT_MS = 60_000;
+/** Below this share of matching words, it can't be the recording of this script. */
+const MIN_SAID = 0.4;
 const DISK_CHECK_MS = 3600_000;
 const RENDER_LIMIT_MS = 5 * 60_000;
 /** Telegram allows 100 buttons under a message. */
@@ -54,6 +69,15 @@ async function diskSpace(dir: string): Promise<{ free: number; total: number }> 
   await mkdir(dir, { recursive: true });
   const { bavail, blocks, bsize } = await statfs(dir);
   return { free: (bavail * bsize) / 1e9, total: (blocks * bsize) / 1e9 };
+}
+
+/** A script file, before it belongs to a video. */
+interface SentScript {
+  text: string;
+  name: string;
+  caption: string;
+  /** When it was sent, in seconds. */
+  date: number;
 }
 
 /** Telegram's limit for one message is 4096 characters. */
@@ -135,6 +159,22 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await next();
   });
 
+  /** /sports or /tech on its own is for the next recording. With a video, it moves one that isn't started yet. */
+  const channelCommand = (name: string): Command => ({
+    name,
+    args: "[video]",
+    does: `Make the next recording a ${name} video, or move a saved one there`,
+    async run(ctx) {
+      if (!String(ctx.match ?? "").trim()) {
+        store.set(NEXT_CHANNEL, name);
+        await ctx.reply(`The next recording you send is for ${name}.`);
+        return;
+      }
+      const job = await pickJob(ctx, name, ["received"]);
+      if (job) await ctx.reply(store.setChannel(job.id, name) ? `${job.slug} is for ${name} now.` : `${job.slug} is already started.`);
+    },
+  });
+
   const commands: Command[] = [
     { name: "queue", does: "Show everything that's running, waiting or saved", run: (ctx) => ctx.reply(queueText(store)) },
     { name: "status", does: "Show what's running now and for how long", run: (ctx) => ctx.reply(currentText(store)) },
@@ -142,12 +182,16 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     { name: "script", args: "<topic>", does: "Write a script for you to record", run: script },
     { name: "cancel", args: "[video]", does: "Cancel the running video, or the one you name", run: cancel },
     { name: "lessons", args: "<video>", does: "Look for lessons in an archived video's feedback", run: lessons },
+    ...channelNames().toReversed().map(channelCommand),
     { name: "rules", does: "List your confirmed rules, and remove any of them", run: rules },
     { name: "disk", does: "Show the server's free space and the last backup", run: disk },
     { name: "help", does: "List the commands", run: (ctx) => ctx.reply(help) },
   ];
   const help = [
     "Send me a voiceover as a file, with the topic as the caption.",
+    `For another channel, add its tag: ${channelNames().filter((name) => name !== DEFAULT_CHANNEL).map((name) => `#${name}`).join(", ")}. Without one it's a ${DEFAULT_CHANNEL} video.`,
+    "With a script file: send the .md and the recording together, or the .md first and the recording within 10 minutes. To correct one, send the .md again with the same Video ID.",
+    "Stats for a video: send a CSV or JSON file with the source and date as its caption. To pick the video, reply to one of its messages.",
     "For another look than the usual one, name it there, like: doordash dispatch, look: blueprint",
     `Looks: ${LOOKS.join(", ")}`,
     "",
@@ -211,11 +255,21 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     void library.refreshAll().catch((error) => logError(config, error)); // the NAS may be off; the next start tries again
   }
 
-  const ruleText = ({ section, text }: Rule) => `${section}\n\n${text}`;
+  const allRules = () => readRulesOf(config.repoDir, channels().map(({ preferences }) => preferences));
+  const ruleText = ({ section, text, file }: Rule & { file: string }) => {
+    const of = channels().find(({ preferences }) => preferences === file)!.name;
+    return `${of === DEFAULT_CHANNEL ? "" : `${of[0]!.toUpperCase()}${of.slice(1)}: `}${section}\n\n${text}`;
+  };
+  async function dropRule(id: string): Promise<Rule | undefined> {
+    const rule = (await allRules()).find((r) => r.id === id);
+    if (!rule || !(await removeRule(config.repoDir, id, rule.file))) return undefined;
+    await commitPaths(config.repoDir, [rule.file], `Preferences: removed "${rule.text}"`);
+    return rule;
+  }
   const removeButton = (id: string) => new InlineKeyboard().text("Remove", `rule:${id}`);
 
   async function rules(ctx: Context): Promise<void> {
-    const all = await readRules(config.repoDir);
+    const all = await allRules();
     await ctx.reply(all.length === 0 ? "You have no confirmed rules yet." : `Every video follows these ${all.length} rules:`);
     for (const rule of all) await ctx.reply(ruleText(rule), { reply_markup: removeButton(rule.id) });
   }
@@ -401,6 +455,162 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     });
   });
 
+  /** The same question again for the AI, now that there may be more to find the answer in. */
+  function checkStatsAgain(id: number): boolean {
+    if (!store.transition(id, ["awaiting_stats"], "queued")) return false;
+    if (store.get(id)!.expects) store.expectNothing();
+    enqueued(id);
+    return true;
+  }
+
+  async function answerStats(ctx: Context, job: Job, text: string): Promise<void> {
+    if (!channelOf(job).stats) {
+      await ctx.reply(`Please put that in the script file of ${job.slug}, and send me the corrected .md.`);
+      return;
+    }
+    await addAnswer(config.repoDir, job, text);
+    if (job.script) {
+      await noteAnswer(config.repoDir, job, text);
+      store.set(scriptProgress(job), "answered");
+    }
+    if (checkStatsAgain(job.id)) await ctx.reply(`Got it. I'm checking the stats of ${job.slug} again with that.`);
+  }
+
+  bot.callbackQuery(/^stats-(again|answer):(\d+)$/, async (ctx) => {
+    const id = Number(ctx.match[2]);
+    const open = store.get(id)?.status === "awaiting_stats";
+    if (open && ctx.match[1] === "answer") {
+      store.expect(id, "stats");
+      await ctx.reply("Which number is it, where is it from, and from what date? For example: 42,184, nba.com, December 10. If it isn't a stat at all, say that.");
+    } else {
+      if (open) checkStatsAgain(id);
+      await setButtons(ctx, undefined);
+    }
+    await ctx.answerCallbackQuery(open ? undefined : { text: "Already answered" });
+  });
+
+  const takesStats = (job: Job) => channelOf(job).stats !== null && !["archived", "abandoned", "cancelled"].includes(job.status);
+
+  /** A CSV or JSON file: for the video it's a reply to, or the one that's asking for stats, or the newest one. */
+  async function receiveStats(ctx: Context, file: IncomingFile): Promise<void> {
+    const { caption = "", reply_to_message: repliedTo } = ctx.message!;
+    const repliedJob = repliedTo && store.byMessage(repliedTo.message_id);
+    const open = store.all().filter(takesStats);
+    const job = repliedJob ?? open.findLast(({ status }) => status === "awaiting_stats") ?? open.at(-1);
+    if (!job || !takesStats(job)) {
+      await ctx.reply(job ? `${job.slug} doesn't use stats files right now.` : "There's no video this could be for. Send the recording first, with #sports in its caption.");
+      return;
+    }
+    try {
+      const { file_path: path } = await ctx.api.getFile(file.file_id);
+      if (!path || !isAbsolute(path)) throw new Error("the Bot API server isn't running in --local mode");
+      const name = await addSource(config.repoDir, job, file.file_name ?? "stats.csv", await readFile(path, "utf8"), { note: caption, by: "telegram" });
+      await rm(path, { force: true });
+      store.set(`stats:${job.id}`, ""); // what was checked before didn't know this file
+      const waiting = job.status === "awaiting_stats";
+      await ctx.reply(
+        `Added ${name} to ${job.slug}.${caption ? "" : " If the file doesn't say where it's from and from what date, send it again with that as the caption."}`,
+        { reply_markup: waiting ? new InlineKeyboard().text("Check the stats now", `stats-again:${job.id}`) : undefined },
+      );
+    } catch (error) {
+      logError(config, error);
+      await ctx.reply(`I couldn't use that file: ${describe(config, error).slice(0, 400)}`);
+    }
+  }
+
+  /** What's missing, in the chat. Nothing is built until it's answered. */
+  async function sendStatsQuestion(job: Job): Promise<void> {
+    const parts = splitText(`📊 ${job.slug}: I need your help with the stats. I don't guess numbers, so I've stopped here.\n\n${job.error}\n\n${
+      !channelOf(job).stats
+        ? "Correct the .md and send it again."
+        : `Reply to this with the number, its source and its date, or send a CSV or JSON file with the source and date as its caption.${job.script ? " Or correct the .md and send it again." : ""}`
+    }`);
+    for (const [i, part] of parts.entries()) {
+      const last = i === parts.length - 1;
+      const sent = await bot.api.sendMessage(chatId, part, {
+        reply_markup: last && channelOf(job).stats ? new InlineKeyboard().text("Answer", `stats-answer:${job.id}`).text("Check again", `stats-again:${job.id}`) : undefined,
+      });
+      store.addMessage(job.id, sent.message_id);
+    }
+  }
+
+  const askText = (job: Job, item: CheckItem, items: CheckItem[]) => `❓ ${job.slug}, point ${items.indexOf(item) + 1} of ${items.length} that the script isn't 100% sure about:\n\n${item.text}`;
+
+  /** One message for each open "Not 100% sure" item. Nothing is built until all of them are answered. */
+  async function sendChecks(job: Job): Promise<void> {
+    const { items } = stateOf(job)!;
+    for (const item of items.filter(({ state }) => state === "open")) {
+      const sent = await bot.api.sendMessage(chatId, askText(job, item, items).slice(0, MAX_EDIT), {
+        reply_markup: new InlineKeyboard().text("It's right", `check-right:${job.id}:${item.id}`).text("Fix it", `check-fix:${job.id}:${item.id}`),
+      });
+      // Read again: an answer can come in while the others are being sent.
+      const state = stateOf(store.get(job.id)!)!;
+      state.items.find(({ id }) => id === item.id)?.messages.push(sent.message_id);
+      store.setScript(job.id, state);
+      store.addMessage(job.id, sent.message_id);
+    }
+  }
+
+  /** Saves the answer to one item. After the last one, the job goes on. Returns the item, or null if it's too late for it. */
+  function answerCheck(jobId: number, itemId: string, fix?: string): { item: CheckItem; left: number } | null {
+    const job = store.get(jobId);
+    const state = job && stateOf(job);
+    const item = state?.items.find(({ id }) => id === itemId);
+    if (job?.status !== "awaiting_check" || !state || !item) return null;
+    item.state = fix === undefined ? "right" : "fixed";
+    if (fix === undefined) delete item.fix;
+    else item.fix = fix;
+    if (state.asking === itemId) {
+      delete state.asking;
+      if (job.expects) store.expectNothing();
+    }
+    store.setScript(job.id, state);
+    const left = state.items.filter(({ state: s }) => s === "open").length;
+    if (left === 0 && store.transition(job.id, ["awaiting_check"], "queued")) {
+      if (store.get(job.id)!.expects) store.expectNothing();
+      enqueued(job.id);
+    }
+    return { item, left };
+  }
+
+  bot.callbackQuery(/^check-(right|fix):(\d+):([0-9a-f]{8})$/, async (ctx) => {
+    const id = Number(ctx.match[2]);
+    const itemId = ctx.match[3]!;
+    const job = store.get(id);
+    const state = job && stateOf(job);
+    const item = state?.items.find((one) => one.id === itemId);
+    if (!job || job.status !== "awaiting_check" || !item) {
+      await setButtons(ctx, undefined);
+      await ctx.answerCallbackQuery({ text: "Already settled" });
+      return;
+    }
+    if (ctx.match[1] === "fix") {
+      store.setScript(id, { ...state!, asking: itemId });
+      store.expect(id, "check");
+      await ctx.reply(`What should it be?\n\n${item.text.slice(0, 500)}\n\nIf its source or date is different too, add those.`);
+      await ctx.answerCallbackQuery();
+      return;
+    }
+    const { left } = answerCheck(id, itemId)!;
+    await ctx
+      .editMessageText(`${askText(job, item, state!.items)}\n\n✅ You say it's right.`.slice(0, MAX_EDIT))
+      .catch((error) => logError(config, error));
+    await ctx.answerCallbackQuery({ text: left > 0 ? `${left} to go` : "That's all of them" });
+  });
+
+  async function fixCheck(ctx: Context, job: Job, text: string): Promise<void> {
+    const state = stateOf(job)!;
+    const repliedTo = ctx.message?.reply_to_message?.message_id;
+    const item = state.items.find(({ messages }) => repliedTo !== undefined && messages.includes(repliedTo)) ?? (repliedTo === undefined || job.expects === "check" ? state.items.find(({ id }) => id === state.asking) : undefined);
+    const answered = item && answerCheck(job.id, item.id, text);
+    if (!answered) {
+      await ctx.reply("Which point is that about? Reply to the message with that point, or tap Fix it there.");
+      return;
+    }
+    const { left } = answered;
+    await ctx.reply(`Got it. Corrected: "${item.text.slice(0, 200)}" → ${text.slice(0, 500)}\n\n${left > 0 ? `${left} more to confirm.` : `That's all of them, so ${job.slug} goes on.`}`);
+  }
+
   bot.callbackQuery(/^(change|redo):(\d+)$/, async (ctx) => {
     const kind = ctx.match[1] as Request["kind"];
     const job = store.get(Number(ctx.match[2]));
@@ -454,11 +664,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   bot.callbackQuery(/^(rule|rule-keep|rule-remove):([0-9a-f]+)$/, async (ctx) => {
     const [, action, id] = ctx.match as unknown as [string, string, string];
-    const rule =
-      action === "rule-remove"
-        ? await removeRule(config.repoDir, id)
-        : (await readRules(config.repoDir)).find((r) => r.id === id);
-    if (!rule) {
+    const rule = (await allRules()).find((r) => r.id === id);
+    if (!rule || (action === "rule-remove" && !(await dropRule(id)))) {
       await setButtons(ctx, undefined);
       await ctx.answerCallbackQuery({ text: "That rule is already gone" });
       return;
@@ -466,7 +673,6 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     if (action === "rule-remove") {
       await ctx.editMessageText(`🗑 Removed:\n\n${rule.text}`).catch((error) => logError(config, error));
       await ctx.answerCallbackQuery({ text: "Removed" });
-      await commitPaths(config.repoDir, [PREFERENCES], `Preferences: removed "${rule.text}"`);
       return;
     }
     const asking = action === "rule";
@@ -498,8 +704,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     }
     if (to === "remembered") {
       try {
-        await addPreference(config.repoDir, lesson);
-        await commitPaths(config.repoDir, [PREFERENCES], `Preferences: ${lesson.rule}`);
+        const { preferences } = channelOf(store.get(lesson.job_id)!);
+        await addPreference(config.repoDir, lesson, preferences);
+        await commitPaths(config.repoDir, [preferences], `Preferences: ${lesson.rule}`);
       } catch (error) {
         logError(config, error);
         store.answerLesson(id, to, "suggested");
@@ -550,8 +757,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         else await ctx.reply(`${job.slug} is being worked on.`);
       },
       async removeRule(ctx, rule) {
-        if (!(await removeRule(config.repoDir, rule.id))) return ctx.reply("That rule is already gone.");
-        await commitPaths(config.repoDir, [PREFERENCES], `Preferences: removed "${rule.text}"`);
+        if (!(await dropRule(rule.id))) return ctx.reply("That rule is already gone.");
         return ctx.reply(`🗑 Removed:\n\n${rule.text}`);
       },
       noRoom,
@@ -570,21 +776,141 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   bot.on("callback_query", (ctx) => ctx.answerCallbackQuery({ text: "That button is out of date" }));
 
-  bot.on("message:voice", (ctx) =>
-    ctx.reply(
-      "That's a Telegram voice note, which is compressed. Please record in a recorder app and send the original file instead (📎 → File).",
-    ),
-  );
-
-  bot.on("message:audio", (ctx) => receiveVoiceover(ctx, ctx.message.audio));
-
-  bot.on("message:document", async (ctx) => {
-    if (looksLikeAudio(ctx.message.document)) {
-      await receiveVoiceover(ctx, ctx.message.document);
-    } else {
-      await ctx.reply("That doesn't look like an audio file. WAV or FLAC works best.");
+  bot.on("message:voice", async (ctx) => {
+    if (pendingScript(ctx.message.date)) await receiveVoiceover(ctx, ctx.message.voice);
+    else {
+      await ctx.reply(
+        "That's a Telegram voice note, which is compressed. Please record in a recorder app and send the original file instead (📎 → File).",
+      );
     }
   });
+
+  /** The files of albums that are still coming in. */
+  const albums = new Map<string, { files: { ctx: Context; file: IncomingFile }[]; timer?: NodeJS.Timeout }>();
+
+  bot.on(["message:audio", "message:document"], async (ctx) => {
+    const file: IncomingFile = (ctx.message.audio ?? ctx.message.document)!;
+    const group = ctx.message.media_group_id;
+    if (!group) return receiveFile(ctx, file);
+    const album = albums.get(group) ?? { files: [] };
+    albums.set(group, album);
+    album.files.push({ ctx, file });
+    clearTimeout(album.timer);
+    album.timer = setTimeout(() => {
+      albums.delete(group);
+      receiveAlbum(album.files).catch((error) => logError(config, error));
+    }, ALBUM_WAIT_MS);
+  });
+
+  const isRecording = (ctx: Context, file: IncomingFile) => ctx.message?.audio !== undefined || looksLikeAudio(file);
+
+  async function receiveFile(ctx: Context, file: IncomingFile): Promise<void> {
+    if (isRecording(ctx, file)) await receiveVoiceover(ctx, file);
+    else if (isScriptFile(file)) await receiveScript(ctx, file);
+    else if (isStatsFile(file)) await receiveStats(ctx, file);
+    else await ctx.reply("That doesn't look like an audio file. WAV or FLAC works best.");
+  }
+
+  /** A script file and a recording in one album belong together. */
+  async function receiveAlbum(files: { ctx: Context; file: IncomingFile }[]): Promise<void> {
+    const recordings = files.filter(({ ctx, file }) => isRecording(ctx, file));
+    const scripts = files.filter(({ ctx, file }) => !isRecording(ctx, file) && isScriptFile(file));
+    if (recordings.length > 0 && scripts.length > 0) {
+      if (recordings.length + scripts.length > 2) {
+        await files[0]!.ctx.reply(`That album has ${recordings.length} recordings and ${scripts.length} script files, and I don't guess which belong together. I haven't used any of them. Please send each script with its own recording.`);
+      } else {
+        const script = await openScript(scripts[0]!.ctx, scripts[0]!.file);
+        // The recording isn't lost if its script can't be used: then it's a video without one.
+        await receiveVoiceover(recordings[0]!.ctx, recordings[0]!.file, script);
+      }
+      files = files.filter((one) => !recordings.includes(one) && !scripts.includes(one));
+    }
+    for (const { ctx, file } of files) await receiveFile(ctx, file);
+  }
+
+  /** The script file that's waiting for a recording, if it was sent in the 10 minutes before this. */
+  function pendingScript(date: number): SentScript | null {
+    const saved = store.setting(PENDING_SCRIPT);
+    const script = saved ? (JSON.parse(saved) as SentScript) : null;
+    return script && date - script.date <= PAIR_LIMIT_S ? script : null;
+  }
+
+  /** Reads a script file. Says why and returns null if it can't be used. */
+  async function openScript(ctx: Context, file: IncomingFile): Promise<SentScript | null> {
+    const name = file.file_name ?? "script.md";
+    try {
+      const { file_path: path } = await ctx.api.getFile(file.file_id);
+      if (!path || !isAbsolute(path)) throw new Error("the Bot API server isn't running in --local mode");
+      if ((await stat(path)).size > maxScriptBytes) throw new Error("it's over 1 MB, which is more than a script can be");
+      const text = await readFile(path, "utf8");
+      await rm(path, { force: true });
+      if (isUsable(parseScriptFile(text))) return { text, name, caption: ctx.message?.caption ?? "", date: ctx.message!.date };
+      await ctx.reply(`I can't find a script in ${name}, so I'm not using it. I look for a voiceover script, a scene list table and a stats.json code block, each under its own heading.`);
+    } catch (error) {
+      logError(config, error);
+      await ctx.reply(`I couldn't use ${name}: ${describe(config, error).slice(0, 400)}`);
+    }
+    return null;
+  }
+
+  async function receiveScript(ctx: Context, file: IncomingFile): Promise<void> {
+    const sent = await openScript(ctx, file);
+    if (!sent) return;
+    const script = parseScriptFile(sent.text);
+    const repliedTo = ctx.message!.reply_to_message;
+    const repliedJob = repliedTo && store.byMessage(repliedTo.message_id);
+    // The same Video ID is the same video: this is a corrected file.
+    const job = repliedJob?.script ? repliedJob : store.all().findLast((one) => one.script && one.slug === folderName(script.videoId) && one.current_version === 0 && one.status !== "abandoned");
+    if (job) return replaceScript(ctx, job, sent, script);
+    const before = pendingScript(sent.date);
+    store.set(PENDING_SCRIPT, JSON.stringify(sent));
+    await ctx.reply(`📄 ${await aboutScript(sent, script)}\n\nSend me its recording within 10 minutes.${before ? ` ${before.name}, which you sent before, isn't waiting any more.` : ""}`.slice(0, MAX_EDIT));
+  }
+
+  /** What was found in a script file, so a part that was missed shows right away. */
+  async function aboutScript({ name }: SentScript, script: ScriptFile, of = channel(scriptChannel(script) ?? DEFAULT_CHANNEL)): Promise<string> {
+    const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+    const own = await unknownComponents(config.repoDir, of, script);
+    return [
+      name,
+      `Video ID: ${script.videoId || "none, so I make up the folder name"}`,
+      `Title: ${script.title || "none"}`,
+      `Script: ${script.lines.length > 0 ? count(script.lines.length, "line") : "not found"}`,
+      `Scenes: ${script.scenes.length > 0 ? `${script.scenes.length}, using ${count(planKeys(script).length, "data key")}` : "not found"}`,
+      `Stats: ${script.stats ? script.stats.length : "no stats.json block"}`,
+      `Not 100% sure: ${script.hasCheckList ? count(script.unsure.length, "item") : "no check list found"}`,
+      ...(own.length > 0 ? [`Not in the kit, so the AI draws it itself: ${own.join(", ")}`] : []),
+      ...(script.problems.length > 0 ? ["", "To put right before I can build it:", ...script.problems.map((problem) => `- ${problem}`), "You can send the corrected .md with the same Video ID."] : []),
+    ].join("\n");
+  }
+
+  /** A script file with a stats.json block is for the channel that proves its numbers. */
+  const scriptChannel = ({ stats }: ScriptFile): string | null => (stats ? (channels().find((one) => one.stats)?.name ?? null) : null);
+
+  async function keepScript(job: Job, sent: SentScript, script: ScriptFile, caption: string): Promise<void> {
+    await writeFile(join(config.mediaDir, job.slug, "script.md"), sent.text);
+    await saveScript(config.repoDir, job, script);
+    store.setScript(job.id, { file: sent.name, caption, items: itemsOf(script, stateOf(job)?.items) });
+    store.set(scriptProgress(job), "");
+    store.set(statsDone(job)[0], "");
+  }
+
+  /** A corrected file for a video that isn't being built yet. */
+  async function replaceScript(ctx: Context, job: Job, sent: SentScript, script: ScriptFile): Promise<void> {
+    if (RUNNING.includes(job.status) || job.current_version > 0 || job.session_id || ["archived", "abandoned"].includes(job.status)) {
+      await ctx.reply(
+        RUNNING.includes(job.status) && !job.session_id && job.current_version === 0
+          ? `${job.slug} is being worked on right now, so I haven't changed its script. Send the file again when it's waiting for you, or /cancel it first.`
+          : `${job.slug} is already being made from its first script, so I haven't changed it. Reply to its preview to change something, or use a new Video ID for a new video.`,
+      );
+      return;
+    }
+    await keepScript(job, sent, script, stateOf(job)!.caption);
+    await ctx.reply(`🔁 ${job.slug} uses this script file now. Answers you gave to the same points still count.\n\n${await aboutScript(sent, script, channelOf(job))}`.slice(0, MAX_EDIT));
+    if (job.expects === "check" || job.expects === "stats") store.expectNothing();
+    if (store.transition(job.id, ["awaiting_stats", "awaiting_check"], "queued")) enqueued(job.id);
+    else if (job.status === "awaiting_transcript") await sendTranscript(store.get(job.id)!);
+  }
 
   bot.on("message:text", async (ctx, next) => {
     const { text, reply_to_message: repliedTo } = ctx.message;
@@ -593,7 +919,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     const expecting = store.expecting();
     const job = (repliedTo && store.byMessage(repliedTo.message_id)) ?? expecting;
     if (!job) return other();
+    if (job.status === "awaiting_stats") return answerStats(ctx, job, text);
+    if (job.status === "awaiting_check") return fixCheck(ctx, job, text);
     const expects = job.id === expecting?.id ? expecting.expects : "change";
+    if (expects === "stats" || expects === "check") return other(); // it isn't asking any more
     // A reply to a video that's finished: offers to reopen it.
     if (expects !== "transcript" && job.status === "archived" && talk) talk.offer(ctx, job, text);
     else if (expects !== "transcript") await request(ctx, job, expects!, text);
@@ -618,9 +947,16 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   /** Queues the next version with what was asked for. */
   async function request(ctx: Context, job: Job, kind: Request["kind"], text: string): Promise<void> {
+    const from = channelOf(job);
+    const wish = askedSponsor(text, from);
+    if (wish.unknown) {
+      await ctx.reply(noSponsor(wish.unknown, job));
+      return;
+    }
     if (store.requestVersion(job.id, kind, text)) {
+      if (wish.sponsor !== undefined) store.setSponsor(job.id, wish.sponsor);
       enqueued(job.id);
-      const { look, unknown } = job.kind === "video" ? askedLook(text) : { look: null, unknown: null };
+      const { look, unknown } = job.kind === "video" && !from.style ? askedLook(text) : { look: null, unknown: null };
       const about = look ? ` In the ${look} look.` : unknown ? ` I don't know a look called "${unknown}", so it's passed on just as you wrote it. The looks are ${LOOKS.join(", ")}.` : "";
       await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.${about}`);
       return;
@@ -628,6 +964,11 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     if (job.expects) store.expectNothing();
     await ctx.reply(whyNot(job, kind) ?? `${job.slug} can't be changed right now.`);
   }
+
+  const noSponsor = (name: string, job: Pick<Job, "channel">) => {
+    const { name: of, sponsor } = channelOf(job);
+    return `I don't know a sponsor called "${name}", so I haven't done anything with it. channels/${of}.json has: ${Object.keys(sponsor!.sponsors).join(", ")}. Add it there, or use one of those.`;
+  };
 
   function whyNot(job: Job, kind: Request["kind"]): string | null {
     return store.canRequest(job, kind)
@@ -644,6 +985,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   /** Sends what the job is waiting for an answer to. */
   async function sendResult(job: Job): Promise<void> {
     if (job.status === "awaiting_transcript") return sendTranscript(job, cleanupIsDefault() ? "after" : "both");
+    if (job.status === "awaiting_check") return sendChecks(job);
+    if (job.status === "awaiting_stats") return sendStatsQuestion(job);
     if (job.status === "script_ready") return sendScript(job);
     if (job.status === "archived") return; // it has already said so
     const path = store.version(job.id, job.current_version)?.preview_path;
@@ -697,7 +1040,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       caption: `${job.slug} v${version}, full quality`,
       disable_content_type_detection: true,
     });
-    const { title, text, notes } = parsePost(await readFile(join(config.repoDir, "videos", job.slug, "post.md"), "utf8").catch(() => ""));
+    const { title, text, notes } = parsePost(await readFile(join(config.repoDir, filmPath(job), "post.md"), "utf8").catch(() => ""));
     if (!text) return { notes };
     // Tapping text marked as code copies it: the title on its own, and the caption with its hashtags.
     await bot.api.sendMessage(chatId, `${title}\n\n${text}`, {
@@ -720,10 +1063,12 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function sendPreview(job: Job, path: string, version = job.current_version): Promise<void> {
     const info = await probeVideo(path);
     const summary = store.version(job.id, version)?.summary ?? "";
-    const look = (await filmLook(join(config.repoDir, "videos", job.slug))) ?? "unknown";
+    const { style, stats, name: of } = channelOf(job);
+    const look = style ? null : ((await filmLook(join(config.repoDir, filmPath(job)))) ?? "unknown");
+    const extra = look === null ? `, ${of}${job.sponsor ? `, sponsored by ${job.sponsor}` : ""}` : look === (await defaultLook(config.repoDir)) ? "" : `, ${look} look`;
     const caption = [
       `${job.slug} v${version}`,
-      `${formatDuration(info.durationS)}, draft quality${look === (await defaultLook(config.repoDir)) ? "" : `, ${look} look`}`,
+      `${formatDuration(info.durationS)}, draft quality${extra}`,
       "",
       summary.length > MAX_SUMMARY ? `${summary.slice(0, MAX_SUMMARY - 1)}…` : summary,
     ].join("\n").trim();
@@ -739,6 +1084,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         .text("Redo", `redo:${job.id}`),
     });
     store.addMessage(job.id, sent.message_id);
+    if (!stats) return;
+    const list = await readFile(join(config.repoDir, filmPath(job), "out", "stats.txt"), "utf8").catch(() => "");
+    for (const part of splitText(list || "I don't have the list of stats for this version any more.")) store.addMessage(job.id, (await bot.api.sendMessage(chatId, part)).message_id);
   }
 
   /** The words on their own, then the fact check, then what the AI says about it. */
@@ -811,8 +1159,36 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     }
   }
 
+  /** The lines that were said differently than in the script file, the ones with other numbers first. */
+  async function sendComparison(job: Job, words: Word[]): Promise<void> {
+    try {
+      const { lines } = await readScript(config.repoDir, job);
+      if (lines.length === 0) return;
+      const { same, differences } = await compareScript(config.repoDir, lines, transcriptText(words), AbortSignal.timeout(COMPARE_LIMIT_MS));
+      if (same < MIN_SAID) {
+        await bot.api.sendMessage(chatId, `⚠️ ${job.slug}: this doesn't sound like its script. Only ${Math.round(same * 100)}% of the script's words are in the recording. If I paired the wrong files, /cancel it and send the right ones.`);
+        return;
+      }
+      const numbers = differences.filter((one) => one.numbers);
+      const rest = differences.filter((one) => !one.numbers);
+      const show = (icon: string) => ({ line, script, said }: (typeof differences)[number]) => `${icon} Line ${line}\nScript: ${script}\nYou said: ${said || "(nothing)"}`;
+      const text =
+        differences.length === 0
+          ? `✅ ${job.slug}: you said every line as it is in the script.`
+          : [
+              `📝 ${job.slug}: you said ${differences.length} of ${lines.length} lines differently from the script${numbers.length > 0 ? `, ${numbers.length} of them with another number` : ""}. The video uses what you said. If I misheard something, correct the words below.`,
+              ...numbers.map(show("🔢")), ...rest.map(show("•")),
+            ].join("\n\n");
+      for (const part of splitText(text)) await bot.api.sendMessage(chatId, part);
+    } catch (error) {
+      logError(config, error);
+      await bot.api.sendMessage(chatId, `I couldn't compare ${job.slug} with its script, so please check the transcript yourself: ${describe(config, error).slice(0, 300)}`);
+    }
+  }
+
   async function sendTranscript(job: Job, audio?: "both" | "after"): Promise<void> {
     const plan = await readPlan(job);
+    if (job.script) await sendComparison(job, plan ? spokenWords(job, plan) : await readWords(takeOf(job)));
     if (plan && job.take_path) {
       if (audio) await sendAudio(job, audio);
       const heading = `Transcript: ${job.slug}\n\n`;
@@ -889,7 +1265,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       matches.length === 0
         ? command === "lessons"
           ? `No archived video matches "${query}".`
-          : `Nothing to ${command === "go" ? "start" : "cancel"} matches "${query}". /queue shows what's there.`
+          : `Nothing to ${command === "go" ? "start" : command === "cancel" ? "cancel" : "move"} matches "${query}". /queue shows what's there.`
         : `More than one matches:\n${matches.map((j) => j.slug).join("\n")}\n\nSend the full slug.`,
     );
     return null;
@@ -942,8 +1318,13 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     }
   }
 
-  async function receiveVoiceover(ctx: Context, file: IncomingFile): Promise<void> {
+  /** `paired` is the script file from the same album, or null if that one couldn't be used. */
+  async function receiveVoiceover(ctx: Context, file: IncomingFile, paired?: SentScript | null): Promise<void> {
     let dir: string | undefined;
+    const sentAt = ctx.message!.date;
+    const sent = paired === undefined ? pendingScript(sentAt) : paired;
+    const script = sent && parseScriptFile(sent.text);
+    const late = paired === undefined && !sent && store.setting(PENDING_SCRIPT) ? (JSON.parse(store.setting(PENDING_SCRIPT)!) as SentScript) : null;
     try {
       await ctx.replyWithChatAction("typing");
 
@@ -953,9 +1334,15 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         throw new Error("the Bot API server isn't running in --local mode");
       }
 
-      const asked = askedLook(ctx.message?.caption ?? "");
-      const topic = asked.text || parse(file.file_name ?? "").name;
-      const folder = await createJobDir(config.mediaDir, makeSlug(topic), (s) => store.slugTaken(s));
+      // What's written with the recording counts over what's written with the script file.
+      const tagged = askedChannel([sent?.caption, ctx.message?.caption].filter(Boolean).join(" "));
+      const from = channel(tagged.channel ?? (store.setting(NEXT_CHANNEL) || (script && scriptChannel(script)) || DEFAULT_CHANNEL));
+      const wish = askedSponsor(tagged.text, from);
+      const asked = from.style ? { text: wish.text, look: null, unknown: null } : askedLook(wish.text);
+      const topic = asked.text || script?.title || parse(file.file_name ?? "").name;
+      const videoId = script ? folderName(script.videoId) : "";
+      const taken = (s: string) => store.slugTaken(s) || (script !== null && [`${from.films}/${s}`, scriptDir({ slug: s })].some((path) => existsSync(join(config.repoDir, path))));
+      const folder = await createJobDir(config.mediaDir, videoId || makeSlug(script?.title || topic), taken);
       dir = folder.dir;
 
       const extension = safeExtension(file.file_name) || safeExtension(source) || "audio";
@@ -963,14 +1350,26 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       await moveFile(source, voiceover);
 
       const info = await probeAudio(voiceover);
-      const job = store.create({
+      let job = store.create({
         slug: folder.slug,
         title: topic || "untitled",
         voiceover_path: voiceover,
         duration_s: info.durationS,
         look: asked.look,
+        channel: from.name,
+        sponsor: wish.sponsor ?? null,
       });
-      const report = formatReport(job.slug, info, asked.look);
+      store.set(NEXT_CHANNEL, "");
+      if (sent && script) {
+        await keepScript(job, sent, script, asked.text);
+        job = store.get(job.id)!;
+      }
+      if (paired === undefined) store.set(PENDING_SCRIPT, "");
+      const about = from.name === DEFAULT_CHANNEL ? [] : [`Channel: ${from.name}`, ...(job.sponsor ? [`Sponsor: ${job.sponsor}`] : [])];
+      const pairing = !sent || !script ? (late ? `\n\n📄 ${late.name} came more than 10 minutes before this, so I haven't paired them. If they belong together, /cancel this one and send both again.` : "") : `\n\n📎 Paired with ${await aboutScript(sent, script, from)}${
+        videoId && job.slug !== videoId ? `\n\nThere's already something called ${videoId}, so this one's folders are called ${job.slug}.` : ""
+      }`;
+      const report = `${formatReport(job.slug, info, asked.look, about)}${pairing.slice(0, MAX_EDIT - 1000)}${wish.unknown ? `\n\n❓ ${noSponsor(wish.unknown, job)}` : ""}`;
       const buttons = startButtons(job.id);
       if (!asked.unknown) await ctx.reply(report, { reply_markup: buttons });
       else {
@@ -982,7 +1381,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       if (error instanceof NotAudioError) {
         // Not a usable recording, so don't leave it on disk.
         if (dir) await rm(dir, { recursive: true, force: true });
-        await ctx.reply("I couldn't read any audio in that file. Please check it and send it again.");
+        // The script keeps waiting, also if it came in the same album.
+        if (sent) store.set(PENDING_SCRIPT, JSON.stringify(sent));
+        await ctx.reply(`I couldn't read any audio in that file. Please check it and send it again.${sent ? ` ${sent.name} is still waiting for it.` : ""}`);
         return;
       }
       logError(config, error);

@@ -1,8 +1,12 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
+import { type Channel, channelOf, filmPath } from "./channels.ts";
 import { clean, cleanTake, readPlan, saveWords } from "./cleaned.ts";
 import { deleteMedia } from "./cleanup.ts";
+import { dayOf } from "./dates.ts";
 import { PYTHON, runCommand } from "./command.ts";
 import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
@@ -10,11 +14,13 @@ import { nameHint, readGlossary } from "./glossary.ts";
 import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf, takeOf } from "./jobs.ts";
 import { askedLook, defaultLook, filmLook, houseFilm, recordLook } from "./looks.ts";
 import { runArchive } from "./nas.ts";
-import { parseLessons, PREFERENCES, readRules } from "./lessons.ts";
+import { parseLessons, readRules } from "./lessons.ts";
 import {
-  changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, type Task,
+  changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, statsPrompt, type Task,
 } from "./prompts.ts";
 import { parseScript } from "./script.ts";
+import { giveFixes, giveStats, NeedsCheck, planKeys, planText, readScript, scriptDir, stateOf, updateStats } from "./scriptfile.ts";
+import { apiKey, checkStats, fetchStats, NeedsAnswer, readStats, saidNumbers, sourceNames, takeInFiles } from "./stats.ts";
 import { readWords, transcriptText } from "./transcript.ts";
 
 /** Lets a step send something to the chat while it runs. */
@@ -45,6 +51,17 @@ export interface Step {
   waitAs?: JobStatus;
 }
 
+/** How often the AI can come back to a video's stats: for more from the API, or to fix what the check found. */
+const STATS_ROUNDS = 5;
+const MAX_FETCHES = 5;
+
+/** What the stats were last checked for: this version, with this request. */
+export const statsDone = (job: Job): [string, string] =>
+  [`stats:${job.id}`, `${job.current_version + 1}:${createHash("sha256").update(job.request ? requestOf(job)!.text : "").digest("hex").slice(0, 16)}`];
+
+/** "given" once the film has the script file's numbers, and "answered" once the owner said something about its problems. Empty for a new file. */
+export const scriptProgress = (job: Job): string => `script:${job.id}`;
+
 const LESSONS_LIMIT_MS = 5 * 60_000;
 /** How much earlier feedback the AI sees when it looks for patterns. */
 const OTHER_FEEDBACK = 60;
@@ -57,6 +74,7 @@ const SMALL_MODEL = "claude-sonnet-5-5";
 /** One version of something the AI makes: how to ask for it, and how to tell that it's really there. */
 interface Work {
   access: EngineRun["access"];
+  readOnly?: string[];
   /** What belongs to the job, inside the repo. */
   path: string;
   prompt(task: Task): Promise<string> | string;
@@ -66,7 +84,8 @@ interface Work {
 export function createSteps(
   store: JobStore, engine: Engine, repo: string, nasPath: string, nasTypes = ["cifs", "smb3"],
 ): Step[] {
-  const filmDir = (job: Job) => join(repo, "videos", job.slug);
+  const filmDir = (job: Job) => join(repo, filmPath(job));
+  const houseOf = ({ films }: Channel) => `${films}/_house`;
   const versionMade = (job: Job) => !job.request && store.version(job.id, job.current_version) !== undefined;
 
   const aligning: Step = {
@@ -92,6 +111,92 @@ export function createSteps(
     },
   };
 
+  /** Only with a script file: what's wrong with it, and then what it isn't sure about. Nothing is built before both are settled. */
+  const checkingScript: Step = {
+    status: "checking_script",
+    done: (job) => !job.script || job.current_version > 0,
+    async run(job) {
+      const script = await readScript(repo, job);
+      const own = channelOf(job).stats !== null;
+      if (own && script.stats && !store.setting(scriptProgress(job))) {
+        await giveStats(repo, job, script.stats);
+        store.set(`stats-made:${job.id}`, "1"); // so that file isn't taken for one the owner put there
+        store.set(scriptProgress(job), "given");
+      }
+      // Without a step that looks for stats, only a corrected file can settle it.
+      if (script.problems.length > 0 && !(own && store.setting(scriptProgress(job)) === "answered")) {
+        throw new NeedsAnswer(`Your script file isn't complete:\n${script.problems.map((problem) => `- ${problem}`).join("\n")}`);
+      }
+      const { items } = stateOf(job)!;
+      const open = items.filter(({ state }) => state === "open");
+      if (open.length > 0) throw new NeedsCheck(`${open.length} of ${items.length} still to confirm`);
+      if (own) await giveFixes(repo, job, script.stats ?? []);
+      await commitPaths(repo, [scriptDir(job)], `${job.slug}: script file`);
+    },
+  };
+
+  /** For channels that have to prove their numbers: collects them from the sources, and asks the owner for what isn't there. */
+  const checkingStats: Step = {
+    status: "checking_stats",
+    done: (job) => !channelOf(job).stats || versionMade(job) || store.setting(statsDone(job)[0]) === statsDone(job)[1],
+    async run(job, signal) {
+      const from = channelOf(job);
+      const house = houseOf(from);
+      const path = `${filmPath(job)}/data`;
+      const made = `stats-made:${job.id}`;
+      const temp = await mkdtemp(join(tmpdir(), "stats-"));
+      try {
+        await takeInFiles(repo, job, store.setting(made) !== null);
+        const transcript = transcriptText(await readWords(takeOf(job)));
+        const words = join(temp, "transcript.txt");
+        await writeFile(words, transcript);
+        const said = await saidNumbers(repo, house, words, signal);
+        const sources = await sourceNames(repo, job);
+        const { api } = from.stats!;
+        const canFetch = apiKey(api) !== null;
+        if (sources.length === 0 && !canFetch) {
+          throw new NeedsAnswer(`There are no stats for this video yet.${said.length > 0 ? ` These are the numbers you say:\n${said.map((n) => `- ${n}`).join("\n")}` : ""}`);
+        }
+        store.set(made, "1");
+        const needed = job.script ? planKeys(await readScript(repo, job)) : null;
+        let session: string | null = null;
+        let problems: string[] = [];
+        let prompt = statsPrompt({
+          job, repo, version: job.current_version + 1, request: requestOf(job), channel: from, transcript, said, sources, api: canFetch ? api.name : null, planKeys: needed,
+        });
+        for (let round = 1; round <= STATS_ROUNDS; round++) {
+          await engine.run({ prompt, model: BIG_MODEL, sessionId: session, access: "stats", readOnly: ["channels", `${path}/sources`], signal, onSession: (id) => (session = id) });
+          const { fetch = [], missing = [], stats = {} } = await readStats(repo, job);
+          if (canFetch && fetch.length > 0 && round < STATS_ROUNDS) {
+            const results = [];
+            for (const { name = "answer", path: at = "" } of fetch.slice(0, MAX_FETCHES)) {
+              results.push(await fetchStats(repo, job, api, name, at, signal).then((file) => `- ${at}: sources/${file}`, (error: Error) => {
+                signal.throwIfAborted();
+                return `- ${at}: failed, ${error.message}`;
+              }));
+            }
+            prompt = `This is what ${api.name} answered:\n${results.join("\n")}\n\nCarry on with \`stats.json\`. Take out \`fetch\`, or put in what you still need.`;
+            continue;
+          }
+          if (missing.length > 0) throw new NeedsAnswer(missing.map(({ said: n, need }) => `- ${n ? `You say "${n}". ` : ""}${need ?? ""}`).join("\n"));
+          problems = await checkStats(repo, house, job, words, signal);
+          if (Object.keys(stats).length === 0) problems.push("there are no stats in it at all");
+          for (const key of needed ?? []) if (!(key in stats)) problems.push(`the scene list needs ${key}, and it isn't there`);
+          if (problems.length === 0) {
+            if (job.script) await updateStats(repo, job, { stats });
+            await commitPaths(repo, job.script ? [path, scriptDir(job)] : [path], `${job.slug}: stats for v${job.current_version + 1}, with their sources`);
+            store.set(...statsDone(job));
+            return;
+          }
+          prompt = `The check found this in \`stats.json\`:\n${problems.map((p) => `- ${p}`).join("\n")}\n\nFix it from the source files. What they don't have goes in \`missing\`. Never change a number to make the check pass.`;
+        }
+        throw new NeedsAnswer(`I couldn't back these up:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+      } finally {
+        await rm(temp, { recursive: true, force: true });
+      }
+    },
+  };
+
   /** Has the AI make the next version, or finish the one it was stopped in. */
   async function makeVersion(job: Job, signal: AbortSignal, work: Work): Promise<void> {
     const request = requestOf(job);
@@ -108,6 +213,7 @@ export function createSteps(
         model: request?.kind === "change" ? SMALL_MODEL : BIG_MODEL,
         sessionId,
         access: work.access,
+        readOnly: work.readOnly,
         signal,
         onSession(id) {
           store.setSession(job.id, engine.name, id);
@@ -141,14 +247,24 @@ export function createSteps(
     status: "building",
     done: versionMade,
     async run(job, signal) {
+      const from = channelOf(job);
+      const own = from.style !== null;
+      const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
       await makeVersion(job, signal, {
         access: "film",
-        path: `videos/${job.slug}`,
+        readOnly: own ? ["channels", `${filmPath(job)}/data`, ...(plan ? [scriptDir(job)] : [])] : plan ? [scriptDir(job)] : undefined,
+        path: filmPath(job),
         async prompt(plain) {
+          if (own) {
+            const task = { ...plain, look: null, house: houseOf(from), defaultLook: from.style!, plan };
+            if (task.request?.kind === "change") return changePrompt(task);
+            const transcript = transcriptText(await readWords(takeOf(job)));
+            return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
+          }
           const asked = askedLook(plain.request?.text ?? "").look;
           const look = asked ?? job.look;
           // The AI sees the house films read-only, so a new look's has to be there before it starts.
-          const task = { ...plain, look, house: await houseFilm(repo, look, signal), defaultLook: await defaultLook(repo) };
+          const task = { ...plain, look, house: await houseFilm(repo, look, signal), defaultLook: await defaultLook(repo), plan };
           if (task.request?.kind === "change") return changePrompt({ ...task, look: asked });
           const transcript = transcriptText(await readWords(takeOf(job)));
           return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
@@ -165,13 +281,14 @@ export function createSteps(
     const film = filmDir(job);
     const size = async (path: string) => (await stat(path).catch(() => null))?.size;
     if ((await size(join(film, "film.py"))) === undefined) {
-      throw new Error(`the AI finished without making videos/${job.slug}/film.py`);
+      throw new Error(`the AI finished without making ${filmPath(job)}/film.py`);
     }
     const take = join(film, "voice", `take${parse(takeOf(job)).ext}`);
     if ((await size(take)) !== (await size(takeOf(job))) || (await size(join(film, "voice", "take.words.json"))) === undefined) {
       throw new Error("the film isn't using your recording and its word times");
     }
-    await runCommand(PYTHON, ["kit.py"], { cwd: film, signal });
+    if (channelOf(job).stats) await runCommand(PYTHON, [join(repo, "bot/python/check_film.py"), filmPath(job), "--sponsor", job.sponsor ?? "none"], { signal });
+    else await runCommand(PYTHON, ["kit.py"], { cwd: film, signal });
   }
 
   const renderingPreview: Step = {
@@ -203,8 +320,8 @@ export function createSteps(
     done: (job) => past(job, "post"),
     async run(job, signal) {
       const version = job.current_version;
-      const film = `videos/${job.slug}`;
-      const index = "videos/index.md";
+      const film = filmPath(job);
+      const { index } = channelOf(job);
       // The final has to be the film that was approved, not a later change that was cancelled.
       const { git_commit } = store.version(job.id, version)!;
       if (git_commit) await putBack(repo, film, git_commit, job.slug);
@@ -218,7 +335,7 @@ export function createSteps(
       });
       const text = (path: string) => readFile(join(repo, path), "utf8").catch(() => "");
       if (!(await text(`${film}/post.md`)).includes("## Caption")) throw new Error(`the AI finished without writing ${film}/post.md`);
-      const list = recordLook(await text(index), job.slug, (await filmLook(filmDir(job))) ?? "unknown");
+      const list = recordLook(await text(index), job.slug, channelOf(job).style ?? (await filmLook(filmDir(job))) ?? "unknown");
       if (list === null) throw new Error(`the AI finished without adding the video to ${index}`);
       await writeFile(join(repo, index), list);
       await commitPaths(repo, [film, index], `${job.slug}: v${version} approved`);
@@ -244,6 +361,8 @@ export function createSteps(
 
   async function renderFinal(job: Job, sheet: string, signal: AbortSignal): Promise<void> {
     const film = filmDir(job);
+    // The film is back as it was approved, so its numbers are checked once more.
+    if (channelOf(job).stats) await checkFilm(job, signal);
     const out = join(film, "out");
     const finals = async () =>
       (await readdir(out).catch(() => [])).filter((f) => f.endsWith(".mp4") && !f.startsWith("preview-") && !f.endsWith("-draft.mp4"));
@@ -266,7 +385,9 @@ export function createSteps(
     done: (job) => past(job, "clean"),
     async run(job, signal, outbox) {
       const film = filmDir(job);
-      const folder = join(job.slug.slice(0, 7), job.slug);
+      // A Video ID from a script file may have no date in it.
+      const month = (/^\d{4}-\d\d-/.test(job.slug) ? job.slug : dayOf(job.created_at)).slice(0, 7);
+      const folder = join(channelOf(job).archive, month, job.slug);
       if (job.approved !== "clean") {
         const voice = join(film, "voice");
         const takes = new Set(["take.words.json", ...(job.take_path ? [] : [`take${parse(job.voiceover_path).ext}`])]);
@@ -279,6 +400,8 @@ export function createSteps(
           ["post.md", join(film, "post.md")],
           [`voiceover${parse(job.voiceover_path).ext}`, job.voiceover_path],
           ["words.json", join(voice, "take.words.json")],
+          ...(channelOf(job).stats ? [["stats.json", join(film, "data", "stats.json")]] : []),
+          ...(job.script && existsSync(join(dirname(job.voiceover_path), "script.md")) ? [["script.md", join(dirname(job.voiceover_path), "script.md")]] : []),
           ...extras.map((f) => [`voice/${f.name}`, join(voice, f.name)]),
           ...(job.take_path ? [["voice/cuts.json", join(dirname(job.take_path), "plan.json")]] : []),
         ];
@@ -321,10 +444,11 @@ export function createSteps(
     const all = store.feedback().filter((version) => version.feedback_text);
     const mine = all.filter((version) => version.job_id === job.id).reverse();
     if (mine.length === 0) return;
-    const others = all.filter((version) => version.job_id !== job.id).slice(0, OTHER_FEEDBACK);
+    const others = all.filter((version) => version.job_id !== job.id && store.get(version.job_id)!.channel === job.channel).slice(0, OTHER_FEEDBACK);
     const what = (kind: string) => (kind === "redo" ? "asked to start over" : "asked for a change");
-    const preferences = await readFile(join(repo, PREFERENCES), "utf8");
-    const rules = (await readRules(repo)).map((rule) => rule.text);
+    const { preferences: file } = channelOf(job);
+    const preferences = await readFile(join(repo, file), "utf8");
+    const rules = (await readRules(repo, file)).map((rule) => rule.text);
     // A rule that was remembered and later removed is turned down too.
     const turnedDown = lessons.filter((l) => l.status === "skipped" || (l.status === "remembered" && !rules.includes(l.rule)));
     const answer = await engine.run({
@@ -361,7 +485,7 @@ export function createSteps(
       }),
   };
 
-  return [aligning, building, renderingPreview, writingPost, renderingFinal, archiving, learning, writing];
+  return [aligning, checkingScript, checkingStats, building, renderingPreview, writingPost, renderingFinal, archiving, learning, writing];
 }
 
 /** Where a job goes after its last step, unless that step says otherwise. */

@@ -3,11 +3,12 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Bot, type Context, InlineKeyboard } from "grammy";
 import { type Action, type Assistant, type Choice, requestText } from "./assistant.ts";
+import { channels, filmPath } from "./channels.ts";
 import type { Config } from "./config.ts";
 import { shortDay } from "./dates.ts";
 import { CANCELLABLE, type Job, type JobStore, type Request, RUNNING, STARTABLE, WAITING } from "./jobs.ts";
 import { type Filter, type Library, nameOf, namesOf } from "./library.ts";
-import { readRules, type Rule } from "./lessons.ts";
+import { readRulesOf, type Rule } from "./lessons.ts";
 import { fetchFiles, NasError } from "./nas.ts";
 import { scriptPath } from "./prompts.ts";
 import { bringBack } from "./reopen.ts";
@@ -70,6 +71,8 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
   const previewOf = (job: Job) => store.versions(job.id).findLast((version) => version.preview_path && existsSync(version.preview_path));
   const made = (job: Job) => job.current_version > 0;
 
+  const allRules = () => readRulesOf(repo, channels().map(({ preferences }) => preferences));
+
   /** Which videos an action is possible for, or at least has a good answer for. */
   const can: Partial<Record<Action, (job: Job) => boolean>> = {
     go: (job) => STARTABLE.includes(job.status) || WAITING.includes(job.status),
@@ -118,7 +121,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
       if (asked && YES.test(text.trim())) return carryOut(ctx, asked.id);
       if (asked && NO.test(text.trim())) return drop(ctx, asked.id);
       let choice: Choice;
-      const rules = await readRules(repo);
+      const rules = await allRules();
       try {
         choice = await assistant.choose(text, { lines, rules: rules.map((rule) => rule.text) });
       } catch (error) {
@@ -288,7 +291,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
     const plan = JSON.parse(ask.choice) as Plan;
     if (plan.action === "script") return skills.script(ctx, plan.text!);
     if (plan.action === "remove_rule") {
-      const rule = (await readRules(repo)).find(({ id }) => id === plan.rule_id);
+      const rule = (await allRules()).find(({ id }) => id === plan.rule_id);
       return rule ? skills.removeRule(ctx, rule) : ctx.reply("That rule is already gone.");
     }
     const job = ask.job_id === null ? undefined : store.get(ask.job_id);
@@ -320,7 +323,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
   /** The finished video from the NAS, or else the newest preview. */
   async function send(ctx: Context, job: Job): Promise<unknown> {
     if (job.kind === "script") return job.current_version > 0 ? skills.sendResult({ ...job, status: "script_ready" }) : ctx.reply(`${nameOf(job)} isn't written yet.`);
-    const final = join(repo, "videos", job.slug, "out", "final.mp4");
+    const final = join(repo, filmPath(job), "out", "final.mp4");
     if (job.approved && !job.nas_path && existsSync(final)) return skills.sendFinal(job, final, job.current_version);
     const preview = job.nas_path ? undefined : previewOf(job);
     if (preview) return skills.sendPreview(job, preview.preview_path!, preview.version);
@@ -346,7 +349,7 @@ export function addTalk(bot: Bot, config: Config, store: JobStore, library: Libr
       return script ? skills.sendText(name, script) : ctx.reply(`${name} isn't written yet.`);
     }
     if (part === "caption") {
-      const post = parsePost(await readFile(join(repo, "videos", job.slug, "post.md"), "utf8").catch(() => ""));
+      const post = parsePost(await readFile(join(repo, filmPath(job), "post.md"), "utf8").catch(() => ""));
       return post.text ? skills.sendText(name, `${post.title}\n\n${post.text}`) : ctx.reply(`${name} has no caption yet. I write it when you approve the video.`);
     }
     if (!texts?.transcript) return ctx.reply(`I don't have the words of ${name}${job.archived_path ? " here. They're on the NAS, and I'll get them the next time I start" : " yet"}.`);

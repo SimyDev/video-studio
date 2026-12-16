@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { channels } from "./channels.ts";
 import { kitEnv, runCommand } from "./command.ts";
 import { log } from "./log.ts";
 
@@ -10,7 +11,9 @@ export interface EngineRun {
   /** Continue this session, or null to start one. */
   sessionId: string | null;
   /** What the run may touch. */
-  access: "film" | "script" | "post" | "none";
+  access: "film" | "stats" | "script" | "post" | "none";
+  /** Paths inside the repo that nothing it starts can change. */
+  readOnly?: string[];
   /** For a quick question: what the AI is, instead of a coding agent, and the JSON it has to answer with. Nothing is kept of it. */
   form?: { system: string; schema: object };
   signal: AbortSignal;
@@ -45,8 +48,10 @@ const TIME_LIMIT_MS = 3 * 60 * 60 * 1000;
 function permissions(repo: string, access: EngineRun["access"]): { tools: string; allowed: string[] } {
   if (access === "none") return { tools: "", allowed: [] };
   if (access === "post") {
-    return { tools: "Read,Edit,Write", allowed: [`Edit(/${repo}/videos/*/post.md)`, `Edit(/${repo}/videos/index.md)`] };
+    return { tools: "Read,Edit,Write", allowed: [`Edit(/${repo}/videos/*/post.md)`, `Edit(/${repo}/videos/index.md)`, `Edit(/${repo}/videos/*/*/post.md)`, `Edit(/${repo}/videos/*/index.md)`] };
   }
+  // It can read the source files, and write down what it found in them.
+  if (access === "stats") return { tools: "Read,Edit,Write", allowed: [`Edit(/${repo}/videos/*/*/data/stats.json)`] };
   if (access === "script") {
     // It reads pages from the internet, so it can't run anything.
     return {
@@ -63,7 +68,7 @@ function permissions(repo: string, access: EngineRun["access"]): { tools: string
     tools: "Bash,Read,Edit,Write,Skill,WebSearch",
     allowed: [
       `Edit(/${repo}/videos/**)`, `Edit(/${repo}/memory/feedback-log.md)`,
-      `Bash(${python} *)`, `Bash(../../${python} *)`, `Bash(${repo}/${python} *)`,
+      `Bash(${python} *)`, `Bash(../../${python} *)`, `Bash(../../../${python} *)`, `Bash(${repo}/${python} *)`,
       "Bash(ffmpeg *)", "Bash(ffprobe *)", `Bash(git -C ${repo} add *)`, `Bash(git -C ${repo} commit *)`, ...readGit,
       "Skill", "WebSearch",
     ],
@@ -86,7 +91,7 @@ export function claudeArgs(
     "--setting-sources", "project", "--strict-mcp-config",
     "--tools", tools,
     "--allowedTools", ...allowed,
-    "--disallowedTools", `Edit(/${repo}/videos/_house*/**)`, "Bash(git * --output*)", "Bash(*.env)", "Bash(*.env *)",
+    "--disallowedTools", `Edit(/${repo}/videos/_house*/**)`, ...(run.access === "film" ? [`Edit(/${repo}/videos/*/_house*/**)`] : []), "Bash(git * --output*)", "Bash(*.env)", "Bash(*.env *)",
   ];
 }
 
@@ -98,9 +103,10 @@ export function claudeArgs(
  * script. A rule against reading .env also makes Claude Code refuse every
  * harmless read after a `cd`.
  */
-export function sandboxed(repo: string, command: string, args: string[]): [string, string[]] {
-  const videos = join(repo, "videos");
-  const houses = readdirSync(videos).filter((name) => name.startsWith("_house")).map((name) => join(videos, name));
+export function sandboxed(repo: string, command: string, args: string[], readOnly: string[] = []): [string, string[]] {
+  const houses = channels().map(({ films }) => join(repo, films)).filter(existsSync)
+    .flatMap((films) => readdirSync(films).filter((name) => name.startsWith("_house")).map((name) => join(films, name)));
+  houses.push(...readOnly.map((path) => join(repo, path)).filter(existsSync));
   const secrets = join(repo, ".env");
   const hidden = existsSync(secrets) ? ["--ro-bind", "/dev/null", secrets] : [];
   for (const name of [".ssh", "video-data"]) {
@@ -115,7 +121,7 @@ export function claudeEnv(): NodeJS.ProcessEnv {
   const env = kitEnv();
   for (const name of Object.keys(env)) {
     const isClaudes = /^(CLAUDE|ANTHROPIC)/.test(name) && name !== "CLAUDE_CODE_OAUTH_TOKEN";
-    if (isClaudes || /^(BOT_TOKEN|ALLOWED_CHAT_ID|TELEGRAM_|NAS_)/.test(name)) delete env[name];
+    if (isClaudes || /^(BOT_TOKEN|ALLOWED_CHAT_ID|TELEGRAM_|NAS_)|_API_KEY$/.test(name)) delete env[name];
   }
   // An empty line in .env would hide the machine's own login.
   if (!env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) delete env.CLAUDE_CODE_OAUTH_TOKEN;
@@ -166,7 +172,7 @@ export class ClaudeEngine implements Engine {
     };
     let failure: unknown;
     try {
-      const [command, args] = sandboxed(this.#repo, this.#command, claudeArgs(this.#repo, run));
+      const [command, args] = sandboxed(this.#repo, this.#command, claudeArgs(this.#repo, run), run.readOnly);
       await runCommand(command, args, {
         // In the repo it would read CLAUDE.md first, which is about building videos.
         cwd: run.form ? "/" : this.#repo,

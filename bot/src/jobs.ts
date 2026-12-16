@@ -9,14 +9,14 @@ import Database from "better-sqlite3";
 export type JobStatus =
   | "received" | "queued" | "aligning" | "awaiting_transcript" | "building" | "rendering_preview" | "awaiting_review"
   | "changes_requested" | "approved" | "rendering_final" | "archiving" | "archived"
-  | "learning" | "writing" | "script_ready" | "waiting_for_nas" | "failed" | "cancelled" | "abandoned";
+  | "checking_script" | "awaiting_check" | "checking_stats" | "awaiting_stats" | "learning" | "writing" | "script_ready" | "waiting_for_nas" | "failed" | "cancelled" | "abandoned";
 
 /** A worker is busy with the job. Only one job is ever in one of these. */
 export const RUNNING: JobStatus[] = [
-  "aligning", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving", "learning",
+  "aligning", "checking_script", "checking_stats", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving", "learning",
 ];
 /** Waiting for the owner, not for the queue. */
-export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_review", "script_ready"];
+export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_review", "script_ready"];
 /** A finished version can get a Changes or Redo request in these. */
 const ASKABLE: JobStatus[] = ["awaiting_review", "script_ready", "cancelled"];
 /** Start, Retry and /go work from these. */
@@ -72,7 +72,28 @@ export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean", "lear
 export type ApprovedStage = (typeof APPROVED_STAGES)[number];
 
 /** What the owner's next text message is for. */
-export type Expects = "transcript" | "change" | "redo";
+export type Expects = "transcript" | "check" | "stats" | "change" | "redo";
+
+/** A "Not 100% sure" item from a script file. */
+export interface CheckItem {
+  id: string;
+  text: string;
+  state: "open" | "right" | "fixed";
+  /** What the owner said it should be. */
+  fix?: string;
+  /** The messages that ask about it. */
+  messages: number[];
+}
+
+/** What the job knows about the script file it came with. The parsed file is in data/<slug>/. */
+export interface ScriptState {
+  file: string;
+  /** What the owner wrote with the recording themselves. Unlike the file, that's theirs to wish for things in. */
+  caption: string;
+  items: CheckItem[];
+  /** The item that the next text message is for. */
+  asking?: string;
+}
 
 export interface Job {
   id: number;
@@ -106,6 +127,12 @@ export interface Job {
   approved: ApprovedStage | null;
   /** The look the owner asked for, or the one its newest version has. Null means the default. */
   look: string | null;
+  /** Which account it's for: the name of a file in channels/. */
+  channel: string;
+  /** The sponsor the owner asked for, by its name in the channel's settings. */
+  sponsor: string | null;
+  /** JSON of a ScriptState, if the recording came with a script file. */
+  script: string | null;
   /** Where its newest archived version is. Unlike nas_path, it stays when the video is reopened. */
   archived_path: string | null;
   archived_version: number | null;
@@ -224,6 +251,17 @@ const MIGRATION_9 = `
   PRAGMA user_version = 9;
 `;
 
+const MIGRATION_10 = `
+  ALTER TABLE jobs ADD COLUMN channel TEXT NOT NULL DEFAULT 'tech';
+  ALTER TABLE jobs ADD COLUMN sponsor TEXT;
+  PRAGMA user_version = 10;
+`;
+
+const MIGRATION_11 = `
+  ALTER TABLE jobs ADD COLUMN script TEXT;
+  PRAGMA user_version = 11;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -240,21 +278,21 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
   }
 
   /** A script has no recording, so its path is empty. */
-  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind" | "look">>): Job {
+  create(job: Pick<Job, "slug" | "title" | "voiceover_path" | "duration_s"> & Partial<Pick<Job, "kind" | "look" | "channel" | "sponsor">>): Job {
     const time = now();
     const { lastInsertRowid } = this.#db
       .prepare(
-        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind, look)
-         VALUES (?, ?, 'received', ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO jobs (slug, title, status, created_at, updated_at, voiceover_path, duration_s, kind, look, channel, sponsor)
+         VALUES (?, ?, 'received', ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video", job.look ?? null);
+      .run(job.slug, job.title, time, time, job.voiceover_path, job.duration_s, job.kind ?? "video", job.look ?? null, job.channel ?? "tech", job.sponsor ?? null);
     return this.get(Number(lastInsertRowid))!;
   }
 
@@ -305,6 +343,19 @@ export class JobStore {
 
   setLook(id: number, look: string): void {
     this.#db.prepare("UPDATE jobs SET look = ? WHERE id = ?").run(look, id);
+  }
+
+  setSponsor(id: number, sponsor: string | null): void {
+    this.#db.prepare("UPDATE jobs SET sponsor = ? WHERE id = ?").run(sponsor, id);
+  }
+
+  setScript(id: number, state: ScriptState): void {
+    this.#db.prepare("UPDATE jobs SET script = ? WHERE id = ?").run(JSON.stringify(state), id);
+  }
+
+  /** Only before it's started. A look belongs to the channel it was picked for. */
+  setChannel(id: number, channel: string): boolean {
+    return this.#db.prepare("UPDATE jobs SET channel = ?, look = NULL, sponsor = NULL WHERE id = ? AND status = 'received'").run(channel, id).changes === 1;
   }
 
   setStatusMessage(id: number, messageId: number | null): void {
@@ -508,7 +559,7 @@ export class JobStore {
    * which have none, and not approved videos, which still have to be archived.
    */
   quiet(since: Date): Job[] {
-    const idle: JobStatus[] = ["received", "awaiting_transcript", "awaiting_review", "failed", "cancelled"];
+    const idle: JobStatus[] = ["received", "awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_review", "failed", "cancelled"];
     return this.#db
       .prepare(
         `SELECT * FROM jobs WHERE kind = 'video' AND approved IS NULL AND updated_at < ? AND status IN (${marks(idle)}) ORDER BY id`,

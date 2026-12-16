@@ -1,6 +1,7 @@
 import { copyFile, mkdir, rename, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, parse } from "node:path";
+import { filmPath } from "./channels.ts";
 import { deleteMedia } from "./cleanup.ts";
 import type { Job } from "./jobs.ts";
 import { fetchFiles } from "./nas.ts";
@@ -8,7 +9,7 @@ import { wordsPath } from "./transcript.ts";
 
 /** Puts an archived video's recordings back where they were before it was archived. The NAS keeps its copies. */
 export async function bringBack(repo: string, nasTypes: string[], job: Job): Promise<void> {
-  const voice = join(repo, "videos", job.slug, "voice");
+  const voice = join(repo, filmPath(job), "voice");
   const words = join(voice, "take.words.json");
   const ext = parse(job.voiceover_path).ext;
   try {

@@ -35,8 +35,8 @@ export function parseLessons(answer: string, known: string[]): Suggestion[] {
 }
 
 /** Adds a confirmed rule under its heading, or under a new one at the end. */
-export async function addPreference(repo: string, { section, rule }: Pick<Suggestion, "section" | "rule">): Promise<void> {
-  const path = join(repo, PREFERENCES);
+export async function addPreference(repo: string, { section, rule }: Pick<Suggestion, "section" | "rule">, file = PREFERENCES): Promise<void> {
+  const path = join(repo, file);
   const lines = (await readFile(path, "utf8")).trimEnd().split("\n");
   if (lines.includes(`- ${rule}`)) return;
   const start = lines.findIndex((line) => line.startsWith("## ") && plain(line) === plain(section));
@@ -74,13 +74,17 @@ function findRules(lines: string[]): (Rule & { from: number; to: number })[] {
   return rules;
 }
 
-export async function readRules(repo: string): Promise<Rule[]> {
-  return findRules((await readFile(join(repo, PREFERENCES), "utf8")).split("\n"));
+export async function readRules(repo: string, file = PREFERENCES): Promise<Rule[]> {
+  return findRules((await readFile(join(repo, file), "utf8")).split("\n"));
 }
 
+/** The rules of several files. Each knows which one it's in. A file that isn't there has none. */
+export const readRulesOf = async (repo: string, files: string[]): Promise<(Rule & { file: string })[]> =>
+  (await Promise.all(files.map(async (file) => (await readRules(repo, file).catch(() => [])).map((rule) => ({ ...rule, file }))))).flat();
+
 /** Removes a rule, and its heading if nothing is left under it. Returns the rule, or undefined if it's already gone. */
-export async function removeRule(repo: string, id: string): Promise<Rule | undefined> {
-  const path = join(repo, PREFERENCES);
+export async function removeRule(repo: string, id: string, file = PREFERENCES): Promise<Rule | undefined> {
+  const path = join(repo, file);
   const lines = (await readFile(path, "utf8")).trimEnd().split("\n");
   const rule = findRules(lines).find((r) => r.id === id);
   if (!rule) return undefined;

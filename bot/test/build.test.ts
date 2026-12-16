@@ -781,10 +781,10 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("DROP TABLE library; DROP TABLE chat; DROP TABLE asks; ALTER TABLE jobs DROP COLUMN archived_path; ALTER TABLE jobs DROP COLUMN archived_version; ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("DROP TABLE library; DROP TABLE chat; DROP TABLE asks; ALTER TABLE jobs DROP COLUMN channel; ALTER TABLE jobs DROP COLUMN script; ALTER TABLE jobs DROP COLUMN sponsor; ALTER TABLE jobs DROP COLUMN archived_path; ALTER TABLE jobs DROP COLUMN archived_version; ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
-  const { transcript_ok, expects, request, kind } = upgraded.get(1)!;
-  assert.deepEqual({ transcript_ok, expects, request, kind }, { transcript_ok: 0, expects: null, request: null, kind: "video" });
+  const { transcript_ok, expects, request, kind, channel } = upgraded.get(1)!;
+  assert.deepEqual({ transcript_ok, expects, request, kind, channel }, { transcript_ok: 0, expects: null, request: null, kind: "video", channel: "tech" });
   upgraded.close();
 });

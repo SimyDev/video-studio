@@ -1,5 +1,6 @@
 import type { Job, JobStatus, JobStore } from "./jobs.ts";
 import { NasError } from "./nas.ts";
+import { NeedsAnswer } from "./stats.ts";
 import type { Outbox, Step } from "./steps.ts";
 
 export interface RunnerEvents {
@@ -103,6 +104,13 @@ export class Runner {
           if (this.#store.transition(job.id, [status], "waiting_for_nas", message)) {
             this.#events.onChange(job.id);
             this.#events.onNasDown(job, error);
+          }
+          return;
+        }
+        if (error instanceof NeedsAnswer) {
+          if (this.#store.transition(job.id, [status], error.waitAs, message)) {
+            this.#events.onChange(job.id);
+            this.#events.onWaiting(this.#store.get(job.id)!);
           }
           return;
         }

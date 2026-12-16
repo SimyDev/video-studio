@@ -1,0 +1,609 @@
+{
+ "stats": {
+  "marlow_career": {
+   "value": [
+    180,
+    470,
+    880,
+    1400,
+    2010,
+    2650,
+    3350,
+    4095
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Ace Marlow, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Ace Marlow"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "marlow_total": {
+   "value": 4095,
+   "label": "Ace Marlow, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Ace Marlow",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "holt_career": {
+   "value": [
+    420,
+    880,
+    1320,
+    1750,
+    2140,
+    2490,
+    2790,
+    3030
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Dre Holt, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Dre Holt"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "holt_total": {
+   "value": 3030,
+   "label": "Dre Holt, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Dre Holt",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "vance_career": {
+   "value": [
+    390,
+    790,
+    1170,
+    1290,
+    1620,
+    1980,
+    2320,
+    2630
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Cole Vance, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Cole Vance"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "vance_total": {
+   "value": 2630,
+   "label": "Cole Vance, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Cole Vance",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "banks_career": {
+   "value": [
+    350,
+    710,
+    1080,
+    1460,
+    1830,
+    2190,
+    2520,
+    2820
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Theo Banks, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Theo Banks"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "banks_total": {
+   "value": 2820,
+   "label": "Theo Banks, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Theo Banks",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "okada_career": {
+   "value": [
+    0,
+    0,
+    260,
+    680,
+    1220,
+    1820,
+    2475,
+    3165
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Miles Okada, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Miles Okada"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "okada_total": {
+   "value": 3165,
+   "label": "Miles Okada, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Miles Okada",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "reyes_career": {
+   "value": [
+    300,
+    610,
+    940,
+    1230,
+    1510,
+    1770,
+    2040,
+    2290
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Jonah Reyes, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Jonah Reyes"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "reyes_total": {
+   "value": 2290,
+   "label": "Jonah Reyes, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Jonah Reyes",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "whitlock_career": {
+   "value": [
+    270,
+    550,
+    850,
+    1160,
+    1480,
+    1790,
+    2080,
+    2385
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Sam Whitlock, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Sam Whitlock"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "whitlock_total": {
+   "value": 2385,
+   "label": "Sam Whitlock, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Sam Whitlock",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "marlow_season": {
+   "value": [
+    180,
+    290,
+    410,
+    520,
+    610,
+    640,
+    700,
+    745
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Ace Marlow, points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Ace Marlow"
+    },
+    "x": "season",
+    "column": "season_points"
+   }
+  },
+  "marlow_points": {
+   "value": 28.4,
+   "label": "Ace Marlow, points per game",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Ace Marlow/points_per_game"
+   }
+  },
+  "marlow_rebounds": {
+   "value": 6.1,
+   "label": "Ace Marlow, rebounds per game",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Ace Marlow/rebounds_per_game"
+   }
+  },
+  "marlow_assists": {
+   "value": 7.8,
+   "label": "Ace Marlow, assists per game",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Ace Marlow/assists_per_game"
+   }
+  },
+  "marlow_shooting": {
+   "value": 49.2,
+   "label": "Ace Marlow, shooting percentage",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Ace Marlow/shooting_pct"
+   },
+   "suffix": "%"
+  },
+  "marlow_turnovers": {
+   "value": 3.4,
+   "label": "Ace Marlow, turnovers per game",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Ace Marlow/turnovers_per_game"
+   }
+  },
+  "okada_season": {
+   "value": [
+    0,
+    0,
+    260,
+    420,
+    540,
+    600,
+    655,
+    690
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Miles Okada, points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Miles Okada"
+    },
+    "x": "season",
+    "column": "season_points"
+   }
+  },
+  "okada_points": {
+   "value": 26.9,
+   "label": "Miles Okada, points per game",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Miles Okada/points_per_game"
+   }
+  },
+  "okada_rebounds": {
+   "value": 9.3,
+   "label": "Miles Okada, rebounds per game",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Miles Okada/rebounds_per_game"
+   }
+  },
+  "okada_assists": {
+   "value": 5.2,
+   "label": "Miles Okada, assists per game",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Miles Okada/assists_per_game"
+   }
+  },
+  "okada_shooting": {
+   "value": 51.6,
+   "label": "Miles Okada, shooting percentage",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Miles Okada/shooting_pct"
+   },
+   "suffix": "%"
+  },
+  "okada_turnovers": {
+   "value": 2.7,
+   "label": "Miles Okada, turnovers per game",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/players/Miles Okada/turnovers_per_game"
+   }
+  },
+  "north_final": {
+   "value": 118,
+   "label": "North City, final score",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/game/final/north"
+   }
+  },
+  "north_quarters": {
+   "value": [
+    31,
+    24,
+    29,
+    34
+   ],
+   "x": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4"
+   ],
+   "label": "North City, points by quarter",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/game/periods",
+    "x": "p",
+    "column": "north"
+   }
+  },
+  "bay_final": {
+   "value": 113,
+   "label": "Bay Harbor, final score",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/game/final/bay"
+   }
+  },
+  "bay_quarters": {
+   "value": [
+    28,
+    33,
+    22,
+    30
+   ],
+   "x": [
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4"
+   ],
+   "label": "Bay Harbor, points by quarter",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "season.json",
+   "at": {
+    "path": "/game/periods",
+    "x": "p",
+    "column": "bay"
+   }
+  },
+  "lead": {
+   "value": 930,
+   "label": "Marlow’s lead over Okada",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "calc": "marlow_total - okada_total"
+  }
+ },
+ "spoken": [
+  {
+   "said": "first",
+   "not_a_stat": "his place in the table, counted from the totals"
+  },
+  {
+   "said": "28.4",
+   "stat": "marlow_points"
+  },
+  {
+   "said": "7.8",
+   "stat": "marlow_assists"
+  },
+  {
+   "said": "6.1",
+   "stat": "marlow_rebounds"
+  },
+  {
+   "said": "745",
+   "stat": "marlow_season[2025]"
+  },
+  {
+   "said": "118",
+   "stat": "north_final"
+  },
+  {
+   "said": "113",
+   "stat": "bay_final"
+  },
+  {
+   "said": "930",
+   "stat": "lead"
+  }
+ ],
+ "missing": []
+}

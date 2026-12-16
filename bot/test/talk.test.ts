@@ -232,7 +232,8 @@ test("do it over: asks which one, then for a Do it, and reopens an archived vide
   assert.ok(existsSync(join(nas, today.slice(0, 7), slug, "final.mp4")), "the NAS keeps its copy");
   assert.equal(job(dash2).request, null);
 
-  // A second tap does nothing.
+  // A second tap does nothing. What the first one says has to have arrived before counting.
+  await until(() => messages().length === 8);
   const count = messages().length;
   await tap(ask, "Do it");
   assert.equal(calls.at(-1)!.body.text, "Already answered");
@@ -259,7 +260,7 @@ test("send: the final from the NAS with its post, the newest preview, or why not
   const post = await say("send me yesterday's video", { action: "send", from: daysAgo(1), to: daysAgo(1) });
   assert.match(files()[0]!, /final of pizza ovens/);
   assert.equal(post.text, "pizza ovens explained\n\nOvens are hot.\n\n#pizza");
-  assert.ok(!existsSync(join(media, ".sending", `${daysAgo(1)}_pizza-ovens.mp4`)), "the copy is cleaned up");
+  await until(() => !existsSync(join(media, ".sending", `${daysAgo(1)}_pizza-ovens.mp4`))); // the copy is cleaned up right after
 
   next = { action: "send", from: today, to: today };
   await bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, text: "send me the video we made today" } } as any);

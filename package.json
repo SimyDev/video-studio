@@ -10,7 +10,7 @@
     "bot:chat-id": "node --env-file=.env --import tsx bot/scripts/chat-id.ts",
     "bot:move-to-local": "node --env-file=.env --import tsx bot/scripts/move-to-local.ts",
     "typecheck": "tsc",
-    "test": "node --import tsx --test 'bot/test/*.test.ts' && .venv/bin/python bot/test/clean_test.py"
+    "test": "node --import tsx --test 'bot/test/*.test.ts' && .venv/bin/python bot/test/clean_test.py && .venv/bin/python bot/test/sports_test.py"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

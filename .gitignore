@@ -11,3 +11,8 @@ videos/*/out/
 videos/*/review/
 videos/*/film.gen.hpp
 videos/*/*.so
+
+# The same for the other channels, which are one folder deeper.
+videos/*/*/voice/
+videos/*/*/out/
+videos/*/*/review/

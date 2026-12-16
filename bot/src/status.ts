@@ -1,9 +1,12 @@
+import { channelOf } from "./channels.ts";
 import { type Job, type JobStatus, type JobStore, RUNNING, WAITING } from "./jobs.ts";
 import { slugify } from "./media.ts";
 import { formatDuration } from "./report.ts";
 
 const LABELS: Partial<Record<JobStatus, string>> = {
   aligning: "Cleaning up and transcribing",
+  checking_script: "Checking the script file",
+  checking_stats: "Checking the stats",
   building: "Building",
   rendering_preview: "Rendering preview",
   writing: "Writing the script",
@@ -12,6 +15,8 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   archiving: "Saving to the NAS",
   learning: "Looking for lessons",
   awaiting_transcript: "check the transcript",
+  awaiting_check: "confirm what the script wasn't sure about",
+  awaiting_stats: "answer a question about the stats",
   awaiting_review: "watch the preview",
   script_ready: "read the script",
 };
@@ -21,12 +26,15 @@ export const label = (status: JobStatus): string => LABELS[status] ?? status.rep
 const STEPS = {
   script: ["writing"],
   video: ["aligning", "building", "rendering_preview"],
+  with_stats: ["aligning", "checking_stats", "building", "rendering_preview"],
   approved: ["approved", "rendering_final", "archiving", "learning"],
 } satisfies Record<string, JobStatus[]>;
 
 /** The job's one status message, which gets edited as the job moves along. */
 export function statusText(job: Job): string {
-  const steps: JobStatus[] = STEPS[job.kind === "script" ? "script" : job.approved ? "approved" : "video"];
+  let steps: JobStatus[] = STEPS[job.kind === "script" ? "script" : job.approved ? "approved" : channelOf(job).stats ? "with_stats" : "video"];
+  // Only its first version is checked against the file.
+  if (job.script && !job.approved && !job.request && job.current_version <= 1) steps = steps.toSpliced(1, 0, "checking_script");
   const position = steps.indexOf(job.status);
   const making = job.request ? job.current_version + 1 : job.current_version;
   const heading = making > 1 ? `${job.slug} v${making}` : job.slug;
@@ -46,6 +54,10 @@ export function statusText(job: Job): string {
       return `${job.slug}\n\n🚫 Cancelled`;
     case "awaiting_transcript":
       return `${job.slug}\n\n📝 Waiting for you to check the transcript`;
+    case "awaiting_check":
+      return `${job.slug}\n\n❓ Waiting for you to confirm what the script wasn't sure about`;
+    case "awaiting_stats":
+      return `${job.slug}\n\n📊 Waiting for you to answer a question about the stats`;
     case "awaiting_review":
       return `${job.slug}\n\n👀 Preview v${job.current_version} is ready`;
     case "waiting_for_nas":

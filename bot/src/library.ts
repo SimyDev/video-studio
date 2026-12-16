@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_CHANNEL, filmPath } from "./channels.ts";
 import { dayOf, shortDay } from "./dates.ts";
 import { type Job, type JobStatus, type JobStore, takeOf } from "./jobs.ts";
 import { slugify } from "./media.ts";
@@ -29,8 +30,8 @@ const COLUMNS = ["title", "topic", "headline", "post", "transcript", "script", "
 /** How far along a video is, the way someone would say it. */
 export const STATES = {
   finished: ["archived"],
-  in_progress: ["queued", "aligning", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving", "learning", "waiting_for_nas"],
-  waiting_for_me: ["awaiting_transcript", "awaiting_review", "script_ready"],
+  in_progress: ["queued", "aligning", "checking_script", "checking_stats", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving", "learning", "waiting_for_nas"],
+  waiting_for_me: ["awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_review", "script_ready"],
   saved: ["received"],
   failed: ["failed"],
   cancelled: ["cancelled", "abandoned"],
@@ -96,7 +97,7 @@ export class Library {
     if (!job) return;
     const read = (path: string) => readFile(join(this.#repo, path), "utf8").catch(() => null);
     const isScript = job.kind === "script";
-    const post = isScript ? null : await read(`videos/${job.slug}/post.md`);
+    const post = isScript ? null : await read(`${filmPath(job)}/post.md`);
     const script = isScript ? await read(scriptPath(job)) : null;
     const transcript = isScript ? "" : await readWords(takeOf(job)).then(transcriptText, () => null);
     const feedback = this.#store.versions(id).map((version) => version.feedback_text ?? "").filter(Boolean).join("\n");
@@ -212,6 +213,7 @@ export class Library {
     return [
       `${nameOf(job)} (${job.slug})`,
       `kind: ${job.kind}`,
+      job.channel === DEFAULT_CHANNEL ? "" : `channel: ${job.channel}`,
       `topic as I sent it: ${job.title}`,
       `status: ${label(job.status)}`,
       `sent on: ${dayOf(job.created_at)}`,
