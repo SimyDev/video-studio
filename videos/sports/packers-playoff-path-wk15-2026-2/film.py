@@ -1,30 +1,29 @@
-"""Packers playoff chase. The review cut switches designs at the two steps."""
-import os
-import numpy as np
-from kit import Shot
+"""A pass hanging in the air. All the cuts and changes of emphasis follow the take."""
+from kit import Shot, COLORS
 from voice import Voice, RATE, decode
-from editions import Board
+from stats import stat
+import numpy as np
 
 TITLE = 'How the Packers Can Still Make the Playoffs'
 SIZE, FPS, SUPERSAMPLE = (1080, 1920), 30, 4 / 3
 STYLES = ['sports-data']
 SPONSOR = None
 NOT_STATS = {}
-EDITION = os.environ.get('PACKERS_EDITION', 'sampler')
-MUSIC = .37
+# One ink for the graphics and the active caption word, local to this film.
+COLORS['accent'] = '#FF427E'
+from reception import Poster, ComparisonBars, PINK, PAPER
 
-
-class WholeRecording(Voice):
-    """Use word alignment for pictures only. Keep the take continuous across cuts."""
+class FullTake(Voice):
+    """Keep the original timeline across visual edits, including both ends of the WAV."""
     def track(self):
-        samples = decode(self._file('take'))
-        return np.pad(samples, (0, int(self.duration * RATE) - len(samples)))
+        audio = decode(self.folder / 'take.wav')
+        return np.pad(audio, (0, int(RATE * self.duration) - len(audio)))
 
-
-V = WholeRecording([
-    ('hook', "The Packers are out of the playoffs right now, but they're not dead, not yet."),
-    ('club', 'Green Bay is 6-7, 9th in the NFC.'),
-    ('cutoff', 'The last playoff spot belongs to Seattle, the defending Super Bowl champs at 8-5. Just one game ahead, and then you got the Rams, also 6-7,'),
+V = FullTake([
+    ('reach', "The Packers are out of the playoffs right now, but they're not dead, not yet."),
+    ('team', 'Green Bay is 6-7, 9th in the NFC.'),
+    ('seeds', 'The last playoff spot belongs to Seattle, the defending Super Bowl champs at 8-5. Just one game ahead,'),
+    ('rams', 'and then you got the Rams, also 6-7,'),
     ('final', 'and back in November, they beat Green Bay 26-13.'),
     ('tie', 'So in a two-way tie, LA comes out on top,'),
     ('path', "but here's the path. Step 1, win out. That's four games."),
@@ -35,55 +34,66 @@ V = WholeRecording([
     ('home', 'The good news? Three of those four are at Lambeau Field, baby.'),
     ('help', 'Get help. Now we got step two to getting to the playoffs. First of all, they need help.'),
     ('twist', "And here's the twist. The Seattle Seahawks and the Rams play each other twice in the last three weeks."),
-    ('duel', 'Somebody has to lose.'),
-    ('projection', 'If Green Bay runs the table, they finish 11-6,'),
-    ('chase', 'and every Seattle loss and Rams loss is basically a Packers win.'),
-    ('pressure', "We've got four games, zero room for error,"),
-    ('christmas', 'and Christmas in Chicago might decide all of it.'),
-    ('pick', 'Can they do it? Drop your prediction.'),
+    ('match', 'Somebody has to lose.'),
+    ('sweep', 'If Green Bay runs the table, they finish 11-6,'),
+    ('race', 'and every Seattle loss and Rams loss is basically a Packers win.'),
+    ('left', "We've got four games, zero room for error,"),
+    ('holiday', 'and Christmas in Chicago might decide all of it.'),
+    ('predict', 'Can they do it? Drop your prediction.'),
 ])
 VOICE, DURATION = V, V.duration
 S, W = V.start, V.said
+OPPONENTS = [('miami','Miami'), ('chicago','Bears'), ('houston','Houston'), ('detroit','Detroit')]
+SHOTS = []
+for name, words in V.script:
+    # Continuous table through the four cues, with no camera reset at row boundaries.
+    if name in ('chicago','houston','detroit'):
+        continue
+    parts = [Poster(V)]
+    if name == 'tie':
+        parts.append(ComparisonBars('Rams', 'Packers',
+                      [(label, stat('lar_'+key), stat('gb_'+key))
+                       for label, key in [('Wins','wins'),('Losses','losses')]],
+                      colors=(PAPER, PINK), times=[W(name,'So'), W(name,'two-way')],
+                      box=(94,490,926,1010)))
+    SHOTS.append(Shot(name, S(name), tuple(parts)))
 
-
-def edition(name):
-    if EDITION != 'sampler':
-        return EDITION
-    if S(name) < S('path'):
-        return 'lights'
-    if S(name) < S('help'):
-        return 'tickets'
-    return 'orbit'
-
-
-SHOTS = [Shot(n, S(n), (Board(edition(n), V),)) for n, _ in V.script]
+MUSIC = .43
 SFX = [
-    ('whoosh', W('hook','Packers'), dict(dur=.55, gain=.042)),
-    ('tap', W('hook','yet'), dict(gain=.08,pitch=160)),
-    ('pop', W('club','9th'), dict(gain=.044,pitch=340)),
-    ('slide', W('cutoff','spot'), dict(gain=.04)),
-    ('click', W('cutoff','one'), dict(gain=.055,pitch=460)),
-    ('tap', W('cutoff','Rams'), dict(gain=.068,pitch=220)),
-    ('tap', W('final','26-13'), dict(gain=.095,pitch=130)),
-    ('click', W('tie','LA'), dict(gain=.06,pitch=350)),
-    ('whoosh', W('path','path'), dict(dur=.6,gain=.05)),
-    ('step', W('path','win'), dict(gain=.096)),
-    *[('tap', W(n,w),dict(gain=.085,pitch=p)) for n,w,p in (
-        ('miami','Miami',200),('chicago','Bears',250),('houston','Houston',300),('detroit','Detroit',350))],
-    ('chime', W('chicago','Christmas'),dict(gain=.03,pitch=660)),
-    ('slide', W('home','Three'),dict(gain=.05)),
-    ('chime', W('home','Lambeau'),dict(gain=.034,pitch=440)),
-    ('hum', S('help'),dict(gain=.032,dur=W('help','two')-S('help'))),
-    ('tap', W('help','two'),dict(gain=.075,pitch=150)),
-    ('whoosh', W('twist','twist'),dict(gain=.046,dur=.6)),
-    ('click', W('twist','Seattle'),dict(gain=.06,pitch=370,pan=-.28)),
-    ('click', W('twist','Rams'),dict(gain=.06,pitch=490,pan=.28)),
-    ('pop', W('twist','twice'),dict(gain=.046,pitch=290)),
-    ('slide', W('projection','runs'),dict(gain=.041,dur=.82)),
-    ('chime', W('projection','11-6'),dict(gain=.034,pitch=440)),
-    *[('tap', W('chase',w),dict(gain=.06,pitch=p)) for w,p in [('Seattle',250),('Rams',300),('Packers',390)]],
-    ('tap', W('pressure','zero'),dict(gain=.09,pitch=110)),
-    ('chime', W('christmas','Christmas'),dict(gain=.03,pitch=660)),
-    ('pop', W('pick','Drop'),dict(gain=.054,pitch=320)),
+    ('whoosh', W('reach','Packers'), dict(dur=.51, gain=.066, pan=.2)),
+    ('tap', W('reach','out'), dict(pitch=128, gain=.09)),
+    ('slide', W('reach','but'), dict(dur=.54, gain=.05)),
+    ('step', W('team','Green'), dict(gain=.075)),
+    ('tap', W('team','6-7'), dict(pitch=207, gain=.063)),
+    ('tap', W('team','9th'), dict(pitch=278, gain=.056)),
+    ('scribble', W('seeds','last'), dict(dur=.4, gain=.04)),
+    ('click', W('seeds','Seattle'), dict(pitch=350,gain=.05)),
+    ('tap', W('seeds','one'), dict(pitch=170, gain=.06)),
+    ('step', W('rams','Rams'), dict(gain=.07)),
+    ('slide', W('final','November'), dict(dur=.5, gain=.06)),
+    ('tap', W('final','26-13'), dict(pitch=122,gain=.12)),
+    ('click', W('tie','LA'), dict(pitch=330, gain=.064)),
+    ('whoosh', W('path','path'), dict(dur=.63,gain=.075)),
+    ('step', W('path','Step'), dict(gain=.095)),
+    ('tap', W('path','win'), dict(pitch=150,gain=.09)),
+    *[('tap', W(n,w),dict(pitch=195+i*40,gain=.078)) for i,(n,w) in enumerate(OPPONENTS)],
+    ('chime', W('chicago','Christmas'),dict(gain=.028,pitch=784)),
+    ('whoosh', W('home','good'),dict(dur=.5,gain=.05)),
+    ('pop', W('home','Three'),dict(pitch=230,gain=.07)),
+    ('tap', W('home','Lambeau'),dict(pitch=200,gain=.075)),
+    ('step', W('help','Get'),dict(gain=.09)),
+    ('click', W('help','two'),dict(pitch=306,gain=.055)),
+    ('slide', W('twist','twist'),dict(dur=.37,gain=.062)),
+    ('tap', W('twist','Seattle'),dict(pitch=180,gain=.07,pan=-.4)),
+    ('tap', W('twist','Rams'),dict(pitch=237,gain=.07,pan=.4)),
+    ('click', W('twist','twice'),dict(pitch=375,gain=.06)),
+    ('step', W('match','Somebody'),dict(gain=.075)),
+    ('scribble', W('sweep','runs'),dict(dur=1.2,gain=.038)),
+    ('chime', W('sweep','11-6'),dict(gain=.033,pitch=523)),
+    *[('click', W('race',k),dict(gain=.055,pitch=p)) for k,p in [('Seattle',250),('Rams',300),('Packers',375)]],
+    ('tap', W('left','four'),dict(pitch=131,gain=.095)),
+    ('chime', W('holiday','Christmas'),dict(gain=.034,pitch=784)),
+    ('whoosh', W('predict','Can'),dict(dur=.63,gain=.074)),
+    ('tap', W('predict','Drop'),dict(pitch=154,gain=.075)),
 ]
-FINALE = W('pick','prediction')
+FINALE = W('predict','prediction')

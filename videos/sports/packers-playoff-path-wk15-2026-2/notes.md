@@ -54,3 +54,29 @@ All 16 rows run in order as 19 shots. The house comparison bars are used for the
 I checked the stills, cuts, safe zones and motion strips. I moved the stands clear of the scores, moved the starting record above the projection, reduced the Detroit ticket travel, gave its record longer to read and kept the orbiting balls clear of the headline. I reopened the final sheets, including 13 strips, all three sets of alternate stills and the comparison sheet. The kit passed for all three options and the combined draft with no stillness notes. The bot handles the video render.
 
 The house could reuse the seeded standings with a cutoff and the schedule with word-timed reveals. A continuous narration option would also preserve pre-edited recordings across shot changes.
+
+### v3 · 2026-12-16
+
+Started again from `videos/sports/_house` after the request for a new visual direction. A pass hangs just outside a glove on the opening question. The hands come together on “get help” and the ball lands between them on the viewer's prediction. One sports poster design carries through the whole film. The palette is hot pink, paper white and almost black. Halftone ink, slanted bars and cut shapes carry the motion. A jersey holds the team record, each schedule row changes the landscape above it and the football becomes a Christmas ornament in Chicago.
+
+The local Canvas code in `press.py` and `reception.py` provides the art, cards and charts. The sports house supplies the typography, caption layout and timing, two-team comparison, automatic source lines, music and checks. The caption highlight follows the local accent. No host, sponsor, team marks or end card.
+
+**Scene decisions**
+
+All 16 rows appear in order across 17 shots. The numbers come from the existing stats file, with no edits. Stats verification was switched off.
+
+- Rows 1–3 show the Packers in ninth, one game behind Seattle. “One spot out” would put them eighth. The standings highlight Seattle and then shift to the Rams. The voice and captions say 6–7 for Green Bay at 0:04 and the Rams at 0:14. Both records display as 7–6. The spoken one-game gap and 11–6 projection follow the graphic records.
+- Rows 4–5 show the November final and tied records. The supplied data give one Rams head-to-head win. No separate Packers head-to-head zero is available, so the comparison labels LA's win.
+- Rows 6–11 give the first step and build one continuous table on Miami, the Bears, Houston and Detroit. Their records, venues and Christmas appear in the table. The allowed sources and voice omit Green Bay's individual week numbers. Opponents identify the weeks here and in the projection. The home count comes up over moving pennants.
+- Rows 12–13 split the call for help from the Seattle–LA schedule. A scoreless Week 16 matchup allows for a tie. Rows 14–15 draw the dashed win-out scenario using the supplied start and finish, then compare current wins on a common scale. A rival loss can help without giving Green Bay an actual win. The supplied numbers establish neither that winning out is essential nor that it guarantees a berth.
+- Row 16 gives the games left, Christmas and the prediction their own beats.
+
+The [Green Bay schedule](https://www.packers.com/schedule/2026/) supports the November result, venues and Christmas game. The [Seattle announcement](https://www.seahawks.com/news/seahawks-2026-schedule-announced-highlighted-by-christmas-night-game) supports the defending champion label and the two Rams matchups. The [NFL tiebreaking procedures](https://www.nfl.com/standings/tie-breaking-procedures) support LA's two-club advantage. The [regular season overtime rule](https://media.nfl.com/content/dam/communications/Official%20Playing%20Rules/2025%20Official%20Playing%20Rules.pdf#page=72) explains why “somebody has to lose” needs a qualification. No web numbers were added.
+
+**Checks**
+
+All 202 words and times match the confirmed file exactly. The local FullTake track preserves all 3,098,400 decoded samples of the 64.55-second recording in sequence without cuts or per-shot fades. The mix measured −14.2 LUFS. Total duration is 65.71 seconds at 1080 × 1920 and 30 fps.
+
+Reviewed the stills, cuts, safe zones and 12 motion strips. Removed premature zeroes, gave the opening football more clearance, emphasized the spoken records and trimmed stray sleeve and flagpole ends around the lower text. Rechecked the revised images. The kit passed with no stillness notes. The bot handles the draft render.
+
+The house could adopt the schedule with word-timed row reveals and a continuous take option to preserve pre-edited audio.

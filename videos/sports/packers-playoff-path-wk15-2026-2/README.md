@@ -1,22 +1,11 @@
 # How the Packers Can Still Make the Playoffs
 
-The default draft shows three designs in a single uninterrupted take. Compare the same four frames in [the contact sheet](review/options.jpg). Each column is also available for the full film.
+Version 3 follows a pass from the opening question to the viewer's prediction. Hot pink and white on a dark ground tie the illustrations and statistics together. The film runs 65.71 seconds at 1080 × 1920, 30 fps.
 
-| Design | Where it appears in the draft | Full film setting |
-| --- | --- | --- |
-| Lights | Opening through the LA tiebreaker | `PACKERS_EDITION=lights` |
-| Tickets | From “but here's the path” through Lambeau | `PACKERS_EDITION=tickets` |
-| Orbit | From “Get help” through the prediction | `PACKERS_EDITION=orbit` |
+- `film.py` holds the confirmed words, full recording, shot list, caption accent and sound cues.
+- `press.py` draws the gloves, football, jersey, halftones and city illustrations with the sports house Canvas.
+- `reception.py` lays out the 17 shots. The schedule runs through four narration entries without a cut. The house ComparisonBars shows the tied records and the house SourceTag credits the stats.
+- `notes.md` records the plan and the differences between the unchecked numbers and the recording.
+- `review/` contains the stills, cuts, safe zones and motion strips.
 
-Run from this folder. Omit the environment variable to use the combined draft.
-
-```sh
-../../../.venv/bin/python kit.py
-PACKERS_EDITION=tickets ../../../.venv/bin/python review.py stills
-```
-
-The house format is sports-data. The three choices share the narration, captions, statistics, timing, sound and cut order. The film uses the original house checks. The stats check was off for v2. See [notes.md](notes.md) for the two mismatched records.
-
-- `film.py` contains the exact script, word cues, continuous audio track and design selection.
-- `editions.py` draws the charts and places the illustrations.
-- `venues.py` draws the stadium, tickets, orbital paths, football gear and Chicago skyline with Canvas.
+Run `../../../.venv/bin/python kit.py` from this directory. The bot renders the draft.
