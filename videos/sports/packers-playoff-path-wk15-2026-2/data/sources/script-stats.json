@@ -1,0 +1,140 @@
+{
+ "gb_wins": {
+  "value": 7,
+  "label": "Packers wins, regular season",
+  "source": "CBS Sports NFL Playoff Picture",
+  "as_of": "2026-12-16"
+ },
+ "gb_losses": {
+  "value": 6,
+  "label": "Packers losses, regular season",
+  "source": "CBS Sports NFL Playoff Picture",
+  "as_of": "2026-12-16"
+ },
+ "gb_nfc_rank": {
+  "value": 9,
+  "label": "Packers NFC seed position",
+  "source": "CBS Sports NFL Playoff Picture",
+  "as_of": "2026-12-16"
+ },
+ "sea_wins": {
+  "value": 8,
+  "label": "Seahawks wins (NFC No. 7)",
+  "source": "CBS Sports NFL Playoff Picture",
+  "as_of": "2026-12-16"
+ },
+ "sea_losses": {
+  "value": 5,
+  "label": "Seahawks losses",
+  "source": "CBS Sports NFL Playoff Picture",
+  "as_of": "2026-12-16"
+ },
+ "lar_wins": {
+  "value": 7,
+  "label": "Rams wins (NFC No. 8)",
+  "source": "CBS Sports NFL Playoff Picture",
+  "as_of": "2026-12-16"
+ },
+ "lar_losses": {
+  "value": 6,
+  "label": "Rams losses",
+  "source": "CBS Sports NFL Playoff Picture",
+  "as_of": "2026-12-16"
+ },
+ "lar_gb_h2h_wins": {
+  "value": 1,
+  "label": "Rams head-to-head wins vs GB",
+  "source": "Bleacher Report",
+  "as_of": "2026-11-25"
+ },
+ "lar_score_vs_gb": {
+  "value": 26,
+  "label": "Rams points vs GB, Week 12 (Nov 25)",
+  "source": "Bleacher Report",
+  "as_of": "2026-11-25"
+ },
+ "gb_score_vs_lar": {
+  "value": 13,
+  "label": "Packers points vs LAR, Week 12 (Nov 25)",
+  "source": "Bleacher Report",
+  "as_of": "2026-11-25"
+ },
+ "mia_wins": {
+  "value": 1,
+  "label": "Dolphins wins",
+  "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+  "as_of": "2026-12-16"
+ },
+ "mia_losses": {
+  "value": 12,
+  "label": "Dolphins losses",
+  "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+  "as_of": "2026-12-16"
+ },
+ "chi_wins": {
+  "value": 11,
+  "label": "Bears wins",
+  "source": "NFL standings feed (SportRadar)",
+  "as_of": "2026-12-16"
+ },
+ "chi_losses": {
+  "value": 2,
+  "label": "Bears losses",
+  "source": "NFL standings feed (SportRadar)",
+  "as_of": "2026-12-16"
+ },
+ "hou_wins": {
+  "value": 5,
+  "label": "Texans wins",
+  "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+  "as_of": "2026-12-16"
+ },
+ "hou_losses": {
+  "value": 8,
+  "label": "Texans losses",
+  "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+  "as_of": "2026-12-16"
+ },
+ "det_wins": {
+  "value": 10,
+  "label": "Lions wins",
+  "source": "NFL standings feed (SportRadar)",
+  "as_of": "2026-12-16"
+ },
+ "det_losses": {
+  "value": 3,
+  "label": "Lions losses",
+  "source": "NFL standings feed (SportRadar)",
+  "as_of": "2026-12-16"
+ },
+ "gb_games_left": {
+  "value": 4,
+  "label": "Packers games left (MIA, @CHI, HOU, DET)",
+  "source": "Lombardi Ave",
+  "as_of": "2026-12-16"
+ },
+ "gb_home_games_left": {
+  "value": 3,
+  "label": "Packers home games left (MIA, HOU, DET)",
+  "source": "Lombardi Ave",
+  "as_of": "2026-12-16"
+ },
+ "sea_lar_games_left": {
+  "value": 2,
+  "label": "Seahawks vs Rams games left (Wk 16, Wk 18)",
+  "source": "Yahoo Sports",
+  "as_of": "2026-12-16"
+ },
+ "gb_max_wins": {
+  "value": 11,
+  "label": "Packers wins if they win out (derived: 7 + 4)",
+  "source": "Derived from gb_wins + gb_games_left",
+  "as_of": "2026-12-16"
+ },
+ "gb_max_losses": {
+  "value": 6,
+  "label": "Packers losses if they win out (derived)",
+  "source": "Derived from gb_losses",
+  "as_of": "2026-12-16"
+ }
+}
