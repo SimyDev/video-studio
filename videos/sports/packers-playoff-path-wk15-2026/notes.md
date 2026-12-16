@@ -4,6 +4,31 @@
 
 ## Versions
 
+### v3, 2026-12-16
+Started over with no reason given and no caption. 16 shots, 66.4 s, all of the recording used. The stats check was off.
+
+**Different from v1 and v2**
+- Back on the channel's dark background (v2 was light), with no theme changes in `film.py`.
+- One picture runs through the film: the playoff line, a dashed line that moves, with IN above it and OUT under it. The Packers' 9th place sits far under it in the hook. The line is under the last spot in the standings and is "on top" in the tiebreaker. In "get help", Seattle and the Rams are above it and Green Bay is under it.
+- The four games left are four tiles. They come back for "win out", "3 of 4 at home" and "zero room for error".
+- New pictures. The record is a ring of 13 dots, one per game, with 7 lit. The Rams game is a lit-up scoreboard. The schedule is four rows, and the one being talked about opens up with home or away, Christmas and the opponent's win rate. "Twice in the last three weeks" is a three-week calendar. "Somebody has to lose" is an L that swings between the two teams. The win-out line is a dashed climb, one game at a time. Christmas in Chicago has snow. The ending is a YES/NO poll.
+- Uses `ComparisonBars` from the house film for the tie. Everything else is in `line.py`.
+
+**Voice and screen differ.** The voice and captions say "6-7" for Green Bay at 0:04 and for the Rams at 0:13. `stats.json` has 7-6 for both, so 7-6 is on screen.
+
+**Left the scene list**
+- Row 1: "1 spot out" is "Only 1 game back". 9th is two places below the last spot.
+- Row 4: "November · Final" instead of "Week 12", because the voice says November and no source file names the week.
+- Row 5: wins and losses as `ComparisonBars`. The head-to-head is "1 head-to-head win" for the Rams, who rise over the line. It isn't shown as 1-0, because there is no stat for the 0.
+- Rows 7 to 10 are one shot (`games`) whose rows open in turn. Row 12 is two shots (`help`, `twist`). Row 16 is three shots (`left`, `christmas`, `ask`).
+- Row 13: "Week 16" comes from `closing_weeks_first`.
+- Row 14: there are no weekly numbers, so the "line chart" is a dashed climb from 7-6 now to 11-6, one point per game left.
+- Row 15 compares three teams, so it uses bars of its own instead of `ComparisonBars`.
+
+**Not backed up by a source file:** Christmas in Chicago, Seattle as defending champions, the Rams game being in November (all from the voiceover and the scene list), and "Week 17" between the two Seahawks-Rams games. "Like a win" and "It could decide it all" are the voiceover's opinion. Nothing was looked up online. No change to `data/stats.json`.
+
+**For the house film, if wanted:** a cut-line component (`cutline` and `Ladder` in `line.py`), and `Gauntlet`, a ranking whose rows open one at a time.
+
 ### v2, 2026-12-16
 Started over. Asked for: a light theme, because v1 wasn't liked enough to fix. 16 shots, 66.4 s, all of the recording used. The stats check was off.
 
