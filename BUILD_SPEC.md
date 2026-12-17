@@ -83,6 +83,8 @@ One bot and one flow, with a file per channel in `channels/`. **tech** is the de
 - **Two kits (sports):** `classic` is the first kit, `videos/sports/_house`: flat pictures and charts, drawn by Python. `hyper` is `videos/sports/_house-hyper`: films drawn in a
   browser (HyperFrames, in `hyper/`), as one world with light, texture and a moving camera. `/kit` switches for new videos and redos (setting `kit:sports`; `"kit"` in
   `channels/sports.json` until I've chosen). **Going back has to stay easy:** a film keeps the kit it was made with, the classic kit stays complete, and it works without `hyper/`.
+  - Claude only: Codex's sandbox blocks what a browser needs to start, so Codex videos and `#compare` use classic. For Claude the bot looks up the browser itself and
+    passes its path on (`browserEnv` in `engine.ts`), because HyperFrames can't check it inside the sandbox. The browser and `hyper/` are read-only there.
   - A film or look with a `world.js` is hyper, and any other classic. The script names are the same in both, so the bot's steps are too. Code: `bot/src/kits.ts`, `hyper/stage.mjs`.
   - Every promise about stats, safe area, captions and sponsors holds in both. `bot/test/hyper_test.py` tries to get around them.
 - **Sponsor (sports):** `sponsor: <name>` in the caption or in feedback, `sponsor: off` to remove it. Off by default. Names and the

@@ -88,6 +88,7 @@ Sports explained with data, for a separate account. Its settings are in `channel
 - The owner chooses with `/kit` in the bot, for new videos and redos. Your prompt names the house film. Without the bot, `"kit"` in `channels/sports.json` is the one to use.
 - **hyper** (`videos/sports/_house-hyper`): films drawn in a browser by `world.js`, as one world with light, texture and a moving camera. Its `README.md` has every call. Where this file names `_house`, `Canvas`, `draw.py`, `texture.py`, `charts.py` or `still.py`, hyper has its own: `k.text`, `k.layer`, `k.canvas`, `k.pass`, `k.finish`, and `world.js` in a look's folder too.
 - **classic** (`videos/sports/_house`): films drawn by Python, as the rest of this part describes.
+- Codex can't start a browser in its sandbox, so its videos and both videos of a `#compare` are classic.
 - **A film stays in the kit it was made with.** One with a `world.js` is hyper. Never move a film to the other kit for a change, only for a redo.
 - Every rule below counts for both: stats, the owner's words, the safe area, the sponsor, looks, and the checks of `kit.py`.
 

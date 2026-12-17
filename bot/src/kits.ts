@@ -33,6 +33,8 @@ export function nextKit(store: JobStore, repo: string, job: Job): Kit | null {
   const of = channelOf(job);
   const chosen = chosenKit(store, of);
   if (!chosen) return null;
+  // Codex's sandbox doesn't let a browser start, so its films are classic, and so are both films of a #compare.
+  const usual = job.engine === "codex" || job.compare ? "classic" : chosen;
   const film = join(repo, filmPath(job));
   const request = requestOf(job);
   if (request?.kind === "change" || (!request && existsSync(join(film, "film.py")))) return kitIn(film);
@@ -40,5 +42,5 @@ export function nextKit(store: JobStore, repo: string, job: Job): Kit | null {
   const looks = picksLook(job, repo) ? currentLooks(job) : null;
   if (looks && looks.looks.length > 0) return kitIn(join(film, looks.folder, "a"));
   const style = request ? askedStyle(repo, request.text).style?.name : job.style;
-  return style ? kitIn(join(repo, STYLES, style, "files")) : chosen;
+  return style ? kitIn(join(repo, STYLES, style, "files")) : usual;
 }

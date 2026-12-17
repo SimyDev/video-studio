@@ -395,6 +395,8 @@ export function createSteps(
       const own = from.style !== null;
       const picked = picksLook(job, repo) ? currentLooks(job) : null;
       const house = houseOf(job); // now, because the folder is different once the film is in it
+      // Only a saved style can bring it here. Codex would build without ever seeing a picture of it.
+      if (byCodex && own && nextKit(store, repo, job) === "hyper") throw new Error("this style is made with the hyper kit, and Codex can't draw with that. Send the recording again without #astra, or with another style");
       const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
       const unchecked = own && store.setting(withoutCheck(job)) === "1";
       if (unchecked) await markUnchecked(repo, job, true); // it has to be there before the AI starts, to be read-only

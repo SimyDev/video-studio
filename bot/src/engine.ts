@@ -119,6 +119,7 @@ export function sandboxed(repo: string, command: string, args: string[], readOnl
   const houses = channels().map(({ films }) => join(repo, films)).filter(existsSync)
     .flatMap((films) => readdirSync(films).filter((name) => name.startsWith("_house")).map((name) => join(films, name)));
   houses.push(...[STYLES, "hyper", ...readOnly].map((path) => join(repo, path)).filter(existsSync));
+  houses.push(...[join(homedir(), ".cache/hyperframes")].filter(existsSync));
   const secrets = join(repo, ".env");
   const hidden = existsSync(secrets) ? ["--ro-bind", "/dev/null", secrets] : [];
   for (const name of [".ssh", "video-data"]) {
@@ -135,6 +136,26 @@ export function builderEnv(): NodeJS.ProcessEnv {
     if (/^(CLAUDE|ANTHROPIC|CODEX|OPENAI|BOT_TOKEN|ALLOWED_CHAT_ID|TELEGRAM_|NAS_)|_API_KEY$/.test(name)) delete env[name];
   }
   return { ...env, PYTHONDONTWRITEBYTECODE: "1" };
+}
+
+/**
+ * The browser that draws the hyper kit's films, or nothing without that kit. HyperFrames makes sure that no other account
+ * could have changed it, which can't be done inside a sandbox: there, all of the system's folders seem to be someone
+ * else's. So it's done here, and the AI gets the path, to a folder it can't change.
+ */
+export async function browserEnv(repo: string, signal: AbortSignal): Promise<NodeJS.ProcessEnv> {
+  const tool = join(repo, "hyper/node_modules/.bin/hyperframes");
+  if (process.env.HYPER_BROWSER || !existsSync(tool)) return {};
+  let path = "";
+  await runCommand(tool, ["browser", "path"], {
+    env: { ...builderEnv(), HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1" },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+    onLine: (line) => { if (line.startsWith("/")) path = line.trim(); },
+  }).catch((error) => {
+    signal.throwIfAborted();
+    log(`  The hyper kit has no browser: ${error instanceof Error ? error.message : error}`);
+  });
+  return path ? { HYPER_BROWSER: path } : {};
 }
 
 export function claudeEnv(): NodeJS.ProcessEnv {
@@ -188,11 +209,12 @@ export class ClaudeEngine implements Engine {
     };
     let failure: unknown;
     try {
+      const browser = run.access === "film" ? await browserEnv(this.#repo, run.signal) : {};
       const [command, args] = sandboxed(this.#repo, this.#command, claudeArgs(this.#repo, run), run.readOnly);
       await runCommand(command, args, {
         // In the repo it would read CLAUDE.md first, which is about building videos.
         cwd: run.form ? "/" : this.#repo,
-        env: claudeEnv(),
+        env: { ...claudeEnv(), ...browser },
         signal: AbortSignal.any([run.signal, limit]),
         // Claude Code stops its own commands when it's asked to end.
         graceMs: 10_000,

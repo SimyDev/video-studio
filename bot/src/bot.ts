@@ -741,7 +741,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   async function switchKit(ctx: Context, to: Kit): Promise<void> {
     chooseKit(store, channel("sports"), to);
-    await ctx.reply(`From now on I make new sports videos and redos with the ${to} kit. Videos that are already made keep theirs, also when you ask for changes. Looks that are waiting for your pick stay in the kit they were drawn in: "4 new ones" draws them in this one.`);
+    await ctx.reply(`From now on I make new sports videos and redos with the ${to} kit. Videos that are already made keep theirs, also when you ask for changes. Looks that are waiting for your pick stay in the kit they were drawn in: "4 new ones" draws them in this one.${to === "hyper" ? " Videos that Codex builds, also with #compare, stay classic: it can't draw with this kit." : ""}`);
   }
 
   bot.callbackQuery(/^kit:(hyper|classic)$/, async (ctx) => {

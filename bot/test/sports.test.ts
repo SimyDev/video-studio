@@ -705,6 +705,9 @@ test("/kit decides for new videos and redos, and a film that's there keeps the k
     assert.equal(houseIn(of, kit(fresh)), "videos/sports/_house-hyper");
     assert.equal(nextKit(store, repo, make({ channel: "tech" })), null);
 
+    // Codex can't start the browser, so it never gets a hyper film.
+    for (const by of [{ engine: "codex" }, { compare: JSON.stringify({ model: null }) }]) assert.equal(kit(make(by)), "classic");
+
     // Looks that wait for a pick are code for one kit, whatever the setting says by then. Four new ones follow the setting.
     const look = { letter: "A", name: "a", idea: "b" };
     put(join(film(fresh), "looks/v1-1/a/still.py"), "");
