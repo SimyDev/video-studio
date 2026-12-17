@@ -76,7 +76,7 @@ if 'Prepare the stats' in p or 'The check found' in p:
     (here / 'locked').write_text(locked(film / 'data/sources/index.json'))
 elif 'Make four stills' in p or 'The bot drew the four stills' in p:
     found = re.search(r'looks.py (videos/sports/\\S+/looks/\\S+?)\x60', p); folder = pathlib.Path(found[1] if found else (here / 'folder').read_text()); (here / 'folder').write_text(str(folder))
-    (here / 'locked').write_text('\\n'.join(locked(x) for x in (folder.parents[1] / 'data/stats.json', pathlib.Path('videos/sports/_house/looks.py'))))
+    (here / 'locked').write_text('\\n'.join(locked(x) for x in (folder.parents[1] / 'data/stats.json', pathlib.Path('videos/sports/_house/looks.py'), pathlib.Path('hyper/stage.mjs'))))
     wrong = (here / 'wrong').exists() and found
     fonts = ['Graduate.ttf', 'Graduate.ttf' if wrong else 'Ultra.ttf', 'Bungee.ttf', 'Limelight.ttf']; spots = [(300, 400), (900, 600), (300, 1000), (900, 1200)]
     looks = {}
@@ -158,6 +158,7 @@ before(async () => {
   }
   put(join(repo, ".claude/skills/3d-animated-video/assets/starter/voice.py"),
     "def transcribe(path, hint):\n  return [(w, a, a + .4) for w, a in zip('Marlow has 4,095 points. He leads by 930.'.split(), (.1, .6, 1.1, 1.7, 3, 3.5, 4, 4.5))]\n");
+  put(join(repo, "hyper/stage.mjs"), "");
   put(join(repo, "videos/index.md"), "# Videos\n");
   put(join(repo, "videos/sports/index.md"), "# Sports videos\n");
   put(join(repo, ".gitignore"), readFileSync(join(REPO, ".gitignore"), "utf8"));
@@ -599,7 +600,7 @@ test("four looks before a new video and a redo: pick, mix, ask for others, and n
   assert.equal(job().status, "awaiting_look");
   assert.match(prompts().at(-1)!, /^The bot drew the four stills[^]*a and b have the same lettering \(Graduate\)/);
   rmSync(join(root, "wrong"));
-  assert.deepEqual(readFileSync(join(root, "locked"), "utf8").split("\n").map((line) => /Read-only/.test(line)), [true, true], "stats and the tool");
+  assert.deepEqual(readFileSync(join(root, "locked"), "utf8").split("\n").map((line) => /Read-only/.test(line)), [true, true, true], "stats, the tool and the recorder");
   assert.match(asked()[0]!, /A · v1-1 a world\nThe points are a picture in Graduate\.ttf\n\nB · [^]*C · [^]*D · /);
   assert.match(calls.findLast((c) => c.method === "sendMediaGroup")!.body.raw, /A · v1-1 a world/);
   for (const name of ["a.png", "d-label.jpg", "sheet.jpg"]) assert.ok(existsSync(join(film, "looks/v1-1", name)), name);

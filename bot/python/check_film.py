@@ -3,7 +3,8 @@
   .venv/bin/python bot/python/check_film.py <film folder> --sponsor <name or none>
 
 The checks are in the film folder, where the AI that made the film works too. So this first makes sure that every file it
-took from the house film is still a version the house film has or had (film.py, look.py and world.js are the film's own). A film with a world.js is from _house-hyper, and any other from _house, and that the sponsor is the one the owner asked for.
+took from the house film is still a version the house film has or had (film.py, look.py and world.js are the film's own), and that the sponsor is the one the owner asked for.
+A film with a world.js comes from _house-hyper, and any other from _house.
 Then it runs the film's own check (kit.py)."""
 import ast, subprocess, sys
 from pathlib import Path
