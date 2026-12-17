@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { channels } from "./channels.ts";
 import { kitEnv, runCommand } from "./command.ts";
@@ -148,7 +148,8 @@ export async function browserEnv(repo: string, signal: AbortSignal): Promise<Nod
   if (process.env.HYPER_BROWSER || !existsSync(tool)) return {};
   let path = "";
   await runCommand(tool, ["browser", "path"], {
-    env: { ...builderEnv(), HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1" },
+    cwd: tmpdir(), // it reads a .env where it runs
+    env: { PATH: process.env.PATH, HOME: homedir(), HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1" },
     signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
     onLine: (line) => { if (line.startsWith("/")) path = line.trim(); },
   }).catch((error) => {
