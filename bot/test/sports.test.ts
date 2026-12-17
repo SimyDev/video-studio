@@ -636,7 +636,7 @@ test("four looks before a new video and a redo: pick, mix, ask for others, and n
   await until(() => (job().current_version === 2 && job().status === "awaiting_review") || job().status === "failed");
   assert.equal(job().error, null);
   assert.equal(asked().length, 2, "no new looks for a change");
-  assert.match(prompts().at(-1)!, /It keeps the look it has/);
+  assert.match(prompts().at(-1)!, /The film keeps the look it has/);
   await tap(`redo:${id}`);
   await message({ text: "too busy" });
   assert.ok(texts().some((text) => /v3 of [^]*First I'll make four looks/.test(text)));

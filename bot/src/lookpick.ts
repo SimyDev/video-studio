@@ -40,7 +40,7 @@ export async function drawLooks(repo: string, job: Job, folder: string, signal: 
   const path = join(repo, filmPath(job), folder);
   await runCommand(PYTHON, [join(repo, channelOf(job).films, "_house/looks.py"), path], { signal });
   const { looks } = JSON.parse(await readFile(join(path, "looks.json"), "utf8")) as { looks: Record<string, { name: string; idea: string }> };
-  return Object.keys(looks).sort().map((key) => ({ letter: key.toUpperCase(), name: looks[key]!.name.trim(), idea: looks[key]!.idea.trim() }));
+  return Object.keys(looks).filter((key) => key.length === 1).sort().map((key) => ({ letter: key.toUpperCase(), name: looks[key]!.name.trim(), idea: looks[key]!.idea.trim() }));
 }
 
 export interface LookAnswer {

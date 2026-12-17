@@ -199,7 +199,7 @@ const undone = (request: Request | null) =>
 /** Asks for the next version, with everything else left alone. */
 export function changePrompt(task: FilmTask): string {
   const { job, version, request, look, house, unchecked } = task;
-  const ownLook = channelOf(job).pick_look && !task.style ? ` It keeps the look it has: ${'`look.py`'} and its own drawings. If \`notes.md\` says which still I picked, that's still what it has to match.` : "";
+  const ownLook = channelOf(job).pick_look && !task.style ? `\n\nThe film keeps the look it has: ${'`look.py`'} and its own drawings. If \`notes.md\` says which still I picked, that's still what it has to match.` : "";
   const keepStyle = task.style ? `\n\nThis film is in my saved style \`${task.style.name}\`. Keep to \`${STYLES}/${task.style.name}/STYLE.md\`, except where I ask for something else here. That folder is read-only.` : "";
   const newLook = channelOf(job).style
     ? `\n\n${channelRules(job, unchecked)}${ownLook}`
@@ -226,14 +226,14 @@ ${request!.text || "(I didn't say why.)"}
 
 ${words(job, transcript, task.plan)}
 
-First read \`${filmPath(job)}/notes.md\` and ${task.byCodex ? `the old README (\`git show HEAD:${filmPath(job)}/README.md\`)` : "`README.md`"}, to see what was made and what I didn't like. ${task.style ? "Then plan the film in the saved style below, for the same words." : "Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one."} ${channelOf(job).style ? "The captions, the safe area and the rules about stats" : "Mitch, the captions, the hook and the outro"} stay as AGENTS.md says. ${lookWish(task)}
+First read \`${filmPath(job)}/notes.md\` and ${task.byCodex ? `the old README (\`git show HEAD:${filmPath(job)}/README.md\`)` : "`README.md`"}, to see what was made and what I didn't like. ${task.style ? "Then plan the film in the saved style below, for the same words." : task.picked ? "Then plan a new film in the look I picked, for the same words. Don't go back to pictures of the old one." : "Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one."} ${channelOf(job).style ? "The captions, the safe area and the rules about stats" : "Mitch, the captions, the hook and the outro"} stay as AGENTS.md says. ${lookWish(task)}
 
 ${
     task.byCodex
       ? `The bot has already started the folder over from ${startedFrom(task)}. It kept \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\`; everything else is ${task.style ? "the style's" : "the house film's"}.`
       : `Then start the folder over with this command, from the repo root:
 ${startCommand(task, " --redo")}
-It keeps \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""} and \`notes.md\` and replaces everything else with ${task.style ? "the style's files" : "the house film"}. If you already ran it, don't run it again.`
+It keeps \`voice/\`${channelOf(job).stats ? ", \`data/\`" : ""}${task.picked ? ", \`looks/\`" : ""} and \`notes.md\` and replaces everything else with ${task.style ? "the style's files" : "the house film"}. If you already ran it, don't run it again.`
   }
 
 ${filmRules(task, "how this film differs from the last one")}`;
@@ -323,11 +323,12 @@ export interface LooksTask extends Task {
   /** Sets that I turned down. */
   before: LooksState["before"];
   byCodex: boolean;
+  unchecked: boolean;
 }
 
 /** Asks for four stills in four looks, before anything of the film is made. */
 export function looksPrompt(task: LooksTask): string {
-  const { job, house, folder, transcript, plan, before, byCodex, request } = task;
+  const { job, house, folder, transcript, plan, before, byCodex, request, unchecked } = task;
   const film = filmPath(job);
   const up = byCodex ? `${film.replace(/[^/]+/g, "..")}/` : "";
   const { films } = channelOf(job);
@@ -340,7 +341,7 @@ Read \`${film}/notes.md\` first. It says what each version looked like and what 
 
 ${words(job, transcript, plan)}
 
-${channelRules(job)}
+${unchecked ? channelRules(job).replace(", checked against their sources", ". I switched the stats check off, so nobody checked them") : channelRules(job)}
 
 **What the four are for.** My sports videos looked generic: dark cards, one headline, one chart. These have to be pictures somebody stops scrolling for. Read the part about looks in "The ${job.channel} channel" in AGENTS.md, and \`.claude/skills/motion-art-direction/SKILL.md\` if it's there, for art direction only.
 - First write down ten ideas in a few words each, from this subject: its place, weather, objects, sounds, words and history, and what a fan knows about it. Throw out every one that would fit another team or topic as well. Then take the four that are furthest apart.

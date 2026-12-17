@@ -352,7 +352,7 @@ export function createSteps(
     const from = channelOf(job);
     const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
     const whole = looksPrompt({
-      job, repo, version: state.version, request: requestOf(job), house: houseOf(from), folder: state.folder, transcript: transcriptText(await readWords(takeOf(job))), plan, before: state.before, byCodex: by.builder === "codex",
+      job, repo, version: state.version, request: requestOf(job), house: houseOf(from), folder: state.folder, transcript: transcriptText(await readWords(takeOf(job))), plan, before: state.before, byCodex: by.builder === "codex", unchecked: store.setting(withoutCheck(job)) === "1",
     });
     // Only the stills are made now, so the rest of the film's folder stays as it is.
     const readOnly = ["channels", ...(plan ? [scriptDir(job)] : []), ...(await readdir(join(repo, film))).filter((name) => !["looks", "out", "review"].includes(name)).map((name) => `${film}/${name}`)];

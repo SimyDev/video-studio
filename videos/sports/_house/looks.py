@@ -2,7 +2,7 @@
 them next to each other.
 
   python3 looks.py <folder>            all of them. <folder> is videos/sports/<video>/looks/<version>-<round>
-  python3 looks.py <folder> b          only one, while you work on it
+  python3 looks.py <folder> b          only one, while you work on it. 'picked' is the chosen one with the owner's changes
 
 The folder has looks.json:
 
@@ -86,7 +86,7 @@ def main(argv):
     folder = Path(argv[0]).resolve(); plan = json.loads((folder / 'looks.json').read_text())
     if argv[1:2] == ['--one']: return one(folder, argv[2], plan)
     chosen = argv[1:] or list(LETTERS); bad = []; found = {}
-    if not argv[1:] and sorted(plan['looks']) != list(LETTERS): bad.append(f'looks.json needs the looks a, b, c and d, and has {", ".join(plan["looks"])}')
+    if not argv[1:] and sorted(k for k in plan['looks'] if k != 'picked') != list(LETTERS): bad.append(f'looks.json needs the looks a, b, c and d, and has {", ".join(plan["looks"])}')
     data = folder.parents[1] / 'data/stats.json'; any_stats = data.is_file() and json.loads(data.read_text()).get('stats')      # with the stats check off, a video can have none
     if any_stats and not plan['moment'].get('stats'): bad.append('the moment has no stats. Take one with a number in it, so the looks show what data is like in them')
     for letter in chosen:
