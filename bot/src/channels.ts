@@ -29,6 +29,8 @@ export interface Channel {
   style: string | null;
   /** Every new video and redo gets a look of its own, which the owner picks from four stills. */
   pick_look?: boolean;
+  /** For a channel with two kits: the one it uses until the owner says otherwise with /kit. See kits.ts. */
+  kit?: "classic" | "hyper";
   host: string | null;
   end_card: { lines: string[]; seconds: number } | null;
   /** Null if its videos don't have to prove their numbers. */

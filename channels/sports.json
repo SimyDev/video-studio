@@ -8,6 +8,7 @@
   "preferences": "memory/preferences-sports.md",
   "style": "sports-data",
   "pick_look": true,
+  "kit": "hyper",
   "colors": {
     "background": "#0A1020",
     "panel": "#141D33",

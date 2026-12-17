@@ -110,10 +110,18 @@ function styleRules({ name, openColors }: Style): string {
 - \`${STYLES}/\` is read-only. Write the style's name in \`notes.md\`.`;
 }
 
-const lookWish = (task: FilmTask) => (task.picked ? `${channelRules(task.job, task.unchecked)}\n\n${pickedRules(task)}` : givenLook(task));
+const lookWish = (task: FilmTask) => (task.picked ? `${channelRules(task.job, task.unchecked)}${kitRules(task.house)}\n\n${pickedRules(task)}` : givenLook(task));
+
+const isHyper = (house: string) => house.endsWith("-hyper");
+
+/** The sports channel's two kits. The classic one is what AGENTS.md and the rest of the prompt describe. */
+const kitRules = (house: string) => (isHyper(house) ? `
+
+**The kit is \`hyper\`, and its house film is \`${house}\`.** Where AGENTS.md describes \`_house\`, \`Canvas\`, \`draw.py\`, \`texture.py\`, \`charts.py\` or \`still.py\`, this is the one that counts instead. Read its \`README.md\` first, then \`world.js\` and the top of \`kit.js\`. The film is drawn in \`world.js\`, in JavaScript and GLSL, as one world that the camera moves through. \`film.py\` has the words, the shots, the sounds and \`CUES\`: every moment the picture moves on, hung on a word.` : "");
 
 /** For a film in the look I picked from four stills. */
-function pickedRules({ job, picked }: FilmTask): string {
+function pickedRules({ job, picked, house }: FilmTask): string {
+  const hyper = isHyper(house);
   const { folder, looks, pick } = picked!;
   const path = `${filmPath(job)}/${folder}`;
   const [first, ...others] = pick!.letters;
@@ -127,19 +135,19 @@ What I said with it:
 ${pick!.text}
 </pick>` : ""}
 
-The still is \`${path}/${first!.toLowerCase()}.png\`. Open it first: **the full video has to match it**, in idea, colours, lettering, texture, illustration and finish. Its code is in ${at(first!)}: \`look.py\` has the colours and fonts, \`still.py\` draws the picture, and \`${path}/looks.json\` says which moment it shows.${others.length > 0 ? ` I'm mixing it: take from ${others.map((letter) => `${letter} (${at(letter)}, \`${path}/${letter.toLowerCase()}.png\`)`).join(" and ")} only what I named.` : ""}
-${changed ? `- My words may change the still. If they do, make the changed still before anything else: copy \`${first!.toLowerCase()}/\` to \`${path}/picked/\`, add \`picked\` to \`looks.json\`, change what I asked for and nothing else, draw it with \`looks.py\`, and look at it next to mine. The film then matches that one.\n` : ""}- Put that \`look.py\` in the film's folder in place of the house film's, and move the drawing into a file of the film's own.
+The still is \`${path}/${first!.toLowerCase()}.png\`. Open it first: **the full video has to match it**, in idea, colours, lettering, texture, illustration and finish. Its code is in ${at(first!)}: \`look.py\` has the colours and fonts, \`${hyper ? "world.js" : "still.py"}\` draws the picture, and \`${path}/looks.json\` says which moment it shows.${others.length > 0 ? ` I'm mixing it: take from ${others.map((letter) => `${letter} (${at(letter)}, \`${path}/${letter.toLowerCase()}.png\`)`).join(" and ")} only what I named.` : ""}
+${changed ? `- My words may change the still. If they do, make the changed still before anything else: copy \`${first!.toLowerCase()}/\` to \`${path}/picked/\`, add \`picked\` to \`looks.json\`, change what I asked for and nothing else, draw it with \`looks.py\`, and look at it next to mine. The film then matches that one.\n` : ""}- Put that \`look.py\` in the film's folder in place of the house film's, ${hyper ? "and start its \`world.js\` from the still's, with every other file the still uses" : "and move the drawing into a file of the film's own"}.
 - The shot where the still's moment is said has to look like the still. Put your frame (\`review.py frame <seconds>\`) next to it, and fix what's weaker.
 - Carry the idea through the whole film, and let it develop: every shot is another place, view or stage of the same world, with a layout of its own. Don't repeat the still's layout in every shot, and don't fall back on cards, panels and plain charts where the still had a picture.
 - The bot writes my choice and my reasons into \`notes.md\`.`;
 }
 
 const givenLook = (task: FilmTask) =>
-  task.style ? [channelOf(task.job).style ? channelRules(task.job, task.unchecked) : "", styleRules(task.style)].filter(Boolean).join("\n\n") : plainLook(task);
+  task.style ? [channelOf(task.job).style ? channelRules(task.job, task.unchecked) + kitRules(task.house) : "", styleRules(task.style)].filter(Boolean).join("\n\n") : plainLook(task);
 
 const plainLook = ({ job, look, house, defaultLook, unchecked, byCodex }: FilmTask) =>
   channelOf(job).style
-    ? channelRules(job, unchecked)
+    ? channelRules(job, unchecked) + kitRules(house)
     : look === null
     ? `I didn't set a look, so use the default, ${defaultLook}. Only if my own words above ask for another one, ${byCodex ? "set `STYLES` in `film.py` to it" : "add `--looks <name>` to the command"}.`
     : look === defaultLook
@@ -202,7 +210,7 @@ export function changePrompt(task: FilmTask): string {
   const ownLook = channelOf(job).pick_look && !task.style ? `\n\nThe film keeps the look it has: ${'`look.py`'} and its own drawings. If \`notes.md\` says which still I picked, that's still what it has to match.` : "";
   const keepStyle = task.style ? `\n\nThis film is in my saved style \`${task.style.name}\`. Keep to \`${STYLES}/${task.style.name}/STYLE.md\`, except where I ask for something else here. That folder is read-only.` : "";
   const newLook = channelOf(job).style
-    ? `\n\n${channelRules(job, unchecked)}${ownLook}`
+    ? `\n\n${channelRules(job, unchecked)}${kitRules(task.house)}${ownLook}`
     : look
     ? `\n\nI want it in the ${look} look: set \`STYLES = ['${look}']\` in \`film.py\` and keep the story, staging and timing. \`${house}\` is that look's house film. Every shot changes with the look, so check all of them, and fix what doesn't work in it.`
     : "";
@@ -341,7 +349,7 @@ Read \`${film}/notes.md\` first. It says what each version looked like and what 
 
 ${words(job, transcript, plan)}
 
-${unchecked ? channelRules(job).replace(", checked against their sources", ". I switched the stats check off, so nobody checked them") : channelRules(job)}
+${unchecked ? channelRules(job).replace(", checked against their sources", ". I switched the stats check off, so nobody checked them") : channelRules(job)}${kitRules(house)}
 
 **What the four are for.** My sports videos looked generic: dark cards, one headline, one chart. These have to be pictures somebody stops scrolling for. Read the part about looks in "The ${job.channel} channel" in AGENTS.md, and \`.claude/skills/motion-art-direction/SKILL.md\` if it's there, for art direction only.
 - First write down ten ideas in a few words each, from this subject: its place, weather, objects, sounds, words and history, and what a fan knows about it. Throw out every one that would fit another team or topic as well. Then take the four that are furthest apart.
@@ -351,10 +359,10 @@ ${unchecked ? channelRules(job).replace(", checked against their sources", ". I 
 - They're finished pictures, not sketches: light from one side, depth, texture, and one thing the eye goes to first. Draw with care. A plain shape with a label isn't an illustration. Choose things you can draw really well out of paths, and spend the time on those.
 - Colours that belong to the subject, or to the idea. Team colours are welcome, never as the only idea. No logos, no real photos, no likenesses of real people. A silhouette is fine.
 
-**How.** Work only in \`${film}/${folder}/\`. The top of \`${films}/_house/looks.py\` says which files it needs. \`draw.py\` there has the canvas, \`texture.py\` surfaces and light, \`stats.py\` the numbers, and \`fonts/README.md\` in the repo the typefaces. Draw them with
+**How.** Work only in \`${film}/${folder}/\`. The top of \`${house}/looks.py\` says which files it needs. ${isHyper(house) ? `Each still is a small world of its own, in \`world.js\`: painted layers with fog between them, light that falls on things, a sky or a surface in GLSL, and \`k.finish\` for glow, grain and print. The chosen one becomes the film, so make it a place with room for a camera to go somewhere. \`README.md\` and \`world.js\` there show how` : "\`draw.py\` there has the canvas, \`texture.py\` surfaces and light, \`stats.py\` the numbers"}, and \`fonts/README.md\` in the repo has the typefaces. Draw them with
 ${draw}
 and one of them, while you work on it, with its letter behind that.
-- Numbers only come from \`stat('…')\`, like in a film. How many of something you draw comes from its \`.value\` too.
+- Numbers only come from \`${isHyper(house) ? "k." : ""}stat('…')\`, like in a film. How many of something you draw comes from its \`.value\` too.
 - The tool adds the caption and the source line, and checks the stats, the safe area, overlaps, and whether two looks are too much alike. It has to pass.
 - **Open every still as an image and judge it** the way a picky art director would, then make it better, at least twice for each one. Is the idea clear without an explanation? Does it look made by someone with taste? Would it stop you? Then look at \`sheet.jpg\`: if two feel related, replace one.
 - The idea in \`looks.json\` is one line for me, in plain words: what the picture is, and what the data is in it. At most 160 characters.

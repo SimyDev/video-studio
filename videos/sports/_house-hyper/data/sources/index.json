@@ -1,0 +1,14 @@
+{
+ "race.csv": {
+  "source": "Sample data, not real",
+  "as_of": "2026-12-10",
+  "note": "Sample data: invented for the demo, as of 2026-12-10",
+  "added": "2026-12-10"
+ },
+ "season.json": {
+  "source": "Sample data, not real",
+  "as_of": "2026-12-10",
+  "note": "Sample data: invented for the demo, as of 2026-12-10",
+  "added": "2026-12-10"
+ }
+}
