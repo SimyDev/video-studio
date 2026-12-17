@@ -1,0 +1,122 @@
+{
+ "shedeur_draft_pick": {
+  "value": 144,
+  "label": "Overall pick, 2025 NFL Draft",
+  "source": "NBC News",
+  "as_of": "2025-04-26"
+ },
+ "shedeur_draft_round": {
+  "value": 5,
+  "label": "Draft round (projected as high as top 5 per AP)",
+  "source": "AP via PBS NewsHour",
+  "as_of": "2025-04-28"
+ },
+ "shedeur_2025_td": {
+  "value": 7,
+  "label": "Passing TDs, 2025 regular season",
+  "source": "ClevelandBrowns.com",
+  "as_of": "2026-12-17"
+ },
+ "shedeur_2025_int": {
+  "value": 10,
+  "label": "Interceptions, 2025 regular season",
+  "source": "ClevelandBrowns.com",
+  "as_of": "2026-12-17"
+ },
+ "shedeur_last2_starts": {
+  "value": 2,
+  "label": "Starts since Watson injury (Wk 13 vs CIN, Wk 14 vs ATL)",
+  "source": "PFF",
+  "as_of": "2026-12-14"
+ },
+ "shedeur_last2_wins": {
+  "value": 2,
+  "label": "Wins in those starts (27-10 CIN, 27-13 ATL)",
+  "source": "ClevelandBrowns.com game log",
+  "as_of": "2026-12-17"
+ },
+ "shedeur_last2_cmp_pct": {
+  "value": 81,
+  "label": "Completion % over last 2 starts (44 of 54)",
+  "source": "ClevelandBrowns.com game log (14/21 + 30/33)",
+  "as_of": "2026-12-17"
+ },
+ "shedeur_last2_td": {
+  "value": 3,
+  "label": "Passing TDs, last 2 starts",
+  "source": "ClevelandBrowns.com game log",
+  "as_of": "2026-12-17"
+ },
+ "shedeur_last2_int": {
+  "value": 0,
+  "label": "Interceptions, last 2 starts",
+  "source": "ClevelandBrowns.com game log",
+  "as_of": "2026-12-17"
+ },
+ "shedeur_record_streak": {
+  "value": 16,
+  "label": "Straight completions to open game, Browns record (vs ATL, Dec 13)",
+  "source": "AP via TSN",
+  "as_of": "2026-12-13"
+ },
+ "brady_draft_pick": {
+  "value": 199,
+  "label": "Overall pick, 2000 NFL Draft (6th round)",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "brady_2001_wins": {
+  "value": 11,
+  "label": "Wins as starter, 2001",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "brady_2001_losses": {
+  "value": 3,
+  "label": "Losses as starter, 2001",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "purdy_draft_pick": {
+  "value": 262,
+  "label": "Overall pick, 2022 NFL Draft (last pick)",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "purdy_2022_wins": {
+  "value": 5,
+  "label": "Wins as starter, 2022 regular season",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "purdy_2022_losses": {
+  "value": 0,
+  "label": "Losses as starter, 2022 regular season",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "browns_wins": {
+  "value": 8,
+  "label": "Browns wins, 2026",
+  "source": "ClevelandBrowns.com",
+  "as_of": "2026-12-17"
+ },
+ "browns_losses": {
+  "value": 5,
+  "label": "Browns losses, 2026",
+  "source": "ClevelandBrowns.com",
+  "as_of": "2026-12-17"
+ },
+ "browns_games_ahead": {
+  "value": 1,
+  "label": "Games ahead of Patriots for final AFC playoff spot",
+  "source": "Spectrum News 1",
+  "as_of": "2026-12-15"
+ },
+ "browns_games_left": {
+  "value": 4,
+  "label": "Regular-season games left",
+  "source": "Spectrum News 1",
+  "as_of": "2026-12-15"
+ }
+}
