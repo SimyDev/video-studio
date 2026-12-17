@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "The last playoff spot belongs to Seattle, the defending Super Bowl champs at 8-5. Just one game ahead.",
+  "caption": "at 8-5. Just one game ahead.",
+  "lit": "8-5",
+  "stats": ["gb_wins", "gb_losses", "sea_wins", "sea_losses"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Tip-ups", "idea": "The frozen bay from above, ice fishing. A tip-up over a hole for every game: flag up for a win, frozen shut for a loss. Seattle has one flag more."},
+  "b": {"name": "Owner's certificate", "idea": "An engraved Packers stock certificate, since the fans own the team. A gold seal per win, a red LOSS stamp per loss. Seattle's row has a seal more."},
+  "c": {"name": "Tailgate grill", "idea": "Brats on a charcoal grill in the Lambeau lot at night. A good brat per win, a burnt one per loss. Seattle's row has one good brat more."},
+  "d": {"name": "Cheese still life", "idea": "Option D, redone: an old-master painting of two cheese wheels. A wedge left per win, a wedge cut away per loss. Seattle's wheel has a wedge more."}
+ }
+}
