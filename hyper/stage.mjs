@@ -20,13 +20,14 @@ import puppeteer from 'puppeteer-core';
 
 const HERE = import.meta.dirname, ORIGIN = 'http://film.invalid/', PAGES = Math.max(1, Number(process.env.HYPER_PAGES) || 4);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.otf': 'font/otf', '.ttc': 'font/collection' };
-const env = { ...process.env, HYPERFRAMES_NO_TELEMETRY: '1', DO_NOT_TRACK: '1' };
+// Only what the browser and HyperFrames need: none of the bot's settings, and run from outside the repo, so its .env isn't read either.
+const env = { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR ?? tmpdir(), LANG: 'C.UTF-8', HYPERFRAMES_NO_TELEMETRY: '1', DO_NOT_TRACK: '1' };
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{position:absolute;left:0;top:0;width:100vw;height:100vh}</style></head>
 <body data-composition-id="film"><canvas id="view"></canvas><canvas id="over"></canvas><script type="module" src="/kit/boot.js"></script></body></html>`;
 
 const chromePath = () => {
   if (process.env.HYPER_BROWSER) return process.env.HYPER_BROWSER;
-  const said = execFileSync(join(HERE, 'node_modules/.bin/hyperframes'), ['browser', 'path'], { env, encoding: 'utf8' }).trim().split('\n').pop();
+  const said = execFileSync(join(HERE, 'node_modules/.bin/hyperframes'), ['browser', 'path'], { env, cwd: tmpdir(), encoding: 'utf8' }).trim().split('\n').pop();
   if (!existsSync(said)) throw new Error('HyperFrames has no browser yet. Run: hyper/node_modules/.bin/hyperframes browser ensure');
   return said;
 };
@@ -38,7 +39,7 @@ async function browser(n) {
   if (browsers[n]) return browsers[n];
   profile ??= mkdtempSync(join(tmpdir(), 'hyper-'));
   return browsers[n] = await puppeteer.launch({
-    executablePath: chromePath.saved ??= chromePath(), pipe: true, userDataDir: join(profile, String(n)), protocolTimeout: 600_000,
+    executablePath: chromePath.saved ??= chromePath(), pipe: true, env, userDataDir: join(profile, String(n)), protocolTimeout: 600_000,
     args: ['--no-sandbox', '--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--hide-scrollbars', '--force-color-profile=srgb', '--disable-dev-shm-usage'],
   });
 }
