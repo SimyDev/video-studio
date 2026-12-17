@@ -1,0 +1,206 @@
+{
+ "stats": {
+  "wolves_2027_wins": {
+   "value": 20,
+   "label": "Wins, 2026-27 regular season",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_wins/value"
+   }
+  },
+  "wolves_2027_losses": {
+   "value": 7,
+   "label": "Losses, 2026-27 regular season",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_losses/value"
+   }
+  },
+  "wolves_2027_games": {
+   "value": 27,
+   "label": "Games played, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_games/value"
+   }
+  },
+  "wolves_2027_win_pct": {
+   "value": 74,
+   "label": "Win %, 2026-27 (.741)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_win_pct/value"
+   }
+  },
+  "wolves_2027_win_pace": {
+   "value": 61,
+   "label": "Wins on an 82-game pace (20/27 x 82 = 60.7)",
+   "source": "Calculated from Basketball Reference record",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_win_pace/value"
+   }
+  },
+  "wolves_2027_drtg": {
+   "value": 107.2,
+   "label": "Defensive rating, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_drtg/value"
+   }
+  },
+  "wolves_2027_drtg_rank": {
+   "value": 1,
+   "label": "Defensive rating rank (of 30)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_drtg_rank/value"
+   }
+  },
+  "wolves_2027_point_diff": {
+   "value": 8.8,
+   "label": "Point differential per game, 2026-27 (116.0 - 107.2)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_point_diff/value"
+   }
+  },
+  "edwards_2027_games": {
+   "value": 4,
+   "label": "Anthony Edwards games played, 2026-27",
+   "source": "ESPN / Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/edwards_2027_games/value"
+   }
+  },
+  "edwards_last_game": {
+   "label": "Edwards' last game (L 125-127 OT at Cleveland); text value, not a number",
+   "source": "NBA.com",
+   "as_of": "2026-12-16",
+   "value": "Oct 26",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/edwards_last_game/value"
+   }
+  },
+  "wolves_since_edwards_wins": {
+   "value": 17,
+   "label": "Wins since Edwards' last game (games 5-27)",
+   "source": "Calculated from Basketball Reference game log",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_since_edwards_wins/value"
+   }
+  },
+  "wolves_since_edwards_losses": {
+   "value": 6,
+   "label": "Losses since Edwards' last game (games 5-27)",
+   "source": "Calculated from Basketball Reference game log",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_since_edwards_losses/value"
+   }
+  },
+  "dosunmu_2027_ppg": {
+   "value": 18,
+   "label": "Ayo Dosunmu points per game (18.2, 27 GP)",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/dosunmu_2027_ppg/value"
+   }
+  },
+  "ball_2027_ppg": {
+   "value": 18,
+   "label": "LaMelo Ball points per game (17.9, 20 GP)",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/ball_2027_ppg/value"
+   }
+  },
+  "double_figure_scorers": {
+   "value": 6,
+   "label": "Players averaging 10+ PPG (excl. Edwards, 4 GP): Dosunmu 18.2, Ball 17.9, McDaniels 17.3, Kuminga 14.0, Shannon 13.6, Hyland 12.9",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/value"
+   }
+  },
+  "wolves_2004_wins": {
+   "value": 58,
+   "label": "Wins, 2003-04 (58-24), franchise record; lost West finals",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2004_wins/value"
+   }
+  },
+  "wolves_2024_wins": {
+   "value": 56,
+   "label": "Wins, 2023-24 (56-26); lost West finals",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_wins/value"
+   }
+  },
+  "wolves_2024_drtg_rank": {
+   "value": 1,
+   "label": "Defensive rating rank, 2023-24 (109.0)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_drtg_rank/value"
+   }
+  },
+  "wolves_2004_point_diff": {
+   "value": 5.4,
+   "label": "Point differential per game, 2003-04 (94.5 - 89.1)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2004_point_diff/value"
+   }
+  },
+  "wolves_2024_point_diff": {
+   "value": 6.5,
+   "label": "Point differential per game, 2023-24 (113.0 - 106.5)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_point_diff/value"
+   }
+  }
+ },
+ "spoken": [],
+ "missing": []
+}
