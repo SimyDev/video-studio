@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "Minnesota is 27. That's a 74% win rate.",
+  "caption": "a 74% win rate.",
+  "lit": "74%",
+  "stats": ["wolves_2027_wins", "wolves_2027_losses", "wolves_2027_win_pct"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Timber", "idea": "A hand-cut woodblock print of a Minnesota forest. Every win is a pine still standing, every loss is a stump."},
+  "b": {"name": "Wolf sweater", "idea": "A knitted winter sweater. Every win is a howling wolf in the wool, every loss is a wolf curled up asleep."},
+  "c": {"name": "Ice fishing", "idea": "A frozen lake seen from above. Every win is a perch pulled out of the hole, every loss is an old boot."},
+  "d": {"name": "Eyes in the dark", "idea": "The pack stares at you at night. Every win is a wolf with glowing eyes, every loss is one with its eyes shut."}
+ }
+}
