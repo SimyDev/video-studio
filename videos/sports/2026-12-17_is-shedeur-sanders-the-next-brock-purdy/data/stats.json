@@ -199,6 +199,18 @@
    "at": {
     "path": "/browns_games_left/value"
    }
+  },
+  "purdy_took_over_week": {
+   "value": 13,
+   "label": "Week Purdy took over as starter, 2022",
+   "source": "Voiceover",
+   "as_of": "2026-12-17"
+  },
+  "shedeur_projected_high": {
+   "value": "Top 5",
+   "label": "Highest pre-draft projection",
+   "source": "Voiceover",
+   "as_of": "2026-12-17"
   }
  },
  "spoken": [],
