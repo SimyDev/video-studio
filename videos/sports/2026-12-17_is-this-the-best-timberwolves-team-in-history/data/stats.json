@@ -1,0 +1,332 @@
+{
+ "stats": {
+  "wolves_2027_wins": {
+   "value": 20,
+   "label": "Wins, 2026-27 regular season",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_wins/value"
+   }
+  },
+  "wolves_2027_losses": {
+   "value": 8,
+   "label": "Losses, 2026-27 regular season",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_games": {
+   "value": 28,
+   "label": "Games played, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_win_pct": {
+   "value": 71,
+   "label": "Win %, 2026-27 (.714)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_win_pace": {
+   "value": 59,
+   "label": "Wins on an 82-game pace (20/28 x 82 = 58.6)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_drtg": {
+   "value": 107.7,
+   "label": "Defensive rating, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_drtg_rank": {
+   "value": 2,
+   "prefix": "#",
+   "label": "Defensive rating rank (of 30), behind Boston",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_point_diff": {
+   "value": 8.3,
+   "label": "Point differential per game, 2026-27 (MOV)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "edwards_2027_games": {
+   "value": 4,
+   "label": "Anthony Edwards games played, 2026-27",
+   "source": "ESPN / Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/edwards_2027_games/value"
+   }
+  },
+  "edwards_last_game": {
+   "label": "Edwards' last game (L 125-127 OT at Cleveland); text value, not a number",
+   "source": "NBA.com",
+   "as_of": "2026-12-16",
+   "value": "Oct 26",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/edwards_last_game/value"
+   }
+  },
+  "wolves_since_edwards_wins": {
+   "value": 17,
+   "label": "Wins since Edwards' last game",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_since_edwards_losses": {
+   "value": 7,
+   "label": "Losses since Edwards' last game",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "dosunmu_2027_ppg": {
+   "value": 18,
+   "label": "Ayo Dosunmu points per game (18.2, 27 GP)",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/dosunmu_2027_ppg/value"
+   }
+  },
+  "ball_2027_ppg": {
+   "value": 18,
+   "label": "LaMelo Ball points per game (17.9, 20 GP)",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/ball_2027_ppg/value"
+   }
+  },
+  "double_figure_scorers": {
+   "value": 6,
+   "label": "Players averaging 10+ PPG (excl. Edwards, 4 GP): Dosunmu 18.2, Ball 17.9, McDaniels 17.3, Kuminga 14.0, Shannon 13.6, Hyland 12.9",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/value"
+   }
+  },
+  "wolves_2004_wins": {
+   "value": 58,
+   "label": "Wins, 2003-04 (58-24), franchise record; lost West finals",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2004_wins/value"
+   }
+  },
+  "wolves_2024_wins": {
+   "value": 56,
+   "label": "Wins, 2023-24 (56-26); lost West finals",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_wins/value"
+   }
+  },
+  "wolves_2024_drtg_rank": {
+   "value": 1,
+   "prefix": "#",
+   "label": "Defensive rating rank, 2023-24 (109.0)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_drtg_rank/value"
+   }
+  },
+  "wolves_2004_point_diff": {
+   "value": 5.4,
+   "label": "Point differential per game, 2003-04 (94.5 - 89.1)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2004_point_diff/value"
+   }
+  },
+  "wolves_2024_point_diff": {
+   "value": 6.5,
+   "label": "Point differential per game, 2023-24 (113.0 - 106.5)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_point_diff/value"
+   }
+  },
+  "dosunmu_2027_ppg_exact": {
+   "value": 18.2,
+   "label": "Ayo Dosunmu points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "ball_2027_ppg_exact": {
+   "value": 17.9,
+   "label": "LaMelo Ball points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "mcdaniels_2027_ppg": {
+   "value": 17.3,
+   "label": "McDaniels points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "kuminga_2027_ppg": {
+   "value": 14.0,
+   "label": "Kuminga points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "shannon_2027_ppg": {
+   "value": 13.6,
+   "label": "Shannon points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "hyland_2027_ppg": {
+   "value": 12.9,
+   "label": "Hyland points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "nba_season_games": {
+   "value": 82,
+   "label": "Games in an NBA regular season",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_win_pace/label"
+   }
+  },
+  "wolves_2027_pts": {
+   "value": 116.0,
+   "label": "Points scored per game, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "calc": "wolves_2027_pts_total / wolves_2027_games"
+  },
+  "wolves_2027_opp_pts": {
+   "value": 107.7,
+   "label": "Points allowed per game, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "calc": "wolves_2027_opp_pts_total / wolves_2027_games"
+  },
+  "wolves_2004_pts": {
+   "value": 94.5,
+   "label": "Points scored per game, 2003-04",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2004_point_diff/label"
+   }
+  },
+  "wolves_2004_opp_pts": {
+   "value": 89.1,
+   "label": "Points allowed per game, 2003-04",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2004_point_diff/label"
+   }
+  },
+  "wolves_2024_pts": {
+   "value": 113.0,
+   "label": "Points scored per game, 2023-24",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_point_diff/label"
+   }
+  },
+  "wolves_2024_opp_pts": {
+   "value": 106.5,
+   "label": "Points allowed per game, 2023-24",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_point_diff/label"
+   }
+  },
+  "mcdaniels_career_high": {
+   "value": 34,
+   "label": "McDaniels career-high points in a game",
+   "source": "Voiceover",
+   "as_of": "2026-12-17"
+  },
+  "wolves_2027_pts_total": {
+   "value": 3249,
+   "label": "Points scored, 2026-27 game log",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_opp_pts_total": {
+   "value": 3016,
+   "label": "Points allowed, 2026-27 game log",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_drtg_rank_plain": {
+   "value": 2,
+   "label": "Defensive rating rank (of 30), for \"top 2\"",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  }
+ },
+ "spoken": [],
+ "missing": []
+}
