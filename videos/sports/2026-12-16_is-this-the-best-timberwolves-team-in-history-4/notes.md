@@ -101,3 +101,26 @@ Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PP
 Claims with no data behind them: Garnett MVP in 2004, back to back, "no Wolves team ever", knee surgery, McDaniels' 34 (source "Voiceover"), Gobert.
 
 For the house film (v4): a per-film palette setting (still). The lower-third band with its ticker (`lower`, `tag`) is a reusable frame that keeps every shot moving; `Gauge`, `Projection` and `Balance` could be taken over as charts.
+
+### v5 (2026-12-16)
+Owner: they like v4's look a lot more, but want natural colours rather than a forced theme: Timberwolves colours for the Wolves, NBA hardwood brown for a court, colours you'd find out in public. No hot pink and no forced theme. Started over with `start_film.py --redo`, kept `voice/`, `data/` and these notes. All of the recording is used, nothing cut. Same 15 plan rows and shot splits, 85.7 s.
+
+What's new:
+- **Kept from v4:** the broadcast frame they liked: a slanted tag at the top, the headline on a slanted lower-third band and a ticker that always runs. The band is now white with navy type and a green (or grey) edge.
+- **Colours:** the Wolves' own: midnight navy `#0C2340` background, aurora green `#78BE20` for this season, moonlight grey `#9EA2A2` for the 2003-04 and 2023-24 teams, frost white ink, and lake blue `#236192` for the paint in the key and the pennant. Set in `film.py` with `COLORS.update`. Everything else is coloured as it is in real life: maple hardwood, orange basketballs, white court paint, a steel locker and rack, a white whiteboard, cream tickets and paper, a yellow sticky note, a brown clipboard, cardboard signs, amber scoreboard bulbs.
+- **A new picture in every shot**, none taken from v1-v4. Each is a real thing from the arena, in `arena.py`:
+  1 `Bench` (five seated silhouettes on the bench; the best player's chair empties to a towel on "without"), 2 `Rack` (a ball rack, a ball for each of the 27 games: wins orange, losses flat; 74% on the word), 3 `Flip` (a flip counter rolls 20 → 61 over 82 floorboards, the pace part lighter), 4 `Doorframe` (pencil marks on a door frame with a tape measure, like a growth chart: 61 pace, 58, 56), 5 `Tickets` (two West finals tickets slide back to back on "back"), 6 `FoamFinger` (two dice for "luck" get crossed out, then a green foam finger with #1), 7 `Lanes` (balls roll down two hardwood lanes to 8.8 and 5.4), 8 `Pennant` (a lake-blue felt pennant "#1 DEFENSE 2023-24", then +6.5 in amber scoreboard bulbs), 9 `Range` (the margins painted as arcs around the rim on a court seen from above; the green 8.8 arc grows past 5.4 and 6.5), 10 `Locker` (Edwards' locker with an "AE" jersey closes on "October"; sticky notes for 4 games and Oct 26), 11 `Whiteboard` (tally marks in marker: 17 W green, 6 L red, "SINCE OCT 26"), 12 `Spotlights` (two silhouettes on the hardwood light up on "Ayo" and "Lamello"), 13 `Clipboard` (the depth chart with six scorers; McDaniels circled in green marker, "Career high 34", a Gobert line), 14 `CourtRun` (the season as a full court: the ball is 27/82 of the way up, short of half court; a green silhouette walks on at "Edwards"), 15 `Signs` (cardboard signs "BEST EVER?" and "TOO EARLY?" go up in the crowd).
+
+Departures from the plan: as in v4.
+- Rows 4, 7, 9: three seasons, so not `ComparisonBars`: door-frame marks, rolling lanes (8.8 and 5.4; 6.5 comes in row 8) and painted arcs with all three.
+- Row 5: no stat. The tickets say "West finals" for both seasons, from the labels of `wolves_2004_wins` and `wolves_2024_wins`. "Back to back" isn't written on screen.
+- Row 6: still no data for a top 5, so the #1 rank on a foam finger and the defensive rating.
+- Row 9's band is "Wider than both", not "no Wolves team ever": only three seasons are in the data.
+- Row 13's band is "6 double-figure scorers"; Gobert is a text line, not a number.
+- Row 15: cardboard signs in place of a "Too early?" card.
+- No stats added or changed.
+
+Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PPG that isn't said (18 and 18; 18.2, 17.9, 17.3, 14, 13.6, 12.9). 14.0 shows as "14".
+Claims with no data behind them: Garnett MVP in 2004, back to back, "no Wolves team ever", knee surgery, McDaniels' 34 (source "Voiceover"), Gobert.
+
+For the house film (v5): a per-film palette setting (still). The hardwood `floor` and `ball` helpers in `arena.py` could be shared by every basketball film, and so could the broadcast frame (`tag`, `lower`, `ticker`).
