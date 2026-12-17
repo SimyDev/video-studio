@@ -261,6 +261,22 @@
    "at": {
     "path": "/double_figure_scorers/label"
    }
+  },
+  "nba_season_games": {
+   "value": 82,
+   "label": "Games in an NBA regular season",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_win_pace/label"
+   }
+  },
+  "mcdaniels_career_high": {
+   "value": 34,
+   "label": "McDaniels career-high points in a game",
+   "source": "Voiceover",
+   "as_of": "2026-12-16"
   }
  },
  "spoken": [],

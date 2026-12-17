@@ -51,3 +51,30 @@ Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PP
 Claims with no data behind them: as in v1 (Garnett MVP, back to back, "no Wolves team ever", knee surgery, McDaniels' 34, Gobert).
 
 For the house film: a per-film palette setting in `film.py` (this film and the Packers v2 and v6 work around it with `COLORS.update`). `Columns` with a pace part, `Games` and the turning `Court` could be taken over.
+
+### v3 (2026-12-16)
+Owner: too many screens are re-used, and they don't like the aesthetic or the colours. By aesthetic they mean how the screens are structured, whatever the colour. Started over with `start_film.py --redo`, kept `voice/`, `data/` and these notes. All of the recording is used, nothing cut. Same 15 plan rows and shot splits, 85.7 s.
+
+What's new:
+- **Structure:** no centred card and no turning court circle. Every shot is left-aligned in an editorial poster layout: a small gold kicker line at the top, big Bebas type, and full-bleed blocks. **Each of the 15 shots is a different kind of picture**, and none comes back (v2 used columns three times, rings twice and game grids three times).
+- **Colours:** charcoal `#0F0F11`, off-white ink `#F4F1EA`, gold accent `#FFC23D` for this season, and moonlight grey `#8E9AA6` for the 2003-04 and 2023-24 teams. Gold hatching that slides means "not played yet". Set in `film.py` with `COLORS.update`, as in v2. `channels/sports.json` is unchanged.
+- All the components are in `poster.py`, one for each row:
+  1 `Poster` (the question stacked a word a line, "EVER?" on a gold block), 2 `Split` (one full-width block split 20/7, then 74%), 3 `Odometer` (counts 20 → 61 over an 82-tick ruler, pace hatched), 4 `Tank` (the screen fills with water up to 61, and dashed lines mark 58 and 56 under the surface), 5 `Banners` (two grey "West finals" banners unroll from a rafter, a third gold outline with "?"), 6 `Ladder` (a gold rung climbs past 29 grey ones to the top, and then #1), 7 `Calipers` (margins as dimension lines), 8 `Stamp` ("#1 DEFENSE 2023-24" stamped, then +6.5), 9 `TypeScale` (8.8, 6.5 and 5.4 each set as big as it is, with an exact bar under each), 10 `Calendar` (name, games played, and a calendar page "Last game Oct 26"), 11 `Board` (an arena scoreboard with chasing lights, 17 and 6), 12 `Duo` (a split screen), 13 `Dots` (a dot a point for the six scorers), 14 `Meter` (the season as a tall meter, 27 of 82 filled, then "small sample + Edwards back? = scary"), 15 `Poll` (A: best ever / B: too early to tell, and "Tell me in the comments").
+
+Departures from the plan:
+- Rows 4, 7, 9: three seasons, so not `ComparisonBars`. Row 4 is the tank, row 7 shows 8.8 and 5.4 (6.5 comes on row 8), and row 9 brings all three together.
+- Row 5: no stat. The banners say "West finals", from the labels of `wolves_2004_wins` and `wolves_2024_wins`. No "back to back" on screen.
+- Row 6: still no data for a top 5, so a ladder of 30 rungs with no values, and the Wolves' rank and defensive rating.
+- Row 9's kicker is "Margin per game · best Wolves seasons", not "no Wolves team ever". Only three seasons are in the data.
+- Row 10 doesn't show "Games: 4 of 27": a third source on screen made the source line too long for the safe zone.
+- Row 13's headline is "6 players scoring 10+", from `double_figure_scorers`. On "Gobert" it shows "+ Rudy Gobert in the paint". That's not a number.
+- Row 15: a poll in place of a "Too early?" card.
+
+Data changes (`data/stats.json`):
+- Added `nba_season_games` (82), found in the label of `wolves_2027_win_pace` in `data/sources/script-stats.json`.
+- Added `mcdaniels_career_high` (34): source "Voiceover", as of 2026-12-16, so the source line of row 13 says "Voiceover".
+
+Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PPG that isn't said (12 shows 18 and 18, 13 shows 18.2 and 17.9). 14.0 shows as "14".
+Claims with no data behind them: Garnett MVP in 2004, back to back, "no Wolves team ever" (only three seasons in the data), knee surgery, McDaniels' 34 (shown with "Voiceover" as its source), and Gobert.
+
+For the house film (v3): a per-film palette setting (still). `hatch` and `dashes` (moving texture, so a shot never stands still without a turning background) could be taken over, and so could `Tank`, `Ladder` and `Poll`.
