@@ -11,75 +11,54 @@
    }
   },
   "wolves_2027_losses": {
-   "value": 7,
+   "value": 8,
    "label": "Losses, 2026-27 regular season",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_losses/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "wolves_2027_games": {
-   "value": 27,
+   "value": 28,
    "label": "Games played, 2026-27",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_games/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "wolves_2027_win_pct": {
-   "value": 74,
-   "label": "Win %, 2026-27 (.741)",
+   "value": 71,
+   "label": "Win %, 2026-27 (.714)",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_win_pct/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "wolves_2027_win_pace": {
-   "value": 61,
-   "label": "Wins on an 82-game pace (20/27 x 82 = 60.7)",
-   "source": "Basketball Reference (calculated)",
+   "value": 59,
+   "label": "Wins on an 82-game pace (20/28 x 82 = 58.6)",
+   "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_win_pace/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "wolves_2027_drtg": {
-   "value": 107.2,
+   "value": 107.7,
    "label": "Defensive rating, 2026-27",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_drtg/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "wolves_2027_drtg_rank": {
-   "value": 1,
+   "value": 2,
    "prefix": "#",
-   "label": "Defensive rating rank (of 30)",
+   "label": "Defensive rating rank (of 30), behind Boston",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_drtg_rank/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "wolves_2027_point_diff": {
-   "value": 8.8,
-   "label": "Point differential per game, 2026-27 (116.0 - 107.2)",
+   "value": 8.3,
+   "label": "Point differential per game, 2026-27 (MOV)",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_point_diff/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "edwards_2027_games": {
    "value": 4,
@@ -103,23 +82,17 @@
   },
   "wolves_since_edwards_wins": {
    "value": 17,
-   "label": "Wins since Edwards' last game (games 5-27)",
-   "source": "Calculated from Basketball Reference game log",
+   "label": "Wins since Edwards' last game",
+   "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_since_edwards_wins/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "wolves_since_edwards_losses": {
-   "value": 6,
-   "label": "Losses since Edwards' last game (games 5-27)",
-   "source": "Calculated from Basketball Reference game log",
+   "value": 7,
+   "label": "Losses since Edwards' last game",
+   "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_since_edwards_losses/value"
-   }
+   "file": "check-list-2026-12-17.txt"
   },
   "dosunmu_2027_ppg": {
    "value": 18,
@@ -277,20 +250,14 @@
    "label": "Points scored per game, 2026-27",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_point_diff/label"
-   }
+   "calc": "wolves_2027_pts_total / wolves_2027_games"
   },
   "wolves_2027_opp_pts": {
-   "value": 107.2,
+   "value": 107.7,
    "label": "Points allowed per game, 2026-27",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
-   "file": "script-stats.json",
-   "at": {
-    "path": "/wolves_2027_point_diff/label"
-   }
+   "calc": "wolves_2027_opp_pts_total / wolves_2027_games"
   },
   "wolves_2004_pts": {
    "value": 94.5,
@@ -336,7 +303,28 @@
    "value": 34,
    "label": "McDaniels career-high points in a game",
    "source": "Voiceover",
-   "as_of": "2026-12-16"
+   "as_of": "2026-12-17"
+  },
+  "wolves_2027_pts_total": {
+   "value": 3249,
+   "label": "Points scored, 2026-27 game log",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_opp_pts_total": {
+   "value": 3016,
+   "label": "Points allowed, 2026-27 game log",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
+  },
+  "wolves_2027_drtg_rank_plain": {
+   "value": 2,
+   "label": "Defensive rating rank (of 30), for \"top 2\"",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "check-list-2026-12-17.txt"
   }
  },
  "spoken": [],

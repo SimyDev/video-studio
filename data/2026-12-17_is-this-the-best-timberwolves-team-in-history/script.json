@@ -1,0 +1,195 @@
+{
+ "videoId": "",
+ "title": "Is this the best Timberwolves team in history?",
+ "lines": [
+  "(Mitch's version.",
+  "Scene list and stats.json below still follow the earlier draft; update them to add McDaniels' 34, Gobert, and the back-to-back conference finals.)",
+  "Is this the best Timberwolves team ever?",
+  "Data shows that they're insane, and here's the thing, they've been playing without their best player for the majority of the season so far.",
+  "Minnesota is 20 and 8.",
+  "That's a 71% win rate.",
+  "And if they keep this up for the rest of the season, they'll get about fifty-nine wins.",
+  "And that, my friends, would be a franchise record.",
+  "I mean, before this Minnesota Timberwolves team,",
+  "there was the Kevin Garnett MVP season in 2004.",
+  "They had won fifty eight games and made the conference finals.",
+  "The 2024 Timberwolves team won fifty six and made it there too.",
+  "Then they went back to back like the cover of lethal weapon.",
+  "Back to back like they're Jordan 96', 97'.",
+  "And it's not by luck, their defense is top two in the entire NBA, and they're beating teams by eight point three points a game.",
+  "The two 2004 team only won by a difference of 5.4.",
+  "The 2024 team had the league's best defense, winning by a entire 6.5 points per game.",
+  "No Wolves team has ever finished a season with a margin that big.",
+  "Now here's the crazy part, Anthony Edwards has played only four games this season.",
+  "He hasn't been on the court since October 26th after his knee surgery.",
+  "And since then the Wolves are 17-7.",
+  "This Minnesota team is hella deep.",
+  "We've got people like Ayo, Lamelo, Jaden McDaniels with a career high of 34.",
+  "And like it or not, Rudy Gobert is still an elite paint deterrent.",
+  "Of course, it's only December, and twenty-eight games are a small sample.",
+  "But if they keep this up and, Anthony Edwards comes back, this team is gonna be scary.",
+  "So, is this the best Minnesota Timberwolves team ever?",
+  "Or is it too early to tell?",
+  "Tell me in the comments."
+ ],
+ "scenes": [
+  {
+   "line": "Hook",
+   "component": "StatCard (title: \"Best Wolves team ever?\")",
+   "keys": [],
+   "other": {
+    "#": "1"
+   }
+  },
+  {
+   "line": "\"Minnesota is 20 and 7. That's a 74 percent win rate.\"",
+   "component": "StatCard (\"20-7\", context: \"74% win rate\")",
+   "keys": [
+    "wolves_2027_wins",
+    "wolves_2027_losses",
+    "wolves_2027_win_pct"
+   ],
+   "other": {
+    "#": "2"
+   }
+  },
+  {
+   "line": "\"Keep that up… about 61 wins.\"",
+   "component": "StatCard (\"61\", label: \"Wins on an 82-game pace\")",
+   "keys": [
+    "wolves_2027_win_pace"
+   ],
+   "other": {
+    "#": "3"
+   }
+  },
+  {
+   "line": "\"That would be a franchise record… 2004. They won 58…\"",
+   "component": "ComparisonBars (wins: 2026-27 pace vs 2003-04 vs 2023-24)",
+   "keys": [
+    "wolves_2027_win_pace",
+    "wolves_2004_wins",
+    "wolves_2024_wins"
+   ],
+   "other": {
+    "#": "4"
+   }
+  },
+  {
+   "line": "\"…made the conference finals… made it there too.\"",
+   "component": "StatCard (\"Conf. Finals\", context: \"2004 & 2024\")",
+   "keys": [],
+   "other": {
+    "#": "5"
+   }
+  },
+  {
+   "line": "\"Their defense is number one in the NBA.\"",
+   "component": "RankingTable (top 5 defensive rating, Wolves #1)",
+   "keys": [
+    "wolves_2027_drtg",
+    "wolves_2027_drtg_rank"
+   ],
+   "other": {
+    "#": "6"
+   }
+  },
+  {
+   "line": "\"Beating teams by 8.8… 5.4… 6.5.\"",
+   "component": "ComparisonBars (point differential, 3 teams)",
+   "keys": [
+    "wolves_2027_point_diff",
+    "wolves_2004_point_diff",
+    "wolves_2024_point_diff"
+   ],
+   "other": {
+    "#": "7"
+   }
+  },
+  {
+   "line": "\"The 2024 team, which also had the league's best defense…\"",
+   "component": "StatCard (\"#1 defense\", context: \"2023-24\")",
+   "keys": [
+    "wolves_2024_drtg_rank"
+   ],
+   "other": {
+    "#": "8"
+   }
+  },
+  {
+   "line": "\"No Wolves team has ever finished with a margin that big.\"",
+   "component": "ComparisonBars hold, 2026-27 bar highlighted",
+   "keys": [
+    "wolves_2027_point_diff"
+   ],
+   "other": {
+    "#": "9"
+   }
+  },
+  {
+   "line": "\"Anthony Edwards has played just four games… since October 26th\"",
+   "component": "PlayerCard (Edwards, MIN, G; \"Games: 4\", \"Last game: Oct 26\")",
+   "keys": [
+    "edwards_2027_games",
+    "edwards_last_game"
+   ],
+   "other": {
+    "#": "10"
+   }
+  },
+  {
+   "line": "\"Since then, the Wolves are 17 and 6.\"",
+   "component": "StatCard (\"17-6\", label: \"Without Edwards\")",
+   "keys": [
+    "wolves_since_edwards_wins",
+    "wolves_since_edwards_losses"
+   ],
+   "other": {
+    "#": "11"
+   }
+  },
+  {
+   "line": "\"Ayo Dosunmu and LaMelo Ball… about 18 a game.\"",
+   "component": "ComparisonBars (PPG: Dosunmu vs Ball)",
+   "keys": [
+    "dosunmu_2027_ppg",
+    "ball_2027_ppg"
+   ],
+   "other": {
+    "#": "12"
+   }
+  },
+  {
+   "line": "\"Six players are averaging double figures.\"",
+   "component": "RankingTable (6 rows: Dosunmu, Ball, McDaniels, Kuminga, Shannon, Hyland)",
+   "keys": [
+    "double_figure_scorers"
+   ],
+   "other": {
+    "#": "13"
+   }
+  },
+  {
+   "line": "\"27 games is a small sample…\"",
+   "component": "StatCard (\"27 games\", label: \"Season so far\")",
+   "keys": [
+    "wolves_2027_games"
+   ],
+   "other": {
+    "#": "14"
+   }
+  },
+  {
+   "line": "Conclusion",
+   "component": "StatCard (\"Too early?\")",
+   "keys": [],
+   "other": {
+    "#": "15"
+   }
+  }
+ ],
+ "problems": [],
+ "statProblems": [],
+ "unsure": [],
+ "hasCheckList": true
+}

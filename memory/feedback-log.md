@@ -47,3 +47,6 @@ Every request and what changed, newest last. History only, not rules: see `prefe
 
 ## 2026-12-16_bestwolvesever2
 - 2026-12-17, v1. Asked for: "bestwolvesever2?". Astra (Codex) says: Version 1 is ready for the bot to render. Mitch uses a clay basketball court, scoreboards and banners to compare this Wolves team with 2004 and 2024, including their 17–6 run without Edwards. I kept the entire recording and confirmed captions unchanged. The scoreboard shows 20–7 despite the transcript saying “27.” The 2004 margin of 5.4 comes from subtracting rounded scoring averages. The exact figure is 5.49. I reviewed every sheet and documented the sources in notes.md. I’d suggest adding continuous audio playback to the house film so pre-cleaned recordings retain every sample across camera cuts. Waiting for feedback.
+
+## 2026-12-16_is-this-the-best-timberwolves-team-in-history-4
+- 2026-12-17, v7. Asked for: reuse yesterday's v6 with the new recording (dec_17_1) and the new script file, "just an audio swap and some text changes". Changed: new cleaned take and words, script text, misheard names fixed (Ayo, LaMelo, Jaden, Gobert), stats updated to the script's Dec 17 check list (20-8, 71%, 59, 8.3, top 2 / 107.7, 17-7, 28) at the owner's choice, the league grid moves Minnesota to 2nd. Look unchanged.

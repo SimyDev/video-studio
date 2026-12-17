@@ -250,7 +250,7 @@ class Timeline:
 
 @dataclass
 class League:
-    """A tile for every team, ordered by defensive rating. Minnesota's tile moves to the first place."""
+    """A tile for every team, ordered by defensive rating. Minnesota's tile moves to its place, `rank`."""
     rank: object
     rating: object
     at: float
@@ -260,16 +260,16 @@ class League:
         cols, rows = 6, 5; gx, gy = 18, 18; x0, y0 = L, 690; w = (R - L - gx * (cols - 1)) / cols; h = 84
         pos = lambda k: (x0 + k % cols * (w + gx), y0 + k // cols * (h + gy))
         c.text(L, 650, 'Every team, by defensive rating', 'label', 30, MUTED)
-        q = ease(t, self.at, self.at + .6)
+        q = ease(t, self.at, self.at + .6); goal = int(self.rank.value) - 1
         for k in range(rows * cols):
             g = out(t, shot.start + .02 * k, .3)
             if g <= 0: continue
             if k == self.start_slot: continue
-            slot = self.start_slot if k == 0 else k
+            slot = self.start_slot if k == goal else k
             (ax, ay), (bx, by) = pos(k), pos(slot); x, y = mix(ax, bx, q), mix(ay, by, q)
             shine = .5 + .5 * math.sin(t * 3 - k * .45)
             c.rect(x, y + 20 * (1 - g), x + w, y + h, blend(QUIET, LINE, .3 + .5 * shine * (1 - q)), 14)
-        (ax, ay), (bx, by) = pos(self.start_slot), pos(0); x, y = mix(ax, bx, q), mix(ay, by, q)
+        (ax, ay), (bx, by) = pos(self.start_slot), pos(goal); x, y = mix(ax, bx, q), mix(ay, by, q)
         c.rect(x, y, x + w, y + h, ACCENT, 14)
         if q >= 1:
             c.text(x + w / 2, y + h - 18, self.rank.show(), 'number', 66, DARK, 'ms'); pulse(c, x + w / 2, y + h / 2, 40, t, ACCENT)
