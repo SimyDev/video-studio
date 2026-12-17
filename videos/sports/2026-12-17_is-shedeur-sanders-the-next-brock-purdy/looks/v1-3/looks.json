@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "The most famous player in his draft class went 144th overall.",
+  "caption": "went 144th overall.",
+  "lit": "144th",
+  "stats": ["shedeur_draft_pick"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Exit 144", "idea": "A sunset travel poster: the interstate along Lake Erie, and the road sign for his exit. The pick is the exit number, the long road behind is the wait."},
+  "b": {"name": "With the 144th pick", "idea": "A pop-art comic panel: the draft podium microphone in Ben-Day dots, and the burst as the pick is called. The number is what the mic just said."},
+  "c": {"name": "The draft in the stars", "idea": "An engraved star chart: the class as a constellation of a quarterback, one star per pick in order. He is the last and brightest star: the ball."},
+  "d": {"name": "Varsity patch", "idea": "Close on a brown wool varsity jacket: the pick sewn on the chest as a big orange chenille number, his name stitched under it in script."}
+ }
+}
