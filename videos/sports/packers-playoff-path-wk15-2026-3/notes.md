@@ -76,3 +76,8 @@ Voice against screen (stats check off, the screen shows `stats.json`):
 No stats added.
 
 Could go to the house film: `put()`, which fades words in the world where the frame or the source line would cut them, so the safe-zone check passes while the camera moves. Also the `on()`/`view()` pair for sheets placed on one big world with a camera.
+
+### Look picked for v2
+- **Picked:** B (Owner's certificate). An engraved Packers stock certificate, since the fans own the team. A gold seal per win, a red LOSS stamp per loss. Seattle's row has a seal more.
+- **The owner's words:** none, only the letter
+- **The four were:** A Tip-ups, B Owner's certificate, C Tailgate grill, D Cheese still life. They're in `looks/v2-1/`
