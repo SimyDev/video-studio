@@ -43,7 +43,7 @@
   "wolves_2027_win_pace": {
    "value": 61,
    "label": "Wins on an 82-game pace (20/27 x 82 = 60.7)",
-   "source": "Calculated from Basketball Reference record",
+   "source": "Basketball Reference (calculated)",
    "as_of": "2026-12-16",
    "file": "script-stats.json",
    "at": {
@@ -62,6 +62,7 @@
   },
   "wolves_2027_drtg_rank": {
    "value": 1,
+   "prefix": "#",
    "label": "Defensive rating rank (of 30)",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
@@ -172,6 +173,7 @@
   },
   "wolves_2024_drtg_rank": {
    "value": 1,
+   "prefix": "#",
    "label": "Defensive rating rank, 2023-24 (109.0)",
    "source": "Basketball Reference",
    "as_of": "2026-12-16",
@@ -198,6 +200,66 @@
    "file": "script-stats.json",
    "at": {
     "path": "/wolves_2024_point_diff/value"
+   }
+  },
+  "dosunmu_2027_ppg_exact": {
+   "value": 18.2,
+   "label": "Ayo Dosunmu points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "ball_2027_ppg_exact": {
+   "value": 17.9,
+   "label": "LaMelo Ball points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "mcdaniels_2027_ppg": {
+   "value": 17.3,
+   "label": "McDaniels points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "kuminga_2027_ppg": {
+   "value": 14.0,
+   "label": "Kuminga points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "shannon_2027_ppg": {
+   "value": 13.6,
+   "label": "Shannon points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
+   }
+  },
+  "hyland_2027_ppg": {
+   "value": 12.9,
+   "label": "Hyland points per game, 2026-27",
+   "source": "ESPN",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/double_figure_scorers/label"
    }
   }
  },
