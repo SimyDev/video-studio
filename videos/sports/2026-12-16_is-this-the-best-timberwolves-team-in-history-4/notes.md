@@ -148,17 +148,3 @@ Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PP
 Claims with no data behind them: Garnett MVP in 2004, back to back, "no Wolves team ever", knee surgery, McDaniels' 34 (source "Voiceover"), Gobert.
 
 For the house film (v6): a per-film palette setting (still). The `Frame` (story segments, live kicker, chart card) works as a reusable frame, and `Dumbbell`, `Projection` and `Season` could be taken over as charts.
-
-### v7 (2026-12-17)
-Owner: reuse v6 with the new recording (`best_minnesota_team_ever_dec_17_1.wav`, cleaned by the bot) and the new script file (`best-wolves-team-ever_dec_17_1.md`, Mitch's version with the check list updated Dec 17). "Just an audio swap and some text changes." Look, shots and charts are v6's. 15 shots, 88.9 s. All of the cleaned take is used; the bot's cuts are as the owner checked them.
-
-What changed:
-- `voice/take.wav` and `take.words.json` are the new cleaned take (from `video-media/2026-12-17_…/clean/`). The script in `film.py` follows the new words.
-- Names the transcriber misheard are written as the script file spells them: "Ile" → Ayo, "Lamello" → LaMelo, "Jada" → Jaden, "career hat" → career high of, "Gilber" → Gobert, "in the league" → an elite, "Minnesota to Timberwolves" → Minnesota Timberwolves.
-- Stats (owner chose the check list's numbers): new source `data/sources/check-list-2026-12-17.txt` (section 6 of the script file, through Dec 16). Updated: losses 8, games 28, win % 71, pace 59, defensive rating 107.7, rank 2, margin 8.3, 17-7 since Edwards. Points scored and allowed per game for the dumbbell are now calculated from the game log totals (3,249 and 3,016 over 28 games: 116.0 and 107.7). Added `wolves_2027_drtg_rank_plain` (2 without the "#") for the "Top 2 defense in the NBA" headline.
-- Defense shot: Minnesota's tile now moves to its rank (2nd), not to first (`League` in `tiles.py`). Headline "Top 2 defense in the NBA", cue on "top".
-- Cues moved to the new words: 71%, 59, 8.3, LaMelo. The 2023-24 column (56) now rises on "2024", because "56" is the last word of the shot.
-- `out/preview-v7.mp4`.
-
-Voice and screen: "in 2004" at the end of "8.3 points per game" is in the transcript as said; the screen shows 2026-27's +8.3. Rows 12 and 13 still show PPG that isn't said, as of Dec 16 (27 games).
-Claims with no data behind them: as in v6 (Garnett MVP, back to back, "no Wolves team ever", knee injury, McDaniels' 34, Gobert).
