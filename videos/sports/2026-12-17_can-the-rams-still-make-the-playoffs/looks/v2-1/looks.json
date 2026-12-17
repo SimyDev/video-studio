@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "Now they've only got a 17% chance at reaching the playoffs.",
+  "caption": "only got a 17% chance",
+  "lit": "17%",
+  "stats": ["rams_playoff_odds"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Counting rams", "idea": "A sunny hillside with 100 cartoon rams and a white fence. Only 17 golden rams have jumped it to the playoff side: the odds."},
+  "b": {"name": "Curtain call", "idea": "An old LA movie palace with a turf stage. Blue velvet curtains have nearly closed: the gap of gold light left is 17% of the stage, the odds."},
+  "c": {"name": "The forecast", "idea": "A weather chart of the West Coast. 100 forecast tracks leave LA for Seattle; 83 blue ones die out on the way and 17 gold ones arrive: the odds."},
+  "d": {"name": "House of cards", "idea": "Whose house? A house of 100 cards on a table in the LA sun. It fell: only 17 cards still stand, the odds; the rest lie flat."}
+ }
+}
