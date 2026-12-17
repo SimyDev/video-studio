@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "Now they've only got a 17% chance at reaching the playoffs.",
+  "caption": "only got a 17% chance",
+  "lit": "17%",
+  "stats": ["rams_playoff_odds"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Last light", "idea": "A cut-paper Pacific sunset with a lifeguard tower. The sun has sunk into the sea: the slice still above the water is 17% of it, the playoff odds."},
+  "b": {"name": "The bighorn plate", "idea": "An engraved museum plate of a ram's horn on a desk. The horn has 100 growth rings, and only the 17 at its tip are gilded: the playoff odds."},
+  "c": {"name": "Lights on the palm", "idea": "A December night in LA: a palm tree wrapped in a string of 100 Christmas bulbs, and only 17 of them still burn. The lit bulbs are the playoff odds."},
+  "d": {"name": "Draining the pool", "idea": "An LA backyard pool seen from above at noon. It has been drained, and the water left in the deep end fills 17% of it: the playoff odds."}
+ }
+}
