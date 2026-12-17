@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "The most famous player in his draft class went 144th overall.",
+  "caption": "went 144th overall.",
+  "lit": "144th",
+  "stats": ["shedeur_draft_pick"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Name in lights", "idea": "A theatre marquee on a snowy Cleveland night with his name on it. Under it hang 144 bulbs, one for every pick it took to call him."},
+  "b": {"name": "The long receipt", "idea": "The draft order printed on a till roll so long it curls across the table: 144 lines, and his at the very end, circled in orange marker."},
+  "c": {"name": "Sled run", "idea": "A snowy hill over Lake Erie. The sled track runs down past 144 flags, one per pick, and his brown sled has stopped at the last."},
+  "d": {"name": "Rookie card", "idea": "A foil rookie card, card No. 144, pulled from a box of draft cards. The 143 cards still in the box are the picks before him."}
+ }
+}
