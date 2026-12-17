@@ -78,3 +78,26 @@ Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PP
 Claims with no data behind them: Garnett MVP in 2004, back to back, "no Wolves team ever" (only three seasons in the data), knee surgery, McDaniels' 34 (shown with "Voiceover" as its source), and Gobert.
 
 For the house film (v3): a per-film palette setting (still). `hatch` and `dashes` (moving texture, so a shot never stands still without a turning background) could be taken over, and so could `Tank`, `Ladder` and `Poll`.
+
+### v4 (2026-12-16)
+Owner: "We're getting there. But, this video was not it, yet. Please get creative and create an entirely new video again with a new color scheme." Started over with `start_film.py --redo`, kept `voice/`, `data/` and these notes. All of the recording is used, nothing cut. Same 15 plan rows and shot splits, 85.7 s.
+
+What's new:
+- **Colours:** deep violet `#140B22`, white ink, coral `#FF4F6E` for this season and teal `#36D6C3` for the 2003-04 and 2023-24 teams. Set in `film.py` with `COLORS.update`. `channels/sports.json` is unchanged.
+- **Structure:** a TV broadcast package, not v3's left-aligned poster. Every shot has a slanted tag at the top (with a glint), the picture in the middle, and the headline on a slanted lower-third band low on the screen, over a ticker strip that always runs. Teal shots (rows 5, 8) switch the band to teal.
+- **A different picture in every shot**, none taken from v1-v3. All in `broadcast.py`:
+  1 `Lineup` (a starting five of silhouettes on a half court; the best player's spot goes to a dashed ring on "without"), 2 `Gauge` (20-7 over a half-circle win-rate gauge), 3 `Projection` (wins against games, solid to game 27, dashed to game 82 and 61), 4 `Podium` (61 pace on top, 58 and 56 beside it, under a spotlight), 5 `Brackets` (two playoff brackets, 2003-04 and 2023-24, that light up and slide back to back on "back"), 6 `Wall` (a brick wall goes up, #1 lands on top), 7 `Bubbles` (margins as bubbles, area = margin), 8 `Badge` (a teal #1 DEFENSE hexagon, then +6.5 on a tag), 9 `Crossbars` (raising the bar: 5.4 and 6.5 as crossbars, the 8.8 bar rises past them), 10 `Jersey` (an "AE" jersey that empties to an outline on "October", chips for 4 games and Oct 26), 11 `Balance` (a scale tipped by 17 wins against 6 losses), 12 `Cards` (two face-down trading cards flip on "Ayo" and "Lamello"), 13 `Tower` (the six scorers stacked in one tower, McDaniels lit, career-high chip on "34", Gobert line on "Gobert"), 14 `Hourglass` (27 of 82 games run through; band turns to "Edwards back = scary"), 15 `Ask` (a speech bubble "Best ever? / Too early?" and a comment box that types "Tell me in the comments").
+
+Departures from the plan:
+- Rows 4, 7, 9: three seasons, so not `ComparisonBars`: a podium, bubbles (8.8 and 5.4; 6.5 comes on row 8) and crossbars with all three.
+- Row 5: no stat; the brackets show "West finals" for both seasons (from the labels of `wolves_2004_wins` and `wolves_2024_wins`). "Back to back" isn't written on screen (2004 and 2024 aren't consecutive), the brackets meet back to back instead.
+- Row 6: still no data for a top 5, so the #1 rank and the defensive rating.
+- Row 9's band is "Raising the bar", not "no Wolves team ever": only three seasons are in the data.
+- Row 13's band is "6 double-figure scorers" from `double_figure_scorers`; Gobert is a text line, not a number.
+- Row 15: a speech bubble and comment box in place of a "Too early?" card.
+- No stats added or changed in v4.
+
+Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PPG that isn't said (18 and 18; 18.2, 17.9, 17.3, 14, 13.6, 12.9). 14.0 shows as "14".
+Claims with no data behind them: Garnett MVP in 2004, back to back, "no Wolves team ever", knee surgery, McDaniels' 34 (source "Voiceover"), Gobert.
+
+For the house film (v4): a per-film palette setting (still). The lower-third band with its ticker (`lower`, `tag`) is a reusable frame that keeps every shot moving; `Gauge`, `Projection` and `Balance` could be taken over as charts.
