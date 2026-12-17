@@ -25,8 +25,10 @@ export interface Channel {
   index: string;
   brief: string;
   preferences: string;
-  /** Its one look. Null means the owner can pick from the 3D kit's looks. */
+  /** The name of its own kit. Null means the 3D kit, and the owner can pick from its looks. */
   style: string | null;
+  /** Every new video and redo gets a look of its own, which the owner picks from four stills. */
+  pick_look?: boolean;
   host: string | null;
   end_card: { lines: string[]; seconds: number } | null;
   /** Null if its videos don't have to prove their numbers. */

@@ -10,14 +10,14 @@ import type { BuilderName, Settings } from "./builders.ts";
 export type JobStatus =
   | "received" | "queued" | "aligning" | "awaiting_transcript" | "building" | "rendering_preview" | "awaiting_review"
   | "changes_requested" | "approved" | "rendering_final" | "archiving" | "archived"
-  | "checking_script" | "awaiting_check" | "checking_stats" | "awaiting_stats" | "learning" | "writing" | "script_ready" | "waiting_for_nas" | "failed" | "cancelled" | "abandoned";
+  | "checking_script" | "awaiting_check" | "checking_stats" | "awaiting_stats" | "making_looks" | "awaiting_look" | "learning" | "writing" | "script_ready" | "waiting_for_nas" | "failed" | "cancelled" | "abandoned";
 
 /** A worker is busy with the job. Only one job is ever in one of these. */
 export const RUNNING: JobStatus[] = [
-  "aligning", "checking_script", "checking_stats", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving", "learning",
+  "aligning", "checking_script", "checking_stats", "making_looks", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving", "learning",
 ];
 /** Waiting for the owner, not for the queue. */
-export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_review", "script_ready"];
+export const WAITING: JobStatus[] = ["awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_look", "awaiting_review", "script_ready"];
 /** A finished version can get a Changes or Redo request in these. */
 const ASKABLE: JobStatus[] = ["awaiting_review", "script_ready", "cancelled"];
 /** Start, Retry and /go work from these. */
@@ -73,7 +73,7 @@ export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean", "lear
 export type ApprovedStage = (typeof APPROVED_STAGES)[number];
 
 /** What the owner's next text message is for. */
-export type Expects = "transcript" | "repeat" | "check" | "stats" | "change" | "redo";
+export type Expects = "transcript" | "repeat" | "check" | "stats" | "look" | "change" | "redo";
 
 /** A "Not 100% sure" item from a script file. */
 export interface CheckItem {
@@ -94,6 +94,31 @@ export interface ScriptState {
   items: CheckItem[];
   /** The item that the next text message is for. */
   asking?: string;
+}
+
+/** One of the four stills to pick a look from. */
+export interface Look {
+  letter: string;
+  name: string;
+  idea: string;
+}
+
+/** The looks a version can be made in, and what the owner said about them. */
+export interface LooksState {
+  /** The version they're for. */
+  version: number;
+  /** Inside the film's folder, like looks/v2-1. */
+  folder: string;
+  /** Empty until they're drawn and checked. */
+  looks: Look[];
+  /** The AI's session, to make other ones in. */
+  session: string | null;
+  /** The button that was tapped, while the owner is asked to say more: a letter, or "new". */
+  choosing?: string;
+  /** Sets that were turned down, with what the owner said about them. */
+  before: { folder: string; looks: Look[]; text: string }[];
+  /** The choice. `text` is what the owner said with it, word for word. */
+  pick?: { letters: string[]; text: string };
 }
 
 export interface Job {
@@ -137,6 +162,8 @@ export interface Job {
   sponsor: string | null;
   /** JSON of a ScriptState, if the recording came with a script file. */
   script: string | null;
+  /** JSON of a LooksState, for a channel where every video gets its own look. */
+  looks: string | null;
   /** Where its newest archived version is. Unlike nas_path, it stays when the video is reopened. */
   archived_path: string | null;
   archived_version: number | null;
@@ -299,6 +326,11 @@ const MIGRATION_13 = `
   PRAGMA user_version = 13;
 `;
 
+const MIGRATION_14 = `
+  ALTER TABLE jobs ADD COLUMN looks TEXT;
+  PRAGMA user_version = 14;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -306,6 +338,8 @@ const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 export const takeOf = (job: Job): string => job.take_path ?? job.voiceover_path;
 
 export const requestOf = (job: Job): Request | null => (job.request ? (JSON.parse(job.request) as Request) : null);
+
+export const looksOf = (job: Job): LooksState | null => (job.looks ? (JSON.parse(job.looks) as LooksState) : null);
 
 export class JobStore {
   #db: Database.Database;
@@ -315,7 +349,7 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11, MIGRATION_12, MIGRATION_13].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11, MIGRATION_12, MIGRATION_13, MIGRATION_14].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
@@ -345,9 +379,9 @@ export class JobStore {
       const time = now();
       const { lastInsertRowid } = this.#db
         .prepare(
-          `INSERT INTO jobs (slug, title, status, created_at, updated_at, queued_at, voiceover_path, take_path, duration_s, kind, look, style, channel, sponsor, script,
+          `INSERT INTO jobs (slug, title, status, created_at, updated_at, queued_at, voiceover_path, take_path, duration_s, kind, look, style, channel, sponsor, script, looks,
              transcript_ok, engine, model, effort, twin_id)
-           SELECT ?, title, 'queued', created_at, ?, queued_at, ?, ?, duration_s, kind, look, style, channel, sponsor, script, transcript_ok, ?, ?, effort, id FROM jobs WHERE id = ?`,
+           SELECT ?, title, 'queued', created_at, ?, queued_at, ?, ?, duration_s, kind, look, style, channel, sponsor, script, looks, transcript_ok, ?, ?, effort, id FROM jobs WHERE id = ?`,
         )
         .run(twin.slug, time, twin.voiceover_path, twin.take_path, twin.engine, (JSON.parse(job.compare!) as Twin).model, id);
       const twinId = Number(lastInsertRowid);
@@ -432,6 +466,10 @@ export class JobStore {
     this.#db.prepare("UPDATE jobs SET script = ? WHERE id = ?").run(JSON.stringify(state), id);
   }
 
+  setLooks(id: number, state: LooksState | null): void {
+    this.#db.prepare("UPDATE jobs SET looks = ? WHERE id = ?").run(state && JSON.stringify(state), id);
+  }
+
   /** Only before it's started. A look or style belongs to the channel it was picked for. */
   setChannel(id: number, channel: string): boolean {
     return this.#db.prepare("UPDATE jobs SET channel = ?, look = NULL, style = NULL, sponsor = NULL WHERE id = ? AND status = 'received'").run(channel, id).changes === 1;
@@ -502,6 +540,8 @@ export class JobStore {
       this.#db
         .prepare("UPDATE jobs SET request = ?, session_id = ?, expects = NULL, approved = NULL WHERE id = ?")
         .run(JSON.stringify(request), session, id);
+      // Looks that were made for a redo that was cancelled aren't for this one.
+      if (kind === "redo" && !adds) this.setLooks(id, null);
       return true;
     })();
   }
@@ -638,7 +678,7 @@ export class JobStore {
    * which have none, and not approved videos, which still have to be archived.
    */
   quiet(since: Date): Job[] {
-    const idle: JobStatus[] = ["received", "awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_review", "failed", "cancelled"];
+    const idle: JobStatus[] = ["received", "awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_look", "awaiting_review", "failed", "cancelled"];
     return this.#db
       .prepare(
         `SELECT * FROM jobs WHERE kind = 'video' AND approved IS NULL AND updated_at < ? AND status IN (${marks(idle)}) ORDER BY id`,

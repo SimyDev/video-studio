@@ -9,6 +9,7 @@ import { formatDuration } from "./report.ts";
 /** The steps that are timed, in the order they happen. A change is an edit; a first version or a redo is a build. */
 const NAMES = {
   transcribe: "Transcribe",
+  ai_looks: "AI looks",
   ai_build: "AI build",
   ai_edit: "AI edit",
   draft_render: "Draft render",

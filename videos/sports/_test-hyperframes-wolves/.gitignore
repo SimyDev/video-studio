@@ -1,0 +1,9 @@
+node_modules/
+voice/
+out/
+assets/mix.wav
+assets/gsap.min.js
+assets/fonts/
+*.jpg
+*.png
+.hyperframes/

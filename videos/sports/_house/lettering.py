@@ -1,11 +1,12 @@
 """Captions over the picture. draw(style index, seconds, width) returns the finished frame.
-They are the spoken words, a few at a time, with the word that is being said in the accent colour."""
+They are the spoken words, a few at a time, with the word that is being said lit. Their font, size and place are the same in
+every video. look.py can set their colours, and the outline keeps them readable on any picture."""
 from functools import lru_cache
 from PIL import Image, ImageDraw
 from fonts import face
-from kit import COLORS, film, voice
+from kit import CAPTION, film, voice
 from shots import raw
-AT, SIZE, WIDEST = (510, 1490), 62, 860
+AT, SIZE, WIDEST, EDGE = (510, 1490), 62, 860, 7
 
 def phrases():
     """(start, end, [(word, when it is said)])."""
@@ -22,8 +23,10 @@ def card(words, now, k):
     while size > 30 and face('caption', round(size * k)).getlength(text) > WIDEST * k: size -= 2
     f = face('caption', round(size * k)); pad = round(12 * k)
     im = Image.new('RGBA', (round(f.getlength(text)) + 2 * pad, round(size * 1.5 * k))); d = ImageDraw.Draw(im)
-    for i, w in enumerate(words):
-        d.text((pad + f.getlength(' '.join(words[:i]) + (' ' if i else '')), im.height / 2), w, font=f, anchor='lm', fill=COLORS['accent'] if i == now else COLORS['ink'])
+    for outline in (True, False):                  # all the outlines first, so none covers a letter next to it
+        for i, w in enumerate(words):
+            d.text((pad + f.getlength(' '.join(words[:i]) + (' ' if i else '')), im.height / 2), w, font=f, anchor='lm', fill=CAPTION['edge'] if outline else CAPTION['lit' if i == now else 'ink'],
+                   stroke_width=max(1, round(EDGE * k)) if outline else 0, stroke_fill=CAPTION['edge'])
     return im
 
 def draw(st, t, w=1080, captions=True):

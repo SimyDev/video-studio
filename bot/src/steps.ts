@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
 import { BIG_MODEL, type Defaults, loadDefaults, type Settings, settingsFor, SMALL_MODEL } from "./builders.ts";
@@ -13,12 +13,13 @@ import { type Engine, type EngineRun, SessionLostError } from "./engine.ts";
 import { FEEDBACK_LOG, logVersion } from "./feedbacklog.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
-import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, requestOf, takeOf } from "./jobs.ts";
+import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, type LooksState, requestOf, takeOf } from "./jobs.ts";
+import { currentLooks, drawLooks, nextFolder, notePick, ownLook, picksLook, stillOf } from "./lookpick.ts";
 import { askedLook, defaultLook, filmLook, houseFilm, recordLook } from "./looks.ts";
 import { runArchive } from "./nas.ts";
 import { parseLessons, readRules } from "./lessons.ts";
 import {
-  changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, statsPrompt, type Task,
+  changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, looksProblemPrompt, looksPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, statsPrompt, type Task,
 } from "./prompts.ts";
 import { parseScript } from "./script.ts";
 import { giveFixes, giveStats, NeedsCheck, planKeys, planText, readScript, scriptDir, stateOf, updateStats } from "./scriptfile.ts";
@@ -63,6 +64,8 @@ export interface Step {
 /** How often the AI can come back to a video's stats: for more from the API, or to fix what the check found. */
 const STATS_ROUNDS = 5;
 const MAX_FETCHES = 5;
+/** How often the AI can come back to the four stills, to fix what the tool found. */
+const LOOKS_ROUNDS = 4;
 
 /** What the stats were last checked for: this version, with this request. */
 export const statsDone = (job: Job): [string, string] =>
@@ -321,6 +324,62 @@ export function createSteps(
     return style;
   }
 
+  /** For channels where every video gets its own look: four stills, and nothing is built before the owner picked one. */
+  const makingLooks: Step = {
+    status: "making_looks",
+    waitAs: "awaiting_look",
+    done: (job) => versionMade(job) || !picksLook(job, repo) || Boolean(currentLooks(job)?.pick),
+    run: (job, signal) => timed(repo, job, job.current_version + 1, settingsFor(job, undefined, defaults), "ai_looks", signal, () => makeLooks(job, signal)),
+  };
+
+  async function makeLooks(job: Job, signal: AbortSignal): Promise<void> {
+    const film = filmPath(job);
+    let state: LooksState = currentLooks(job) ?? { version: job.current_version + 1, folder: nextFolder(repo, job), looks: [], session: null, before: [] };
+    const save = (changes: Partial<LooksState>) => store.setLooks(job.id, (state = { ...state, ...changes }));
+    if (state.looks.length > 0) {
+      // Made before, and cancelled while they waited for an answer. The pictures aren't in git, so they may be gone.
+      if (!state.looks.every(({ letter }) => existsSync(stillOf(repo, job, state, letter, true)))) await drawLooks(repo, job, state.folder, signal);
+      return;
+    }
+    const folder = join(repo, film, state.folder);
+    const wasStopped = existsSync(folder);
+    await mkdir(folder, { recursive: true });
+    save({});
+    const by = settingsFor(job, undefined, defaults);
+    const ai = by.builder === "codex" ? codex : engine;
+    if (!ai) throw new Error("Codex isn't set up for this bot");
+    await ensureStats(repo, job);
+    const from = channelOf(job);
+    const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
+    const whole = looksPrompt({
+      job, repo, version: state.version, request: requestOf(job), house: houseOf(from), folder: state.folder, transcript: transcriptText(await readWords(takeOf(job))), plan, before: state.before, byCodex: by.builder === "codex", unchecked: store.setting(withoutCheck(job)) === "1",
+    });
+    // Only the stills are made now, so the rest of the film's folder stays as it is.
+    const readOnly = ["channels", ...(plan ? [scriptDir(job)] : []), ...(await readdir(join(repo, film))).filter((name) => !["looks", "out", "review"].includes(name)).map((name) => `${film}/${name}`)];
+    const ask = (prompt: string) => ai.run({ prompt, model: by.model, effort: by.effort, sessionId: state.session, access: "film", folder: film, readOnly, signal, onSession: (session) => save({ session }) });
+    let prompt = wasStopped ? continuePrompt(whole) : whole;
+    for (let round = 1; ; round++) {
+      try {
+        await ask(prompt);
+      } catch (error) {
+        if (!(error instanceof SessionLostError)) throw error;
+        save({ session: null });
+        await ask(continuePrompt(whole));
+      }
+      try {
+        const looks = await drawLooks(repo, job, state.folder, signal);
+        await commitPaths(repo, [`${film}/${state.folder}`], `${job.slug}: four looks for v${state.version} to pick from`);
+        save({ looks });
+        return;
+      } catch (error) {
+        signal.throwIfAborted();
+        const problem = error instanceof Error ? error.message : String(error);
+        if (round === LOOKS_ROUNDS) throw new Error(`the AI couldn't get the four stills right. ${problem}`);
+        prompt = looksProblemPrompt(problem);
+      }
+    }
+  }
+
   const building: Step = {
     status: "building",
     done: versionMade,
@@ -333,6 +392,7 @@ export function createSteps(
       const byCodex = settingsFor(job, undefined, defaults).builder === "codex";
       const from = channelOf(job);
       const own = from.style !== null;
+      const picked = picksLook(job, repo) ? currentLooks(job) : null;
       const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
       const unchecked = own && store.setting(withoutCheck(job)) === "1";
       if (unchecked) await markUnchecked(repo, job, true); // it has to be there before the AI starts, to be read-only
@@ -345,7 +405,7 @@ export function createSteps(
           if (own) {
             await markUnchecked(repo, job, unchecked); // again, because going back to an older version brings its data folder back too
             await ensureStats(repo, job);
-            const task = { ...plain, look: null, house: houseOf(from), style, defaultLook: from.style!, plan, unchecked, byCodex };
+            const task = { ...plain, look: null, house: houseOf(from), style, defaultLook: from.style!, plan, unchecked, byCodex, picked };
             if (byCodex) await startFilm(job, task.house, style, signal);
             if (task.request?.kind === "change") return changePrompt(task);
             const transcript = transcriptText(await readWords(takeOf(job)));
@@ -361,9 +421,13 @@ export function createSteps(
           const transcript = transcriptText(await readWords(takeOf(job)));
           return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
         },
-        check: () => checkFilm(job, signal),
+        async check() {
+          if (picked && (await ownLook(filmDir(job))) === (await ownLook(join(repo, houseOf(from))))) throw new Error(`the film isn't in the look you picked: its look.py is still the house film's`);
+          await checkFilm(job, signal);
+          if (picked) await notePick(repo, job, picked);
+        },
       });
-      const look = await filmLook(filmDir(job));
+      const look = from.pick_look ? await ownLook(filmDir(job)) : await filmLook(filmDir(job));
       if (look) store.setLook(job.id, look);
       store.setStyle(job.id, style?.name ?? null);
     },
@@ -428,7 +492,7 @@ export function createSteps(
       });
       const text = (path: string) => readFile(join(repo, path), "utf8").catch(() => "");
       if (!(await text(`${film}/post.md`)).includes("## Caption")) throw new Error(`the AI finished without writing ${film}/post.md`);
-      const list = recordLook(await text(index), job.slug, channelOf(job).style ?? (await filmLook(filmDir(job))) ?? "unknown");
+      const list = recordLook(await text(index), job.slug, (channelOf(job).pick_look ? await ownLook(filmDir(job)) : null) ?? channelOf(job).style ?? (await filmLook(filmDir(job))) ?? "unknown");
       if (list === null) throw new Error(`the AI finished without adding the video to ${index}`);
       await writeFile(join(repo, index), list);
       await commitPaths(repo, [film, index], `${job.slug}: v${version} approved`);
@@ -582,7 +646,7 @@ export function createSteps(
       }),
   };
 
-  return [aligning, checkingScript, checkingStats, building, renderingPreview, writingPost, renderingFinal, archiving, learning, writing];
+  return [aligning, checkingScript, checkingStats, makingLooks, building, renderingPreview, writingPost, renderingFinal, archiving, learning, writing];
 }
 
 /** Where a job goes after its last step, unless that step says otherwise. */

@@ -50,12 +50,12 @@ Telegram bot.
 
 ## Channels
 One bot and one flow, with a file per channel in `channels/`. **tech** is the default and works as the rest of this spec says.
-**sports** (flat 2D, sports explained with data) is for a separate account. How its films are made is in AGENTS.md.
+**sports** (2D, sports explained with data, with a look of its own for every video) is for a separate account. How its films are made is in AGENTS.md.
 
 - **Picking one:** `#sports` or `#tech` in the caption of a recording. Without a tag it's tech. `/sports` makes the next recording
   a sports video, and `/sports <video>` moves one that isn't started yet.
 - **A channel's file sets:** where its films are (`films`), its folder on the NAS (`archive`), its index, brief and preferences, its
-  one style (or null for the looks), host, end card, whether numbers have to be proven (`stats`) and its sponsors.
+  own kit (`style`, or null for the 3D kit's looks), whether I pick each video's look from four stills (`pick_look`), host, end card, whether numbers have to be proven (`stats`) and its sponsors.
 - **A third channel:** add `channels/<name>.json`, a house film at `<films>/_house`, the files it names, and a section in AGENTS.md.
   `films` has to be one folder deep in `videos/`. The tag and the command are there after a restart.
 - **Stats (sports):** after the transcript check there's a step `checking_stats`. The AI writes `data/stats.json` from the source files and
@@ -70,6 +70,16 @@ One bot and one flow, with a file per channel in `channels/`. **tech** is the de
     makes the requests. The AI never sees the key.
   - The check runs again before each render, with the house film's version of the code. The film's data is read-only while the AI builds.
   - Each preview comes with a list of its stats, their sources and dates.
+- **Picking the look (sports):** after the transcript and stats checks there's a step `making_looks`, for every new video and every redo. The AI that
+  will build the video makes 4 stills in 4 really different looks (idea, layout, lettering and illustration), of the same moment with the same stats.
+  The bot sends them as one album, labelled A to D, each with a name and one line about the idea, and the job waits in `awaiting_look`. Nothing is built before I pick.
+  - **My answer:** a button, or a message: one look, one with changes, a mix ("A with C's lettering") or "4 new ones", with what they should be like. Looks I
+    turned down don't come back. After a button the bot asks what I like or want different, and I can skip that. If it isn't clear which one I mean, it asks.
+  - **The film has to match that still.** My choice and my own words go to the AI word for word, and the bot writes them into the video's `notes.md`.
+  - `style: <name>` skips the step, also as the answer to it. A change keeps the look the video has. With `#compare` both builders get the look I picked.
+  - The stills are in `videos/sports/<slug>/looks/v<version>-<round>/`, with their code in git and the pictures not. `_house/looks.py` draws them, and refuses typed numbers, other
+    stats than the rest, text outside the safe area, and two looks with the same lettering, the same layout or the same light and dark.
+  - State: `jobs.looks` (JSON). Code: `bot/src/lookpick.ts`, `makeLooks` in `steps.ts`, `looksPrompt` in `prompts.ts`, `sendLooks` in `bot.ts`.
 - **Sponsor (sports):** `sponsor: <name>` in the caption or in feedback, `sponsor: off` to remove it. Off by default. Names and the
   disclosure text are in `channels/sports.json`. A film with a sponsor but without its disclosure doesn't render.
 
@@ -118,6 +128,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 ├── .claude/skills/3d-animated-video/   ← the film kit (skill, starter, examples)
 ├── channels/                   ← one settings file per channel: tech.json, sports.json
 ├── logs/timings.csv            ← how long each step took (gitignored)
+├── fonts/                      ← typefaces for a video's own lettering, with their licenses
 ├── styles/<name>/              ← a saved style: STYLE.md, preview.png, source.json, files/
 ├── data/<video-id>/            ← from a script file: stats.json and script.json
 ├── memory/
@@ -153,6 +164,8 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
   files. Film folders themselves are small; only media gets big.
 
 ## Brand and looks
+This is about the tech channel. The sports channel has none of it: see "Channels".
+
 - **The brand never changes:** the mascot (Mitch), the caption style, the hook format, the outro and my voice.
 - **The look can change with the topic.** About 4 in 5 videos use the default (clay for now), the rest are
   experiments. The default is the look of `videos/_house`.
@@ -176,7 +189,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 - `/styles` lists them, `/style <name>` shows one with its picture, and `/deletestyle <name>` removes it (git keeps it). Plain messages can save, list and show.
 - The colors stay as they are, or are open for every video. A button under the style changes that.
 - **Using one:** `style: <name>` or `#style-<name>` in the caption, a `Style: <name>` line in the script file, or the same in feedback. Another style than the
-  film has makes it a redo. A redo without one gets a new look. The style's channel is used if I name no other.
+  film has makes it a redo. A redo without one gets a new look (for sports: one I pick). The style's channel is used if I name no other.
 - A name that doesn't exist, or a style of the other channel, is never guessed: the bot shows the list, and nothing starts until I pick.
 - `bot/src/styles.ts` (the folders), `stylebot.ts` (the commands), `start_film.py --style`. Builders can read `styles/`, not change it.
 
@@ -185,7 +198,8 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 `→ (queued → building → …) → approved → rendering_final → archiving → learning → archived`
 
 - A video with a script file has the step `checking_script` after the transcript check. It waits in `awaiting_stats` or `awaiting_check`.
-- Sports videos have a step more before building: `checking_stats`, which waits in `awaiting_stats` when it has a question.
+- Sports videos have two steps more before building: `checking_stats`, which waits in `awaiting_stats` when it has a question, and for a new video or a redo
+  `making_looks`, which always waits in `awaiting_look`.
 - A script from `/script` is a job too: `queued → writing → script_ready`, and again for each change.
 - If the NAS can't be reached, an approved job waits in `waiting_for_nas` and is tried every 30 minutes.
 - Any step can go to `failed`: the bot sends me the step, a short error excerpt and **[Retry]**.
@@ -195,7 +209,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 
 Minimum tables:
 - `jobs`: id, slug, title, status, created_at, updated_at, voiceover_path, duration_s,
-  engine, model, effort, compare, twin_id, session_id, current_version, preview_message_ids, nas_path, look, style, channel, sponsor, script, archived_path, archived_version, error
+  engine, model, effort, compare, twin_id, session_id, current_version, preview_message_ids, nas_path, look, style, channel, sponsor, script, looks, archived_path, archived_version, error
 - `versions`: job_id, version, kind (initial | change | redo), feedback_text, git_commit,
   preview_path, created_at
 
@@ -411,3 +425,5 @@ Not secret, but also there: `BUILDER`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `CODEX_M
     *Test: one video with `#compare`, then a change to each of the two.*
 16. **Saved styles:** see "Saved styles" above.
     *Test: `/savestyle <name>` on a finished video, then a new recording with `style: <name>` in the caption.*
+17. **A look for every sports video:** see "Picking the look" under "Channels" above.
+    *Test: a take with `#sports`, answered with "A with C's lettering", and a redo answered with "4 new ones".*

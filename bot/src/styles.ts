@@ -124,7 +124,7 @@ export function styleInScript(repo: string, script: string): { style: Style; mor
 // ---- Saving one.
 
 /** What belongs to the video and not to its look. Mitch's own pictures are made by the house film. */
-const LEAVE_OUT = /^(data|voice|out|review|__pycache__|README\.md|notes\.md|post\.md|mascot\.py|film\.gen\.hpp|.*\.so)$/;
+const LEAVE_OUT = /^(data|looks|voice|out|review|__pycache__|README\.md|notes\.md|post\.md|mascot\.py|film\.gen\.hpp|.*\.so)$/;
 
 /** The film's code as it was in a commit. Work that's going on in the folder isn't in it. */
 async function copyFiles(repo: string, film: string, commit: string, to: string, signal: AbortSignal): Promise<void> {

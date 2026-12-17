@@ -76,10 +76,10 @@ The look of a finished video that the owner wants to use again. It works for bot
 - A change for one video is not a rule. Add to `memory/preferences.md` only after the owner confirms it.
 
 ## The sports channel
-Sports explained with data, for a separate account. Its settings are in `channels/sports.json`: colours, host, end card, sports data API and sponsors. It shares the process above (recording, transcript, timing on words, notes, commits, feedback) and nothing of the tech channel's look.
+Sports explained with data, for a separate account. Its settings are in `channels/sports.json`: the colours a look starts from, host, end card, sports data API and sponsors. It shares the process above (recording, transcript, timing on words, notes, commits, feedback) and nothing of the tech channel's look.
 
 **What's different**
-- **No Mitch, no 3D, no looks.** Don't use the `3d-animated-video` skill, `mitch.hpp` or the tech house films. The style is `sports-data`, unless the owner names a saved one (see Saved styles), and the house film is `videos/sports/_house`. Its `README.md` has every component with an example. Read it first.
+- **No Mitch, no 3D, and none of the tech channel's looks.** Don't use the `3d-animated-video` skill, `mitch.hpp` or the tech house films. Every video has a look of its own, which the owner picks (see below), unless they name a saved style (see Saved styles). The kit is `sports-data`, and its house film is `videos/sports/_house`. Its `README.md` has everything there is to draw with. Read it first.
 - Films are in `videos/sports/<slug>/`, so the venv is `../../../.venv/bin/python` from there. Start with `--from videos/sports/_house`.
 - Read `memory/channel-sports.md` and `memory/preferences-sports.md` instead of the tech channel's, and look for similar videos in `videos/sports/index.md`.
 - 1080×1920 at **30 fps**.
@@ -91,14 +91,25 @@ Sports explained with data, for a separate account. Its settings are in `channel
 - A number that counts nothing, like "49ers", goes in `NOT_STATS` in `film.py` with its reason. The owner gets to see that list.
 - **The stats check can be off.** The owner switches it with `/stats` in the bot. The prompt then says so, and `data/unchecked` is there (only the bot adds or removes it). Then don't stop over a number: show `stats.json` as it is, keep the owner's words, and list in the summary where they differ. Never writing a stat from memory still holds.
 
-**Style: `sports-data`** (a saved style has its own look, but the last three points always hold)
-- Flat 2D on the dark background, white text. One accent colour, and the second colour only for the other player or team. Team colours are fine. No logos, no real photos and no likenesses: a player is initials or a silhouette.
-- Numbers and headlines in Bebas Neue, labels in Inter. Few words: one headline, one chart per shot.
-- Build shots from the components in `charts.py`: `BarRace`, `ComparisonBars`, `LineChart`, `StatCard`, `PlayerCard`, `RankingTable`, `Scoreboard`. `SourceTag` is added to every shot with a stat by itself.
-- Bars ease out, numbers count up, lines draw from left to right. Every chart animates in, on the word it belongs to. Nothing stands still for more than 2 seconds. Cuts are quick.
+**A look of its own for every video**
+- Every video may have its own background, colours, lettering, texture, illustration and layout. Nothing here asks for a dark background, a certain font, one accent colour or one chart per shot.
+- **One clear visual idea that comes from the subject**, carried through the whole film. Say it in one sentence in `notes.md`. If it would fit another team or topic just as well, it isn't one yet.
+- **The data is part of the picture** where it can be: 20 wins are 20 of something you can count, a margin is a distance you can see. A plain chart is fine when the story needs one, drawn in the film's own world.
+- **Don't repeat a layout from shot to shot.** Each shot is another place, view or stage of the idea.
+- What always holds: numbers from `stats.json` with their source on screen, the sponsor's disclosure, the safe area, captions you can read, and movement on the owner's words. No logos, no real photos and no likenesses: a player is initials or a silhouette.
+- Captions keep their font, size and place. Their colours come from the look, and their outline has to stand out from them. The kit checks that.
+- Every movement hangs on a word, numbers count up to their value, and nothing stands still for more than 2 seconds.
 - Keep clear of the app's buttons: 150 px at the top, 350 at the bottom, 120 on the right. `kit.SAFE` is the area that's left.
 - Open with the question or the most surprising number, from the first frame. No intro.
-- Need another chart? Write it in a file of its own in the film folder, with `Canvas` from `draw.py`, and say in the summary that the house film could take it over. Files that came from the house film stay as they are, apart from `film.py`, `README.md` and `notes.md`. The bot checks that.
+- The film's name, colours and fonts are in its `look.py`. `STYLES` in `film.py` stays `sports-data`, which is only the kit's name. Draw with `Canvas` from `draw.py` (paths, layers, blur, blend modes) and `texture.py` (paper, wood, light, grain, print dots). `fonts/README.md` has the typefaces. The components in `charts.py` can be used, and follow the look, but nothing has to be one.
+- Draw in files of your own in the film folder, and say in the summary what the house film could take over. Files that came from the house film stay as they are, apart from `film.py`, `look.py`, `README.md` and `notes.md`. The bot checks that.
+
+**Picking the look**
+- Before every new video and every redo, the bot has four stills made, in four looks, and the owner picks one in Telegram. Nothing of the film is built before that. A change keeps its look, and a saved style (`style: <name>`) skips this.
+- The four differ in **idea, layout, lettering and illustration**, not only in colour. They show the same moment with the same stats. They're in `looks/v<version>-<round>/`: `looks.json`, and a folder for each with `look.py` and `still.py`. `_house/looks.py` draws and checks them, and the top of that file says how it works.
+- The owner can pick one, pick one with changes, mix them ("A with C's lettering") or ask for four new ones. Looks that were turned down don't come back.
+- **The film has to match the still that was picked**, with the owner's changes. Put its `look.py` in the film's folder, and compare your own frame of that moment with it.
+- The choice and the owner's reasons go into `notes.md`. The bot writes them there. Without the bot, do all of this yourself, and wait for the owner's answer.
 
 **Sponsor**
 - Off unless the owner asks for it with `sponsor: <name>`. Then set `SPONSOR` in `film.py` and have a shot called `sponsor`. The kit draws the read, the end card and the disclosure.
@@ -106,5 +117,5 @@ Sports explained with data, for a separate account. Its settings are in `channel
 
 **Checking**
 - `kit.py` checks the numbers, the voice against the numbers, the safe zone and the disclosure. It has to pass, and its notes about shots that stand still count too.
-- Then the review sheets, as for any film: `review.py stills`, `cuts`, and `safe`, which shows where the app's buttons are.
+- Then the review sheets, as for any film: `review.py stills`, `cuts`, and `safe`, which shows where the app's buttons are. Look at the stills next to each other: if two shots have the same layout, change one.
 - Approved: the line goes in `videos/sports/index.md`. The bot archives to `videos/sports/` on the NAS.

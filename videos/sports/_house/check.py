@@ -15,7 +15,7 @@ from kit import CHANNEL, SAFE, duration, film, fps, root, shot_at, shots, voice
 from shots import picture, raw, sources
 from sponsor import current
 from stats import Say, book, decimals, numbers, spoken, verify
-HOUSE = {'art.py', 'charts.py', 'check.py', 'draw.py', 'export.py', 'fonts.py', 'host.py', 'kit.py', 'lettering.py', 'review.py', 'score.py', 'shots.py', 'sponsor.py', 'stats.py', 'validate.py', 'voice.py'}
+HOUSE = {'art.py', 'charts.py', 'check.py', 'draw.py', 'export.py', 'fonts.py', 'host.py', 'kit.py', 'lettering.py', 'looks.py', 'review.py', 'score.py', 'shots.py', 'sponsor.py', 'stats.py', 'texture.py', 'validate.py', 'voice.py'}
 BANNED = re.compile(r'\bPIL\b|\bImageDraw\b|\bImageFont\b|\bSay\b|\bStat\(|\btick\(|\brank\(|\.d\.|\.im\b|\.drawn\b')
 UNCHECKED = (root / 'data/unchecked').is_file()
 DIGITS = re.compile(r'\d[\d,.]*\d|\d')

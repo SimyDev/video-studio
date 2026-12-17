@@ -3,11 +3,12 @@
   .venv/bin/python bot/python/check_film.py <film folder> --sponsor <name or none>
 
 The checks are in the film folder, where the AI that made the film works too. So this first makes sure that every file it
-took from the house film is still a version the house film has or had, and that the sponsor is the one the owner asked for.
+took from the house film is still a version the house film has or had (film.py and look.py are the film's own), and that the sponsor is the one the owner asked for.
 Then it runs the film's own check (kit.py)."""
 import ast, subprocess, sys
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
+LATER = {'looks.py', 'texture.py'}      # films from before these have none. Nothing in them checks a film
 
 def main():
     if len(sys.argv) != 4 or sys.argv[2] != '--sponsor': sys.exit(__doc__)
@@ -15,8 +16,8 @@ def main():
     git = lambda *a: subprocess.run(['git', '-C', REPO, *a], capture_output=True, text=True).stdout.split()
     changed = []
     for ours in sorted(house.glob('*.py')):
-        if ours.name == 'film.py': continue
         theirs = film / ours.name
+        if ours.name in ('film.py', 'look.py') or (ours.name in LATER and not theirs.exists()): continue
         if theirs.is_file() and theirs.read_bytes() == ours.read_bytes(): continue
         # An older film has an older version, which is in the house film's history.
         known = set(git('log', '--format=', '--raw', '--no-abbrev', '--', str(ours.relative_to(REPO)))) if theirs.is_file() else set()
