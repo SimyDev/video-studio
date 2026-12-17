@@ -19,6 +19,13 @@ What changed from the test:
 Voice and screen: "in 2004" after "8.3 points per game" is in the transcript as said. Rows 12 and 13 show points per game that aren't said (Dec 16, 27 games).
 Claims with no data behind them: Garnett's MVP season, back to back, "no Wolves team ever", knee injury, McDaniels' 34 (source "Voiceover"), Gobert.
 
+### v2 (2026-12-17)
+Owner: at 0:32, "back to back" is the Western Conference finals of 2024 and 2025, so the finals shot should say 2024 and 2025, not 2004 and 2024. And use the new recording `best_timberwolves_dec_17th_2.wav`, as it is ("the audio is completely clean").
+- `voice/take.wav` is that recording, uncut and not cleaned (86.6 s). Transcribed with `bot/python/align.py`. Numbers the recognizer split in two ("20 -8", "8 .3", "71 %") were joined back in `take.words.json`. 87.6 s.
+- `film.py`: the new words. "career half" is written "career high of". The margin row no longer says "in 2004", so `t04` is the first "2004" again. `NOT_STATS` has 2025 and 2024-25.
+- `places.js`, finals: "2024" and "2025", with "2023-24" and "2024-25" under them, in place of 2004 / 2024 and their wins. 2024-25's wins aren't in `stats.json`, so no win totals are shown there. Fact checked: Minnesota lost the West finals in 2024 (Dallas) and 2025 (Oklahoma City).
+- Everything else as v1. `out/preview-v2.mp4`.
+
 ## The look (from the test build)
 **Idea:** one night with the pack under a basketball moon, where every number is something in that night you can count or measure. Every game of the season is a light in the sky over the lake. It wouldn't fit another team: the Timberwolves' own wolves, Minnesota's lakes and pines, aurora green.
 

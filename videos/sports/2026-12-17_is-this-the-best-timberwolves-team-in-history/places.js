@@ -241,9 +241,9 @@ function moonback(c) {
   stand(F, L, xl, yy(xl) + 6, { lean: .3 }); stand(F, R, xr, yy(xr) + 6, { lean: -.3 });
   F.setTransform(1, 0, 0, 1, 0, 0); B.setTransform(1, 0, 0, 1, 0, 0);
   const q = out(p(t, T.too - .15, .45)); say(c, F, 'WEST FINALS', 540, 290 + (1 - q) * 40, k.fill('WEST FINALS', 840), { opacity: q });
-  const w04 = k.stat('wolves_2004_wins'), w24 = k.stat('wolves_2024_wins'), b = out(p(t, T.back - .1, .45));
-  say(c, F, '2004', 290, 1300, 96, { opacity: b, fit: 330 }); say(c, F, '2024', 770, 1300, 96, { opacity: b, fit: 330 });
-  label(c, F, k.say('{} wins', w04), 290, 1356, 38, { opacity: b, color: GREY }); label(c, F, k.say('{} wins', w24), 770, 1356, 38, { opacity: b, color: GREY });
+  const b = out(p(t, T.back - .1, .45));                // back to back: the West finals of 2024 and 2025
+  say(c, F, '2024', 290, 1300, 96, { opacity: b, fit: 330 }); say(c, F, '2025', 770, 1300, 96, { opacity: b, fit: 330 });
+  label(c, F, '2023-24', 290, 1356, 38, { opacity: b, color: GREY }); label(c, F, '2024-25', 770, 1356, 38, { opacity: b, color: GREY });
   air(c, 0, 0, .9); foot(c);
   return { hy: 1150, moonGlow: 1.1, mp: [540 + (z - 1) * 0, 720 - (z - 1) * 260], mr: 380 * z, wild: .3 + .5 * Math.exp(-Math.abs(t - T.jordan) * 2), flash: t > T.back ? Math.exp(-(t - T.back) * 6) * .4 : 0 };
 }

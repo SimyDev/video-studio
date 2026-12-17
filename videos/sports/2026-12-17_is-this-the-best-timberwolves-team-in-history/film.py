@@ -7,24 +7,24 @@ TITLE = 'Is this the best Timberwolves team in history?'
 SIZE, FPS = (1080, 1920), 30
 STYLES = ['sports-data']
 SPONSOR = None
-NOT_STATS = {'2003-04': 'a season', '2023-24': 'a season', '2026-27': 'a season', '2004': 'a season', '2024': 'a season'}
+NOT_STATS = {'2003-04': 'a season', '2023-24': 'a season', '2026-27': 'a season', '2004': 'a season', '2024': 'a season', '2025': 'a season', '2024-25': 'a season'}
 
 V = Voice([
-    ('hook',    "Is this the best Minnesota Timberwolves team ever? Data shows that they're insane. Here's the thing. They've been playing without their best player for the majority of the season so far."),
+    ('hook',    "Is this the best Minnesota Timberwolves team ever? Data shows that they're insane. Here's the thing, they've been playing without their best player for the majority of the season so far."),
     ('record',  "Minnesota is 20-8. That's a 71% win rate."),
     ('pace',    "And if they keep this up for the rest of the season, they'll get about 59 wins."),
     ('history', "And that, my friends, would be a franchise record. I mean, before this Timberwolves team, there was the Kevin Garnett MVP season of 2004. They had won 58 games and made the conference finals. The 2024 Timberwolves team won 56"),
     ('finals',  "and made it there too. Then they went back to back like the cover of Lethal Weapon. Back to back like they're Jordan 96-97."),
-    ('defense', "And it's not by luck. Their defense is top 2 in the entire NBA."),
-    ('margin',  "And they're beating teams by 8.3 points per game in 2004. The 2004 team only won by a difference of 5.4."),
-    ('then',    "The 2024 team had the league's best defense, winning about an entire 6.5 points per game."),
+    ('defense', "And it's not by luck. Their defense is top two in the entire NBA,"),
+    ('margin',  "and they're beating teams by 8.3 points per game. The 2004 team only won by a difference of 5.4."),
+    ('then',    "The 2024 team had the league's best defense, winning by an entire 6.5 points per game."),
     ('never',   "No Wolves team has ever finished a season with a margin that big."),
     ('edwards', "Now, here's the crazy part. Anthony Edwards has played only four games this season. He hasn't been on the court since October 26 after his knee injury."),
     ('since',   "And since then, the Wolves are 17-7."),
     ('deep',    "This Minnesota team is hella deep. They've got people like Ayo, LaMelo,"),
     ('scorers', "Jaden McDaniels with a career high of 34. And like it or not, Rudy Gobert is still an elite paint deterrent."),
     ('sample',  "Of course, it's only December and 28 games are a small sample size. But if they keep this up and Anthony Edwards comes back, this team is going to be scary."),
-    ('ask',     "So, is this the best Minnesota Timberwolves team ever or is it too early to tell? Tell me in the comments!"),
+    ('ask',     "So is this the best Minnesota Timberwolves team ever? Or is it too early to tell? Tell me in the comments."),
 ])
 VOICE, DURATION = V, V.duration
 S, W = V.start, V.said
@@ -37,7 +37,7 @@ CUES = dict(
     would=W('history', 'would'), record=W('history', 'record'), before=W('history', 'before'), garnett=W('history', 'Garnett'), y04=W('history', '2004'), w58=W('history', '58'), y24=W('history', '2024'), w56=W('history', '56'),
     too=W('finals', 'there'), back=W('finals', 'back'), weapon=W('finals', 'Weapon'), again=W('finals', 'back', 3), jordan=W('finals', 'Jordan'),
     luck=W('defense', 'luck'), number=W('defense', 'top'), nba=W('defense', 'NBA'),
-    m88=W('margin', '8.3'), t04=W('margin', '2004', 2), m54=W('margin', '5.4'),
+    m88=W('margin', '8.3'), t04=W('margin', '2004'), m54=W('margin', '5.4'),
     t24=W('then', '2024'), best=W('then', 'best'), winning=W('then', 'winning'), m65=W('then', '6.5'),
     no=W('never', 'No'), ever=W('never', 'ever'), margin=W('never', 'margin'), big=W('never', 'big'),
     crazy=W('edwards', 'crazy'), edwards=W('edwards', 'Edwards'), four=W('edwards', 'four'), hasnt=W('edwards', 'hasn\'t'), oct=W('edwards', 'October'), knee=W('edwards', 'knee'),
