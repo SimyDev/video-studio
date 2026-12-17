@@ -109,6 +109,7 @@ Sports explained with data, for a separate account. Its settings are in `channel
 - Every movement hangs on a word, numbers count up to their value, and nothing stands still for more than 2 seconds.
 - Keep clear of the app's buttons: 150 px at the top, 350 at the bottom, 120 on the right. `kit.SAFE` is the area that's left.
 - Open with the question or the most surprising number, from the first frame. No intro.
+- **The first shot works as the thumbnail.** When the video is about a team, the team's name is written big in the first shot, together with the topic in a few words: for "How can the Packers still make it to the playoffs?", "PACKERS" and "Still a playoff path?" or the like. Both are on screen from the first frame, inside `kit.SAFE`, and readable at thumbnail size. With two teams, both names; about a player or a league, that name. It's part of the scene, not a title card, and the voice still starts at once.
 - The film's name, colours and fonts are in its `look.py`. `STYLES` in `film.py` stays `sports-data`, which is only the kit's name. Draw with `Canvas` from `draw.py` (paths, layers, blur, blend modes) and `texture.py` (paper, wood, light, grain, print dots). `fonts/README.md` has the typefaces. The components in `charts.py` can be used, and follow the look, but nothing has to be one.
 - Draw in files of your own in the film folder, and say in the summary what the house film could take over. Files that came from the house film stay as they are, apart from `film.py`, `look.py`, `README.md` and `notes.md`. The bot checks that.
 
