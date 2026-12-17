@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "Green Bay is 7-6, 9th in the NFC.",
+  "caption": "Green Bay is 7-6, 9th in the NFC.",
+  "lit": "9th",
+  "stats": ["gb_wins", "gb_losses", "gb_nfc_rank"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Chalk talk", "idea": "Lombardi's chalkboard: the NFC as 9 chalk marks, Green Bay the gold O at the bottom, a sweep arrow curling around the two X's in its way."},
+  "b": {"name": "Scarf in the snow", "idea": "A green-and-gold scarf in fresh Lambeau snow, knitted a stripe per game: gold for the 7 wins, green for the 6 losses. 9th is pressed in the snow."},
+  "c": {"name": "Frozen thermometer", "idea": "An old thermometer frozen to a barn wall, but its scale is the NFC: the red line has sunk to 9th, under the painted playoff line."},
+  "d": {"name": "The waiting list", "idea": "A riso-printed poster: the NFC as a line of fans waiting for playoff tickets. Green Bay's fan is 9th, last in the snow, with a 7-6 sign."}
+ }
+}
