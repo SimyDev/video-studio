@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "Now they've only got a 17% chance at reaching the playoffs.",
+  "caption": "only got a 17% chance",
+  "lit": "17%",
+  "stats": ["rams_playoff_odds"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "The flyover", "idea": "An LA freeway at dusk, jammed with 100 cars. Only 17 of them, in gold, get away on the flyover ramp into the sunset: the playoff odds."},
+  "b": {"name": "The contact sheet", "idea": "A Hollywood contact sheet on a lightbox: 100 takes of the season. The director circled 17 in gold grease pencil, the ones that end in the playoffs."},
+  "c": {"name": "Rams Brand lemons", "idea": "An old LA citrus crate with a Rams Brand label. Of its 100 lemons, 83 are still wrapped in blue tissue, and 17 are ripe gold: the playoff odds."},
+  "d": {"name": "The big donut", "idea": "A giant donut on the roof of an LA donut stand under a blue sky. Gold glaze covers 17% of the ring, the playoff odds; the rest is bare dough."}
+ }
+}
