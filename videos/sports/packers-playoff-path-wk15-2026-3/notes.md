@@ -1,9 +1,9 @@
 # Notes: packers-playoff-path-wk15-2026-3
 
 **House film:** `videos/sports/_house-hyper` (kit: hyper)
-**Look (from v2):** B, Owner's certificate (`looks/v2-1/b`). Its `look.py` is the film's, and `world.js` grew out of the still's.
-**The idea (from v2):** the fans own the Packers, so the race is told on an owner's engraved stock certificate and the papers beside it on a desk: a gold seal per win, a red LOSS stamp per loss, and Green Bay a seal short of Seattle under the playoff line.
-(v1 was look A, Packing dock: crates on the dock of a meat-packing plant.)
+**Look (from v3):** D, Cheese still life (`looks/v2-1/d`). Its `look.py` is the film's, and `world.js` grew out of the still's.
+**The idea (from v3):** the Packers fans are cheeseheads, so the race is an old-master still life on a stone ledge: a wheel of cheese per team, a wedge left per win, a wedge cut away per loss, and Green Bay's missing wedge outlined in gold leaf. The numbers are on paper notes pinned to the ledge.
+(v1 was look A, Packing dock. v2 was look B, Owner's certificate: gold seals and LOSS stamps on a stock certificate.)
 
 ## Versions
 
@@ -81,3 +81,39 @@ Could go to the house film: `put()`, which fades words in the world where the fr
 - **Picked:** B (Owner's certificate). An engraved Packers stock certificate, since the fans own the team. A gold seal per win, a red LOSS stamp per loss. Seattle's row has a seal more.
 - **The owner's words:** none, only the letter
 - **The four were:** A Tip-ups, B Owner's certificate, C Tailgate grill, D Cheese still life. They're in `looks/v2-1/`
+
+### v3 (2026-12-17)
+Feedback: "Please do D option from earlier". The v2 request ("Redo option D from earlier") had been built in B, the look picked in the bot. This version switches to look D, Cheese still life, from the same four stills (`looks/v2-1/d`). This is a change of look on a feedback request, not a bot-run look pick, so `look.py` and `world.js` were replaced in place. `film.py` (words, 16 shots, cues, sounds) is unchanged, 65.7 s, nothing cut from the cleaned recording.
+
+One long stone ledge under a window, and the camera walks along it. Wedges are counted from `stats.json`: a wedge per game, a wedge left per win, a wedge cut away per loss.
+- **hook**: close on Green Bay's cheddar. "out of the playoffs right now", then NOT DEAD, not yet., and the missing wedge's place glows in gold leaf on "dead".
+- **record**: pulls back to the still's composition. The note pinned to the ledge fills in: Packers 7-6, and the rule "a wedge left for every win, a wedge cut away for every loss". 9th in the NFC on the right half.
+- **spot**: the still's frame. Seattle's black-waxed wheel, "defending champs", the note switches to Seahawks 8-5, and "a wedge short" is written at the gold outline on "ahead".
+- **rams**: the camera slides to the Rams' blue-rinded wheel (7-6), then to the note's right half: November, 26-13 counting up.
+- **tie**: wide on the three wheels: TWO-WAY TIE, "LA comes out on top" and "1 head-to-head win".
+- **step1**: along the ledge to the four small wheels, one per game left, with STEP 1, WIN OUT and "4 games" on the wall.
+- **mia, chi, hou, det**: close on each small wheel, lit when it is named. Each wheel has as many wedges as the opponent has played, so Miami's is one wedge on a bare board. A note under it names the game and the record. Holly on the Bears' wheel and "on the road, on Christmas".
+- **home**: wide again. The three home wheels glow warm, "3 of 4 at Lambeau" and "at Lambeau Field" under each.
+- **step2**: back to Seattle and the Rams. STEP 2, GET HELP, then two SEAHAWKS v RAMS slips pinned to the wall on "Seahawks" and "twice", "they meet 2 times".
+- **lose**: gold dashed rings alternate between Seattle's and the Rams' wheel, then both flash on "lose".
+- **table**: close on Green Bay's wheel, re-cut in 17 places. Its next four places are outlined in gold leaf, and a wedge comes back on each beat of "runs the table" while the wall count goes 7-6 to 11-6.
+- **help**: wide. On "Seattle loss" and "Rams loss" their wheels lose a wedge ("a loss"), then a gold ring on Green Bay's wheel: "every loss is a Packers win".
+- **close**: the four small wheels, "no room for error". Close on Chicago's wheel for "Christmas". Back at the first note: CAN THEY DO IT?, drop your prediction.
+
+Departures from the plan, and why:
+- Rows 7 to 10: the wedges and the note say GAME 1 to 4 instead of Wk 15 to 18, because no stat has the week numbers. Home/away comes from the labels of `gb_games_left` and `gb_home_games_left`.
+- Row 12: weeks 16 and 18 are left out for the same reason.
+- Row 13: gold rings on the two wheels instead of a scoreboard with no score.
+- Row 14: a wheel growing to 11 wedges, with the count on the wall, instead of a line chart. The count is `gb_max_wins` with `gb_losses`, so the source line stays at two sources.
+- Row 15: Seattle's and the Rams' wedge counts are the wheels, not bars.
+- Numbers are only written while their shot is on. The camera passes other notes on its way along the ledge, and their numbers would make the source line too long.
+- After the table shot the first note stops showing 7-6, since Green Bay's wheel then has 11 wedges.
+
+Voice against screen (stats check off, the screen shows `stats.json`):
+- 0:04: the voice says Green Bay is 6-7, the screen says 7-6.
+- 0:14: the voice says the Rams are 6-7, the screen says 7-6.
+- 0:52: 11-6 matches the screen. It only adds up from 7-6.
+
+No stats added.
+
+Could go to the house film: `put()` (fades words the frame or source line would cut) and a `win()` helper that writes a number only during its shot, so the source line under a shot stays short while a camera passes other numbers.

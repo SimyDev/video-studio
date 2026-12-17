@@ -1,5 +1,5 @@
-"""Owner's certificate: an engraved share certificate on a desk, green intaglio ink on cream paper, gold seals, a red cancellation stamp, lamp light from the upper left."""
-NAME = 'owners-certificate'
-COLORS = {'background': '#2a1c12', 'panel': '#f1e7cf', 'line': '#8fa08a', 'quiet': '#6f7f6a', 'muted': '#4a5a48', 'ink': '#1f3a2c', 'accent': '#c9962c', 'second': '#b2342a'}
-FONTS = {'number': 'Cinzel:bold', 'label': 'Cinzel', 'small': 'Libre Bodoni:italic'}
-CAPTION = {'ink': '#fffaf0', 'lit': '#f0c35a', 'edge': '#1c140c'}
+"""Cheese still life, redone: a Dutch old-master painting of two cheese wheels on a stone ledge, window light from the upper left, the numbers on a cartellino pinned to the ledge."""
+NAME = 'cheese-still-life'
+COLORS = {'background': '#120d08', 'panel': '#221810', 'line': '#4a3622', 'quiet': '#6e5236', 'muted': '#cdb48a', 'ink': '#f4e6c8', 'accent': '#e8b04a', 'second': '#9fb6c8'}
+FONTS = {'number': 'AbrilFatface.ttf', 'label': 'Libre Bodoni:italic'}
+CAPTION = {'ink': '#fbf1dc', 'lit': '#f0be5a', 'edge': '#120d08'}
