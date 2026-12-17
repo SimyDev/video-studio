@@ -42,3 +42,8 @@ Departures from the house film: `tail=1.25` in `Voice` instead of 1.3. At 1.3 th
 The bib on the running fan in `table` is blank. Its number would put a third source in that shot, and the line of three sources is wider than the safe area.
 
 Could go to the house film: `put()`, which fades words in the world where the frame, the buttons or the source line would cut them; the three-ink riso `PRINT` pass with `type()` (paper, lit, ink) for printing words into it; and a guard in `check.py` for the case above.
+
+### Look picked for v1
+- **Picked:** D (The waiting list). A riso-printed poster: the NFC as a line of fans waiting for playoff tickets. Green Bay's fan is 9th, last in the snow, with a 7-6 sign.
+- **The owner's words:** none, only the letter
+- **The four were:** A Chalk talk, B Scarf in the snow, C Frozen thermometer, D The waiting list. They're in `looks/v1-1/`
