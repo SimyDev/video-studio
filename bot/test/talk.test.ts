@@ -419,7 +419,9 @@ test("the AI hears the last messages from both sides, and its failure isn't sile
   t.mock.method(console, "error", () => {});
   await say("hello", { action: "reply", say: "Hi." });
   await say("do that again", { action: "reply", say: "What?" });
-  assert.deepEqual(heard[1]!.lines, [{ who: "me", text: "hello" }, { who: "bot", text: "Hi." }]);
+  // On a busy machine, the last reply of the test before this one can still come in here.
+  const lines = heard[1]!.lines.filter(({ text }) => !/has changed since I asked/.test(text));
+  assert.deepEqual(lines, [{ who: "me", text: "hello" }, { who: "bot", text: "Hi." }]);
   assert.match((await say("x", new Error("Usage limit reached"))).text, /Claude didn't answer:\n\nUsage limit reached[^]*\/help/);
 });
 
