@@ -49,3 +49,9 @@ Built from the 12-row scene list, row by row. 80.7 s, 12 shots, nothing cut from
 - Team colours only, no logos: Seattle is navy with a green roof, Green Bay dark green with a gold roof.
 
 **What the house film could take over:** `street.js` is a small perspective kit: `rig`/`proj` cameras, `backdrop()` that zooms a baked background with the lens, `sign()`, which returns a sign's place and scale so `k.text` can write on it in metres, and the LED dot pass in `world.js` (`LED`).
+
+### Look picked for v1
+- **Picked:** A (The flyover). An LA freeway at dusk, jammed with 100 cars. Only 17 of them, in gold, get away on the flyover ramp into the sunset: the playoff odds.
+- **The owner's words:** none, only the letter
+- **The four were:** A The flyover, B The contact sheet, C Rams Brand lemons, D The big donut. They're in `looks/v1-2/`
+- **Turned down before:** A Last light, B The bighorn plate, C Lights on the palm, D Draining the pool (`looks/v1-1/`). The owner said: "Make them “LA themed” with LA Rams colors"
