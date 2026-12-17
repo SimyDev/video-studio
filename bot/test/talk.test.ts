@@ -371,7 +371,7 @@ test("while a transcript is being checked, messages are about that check, not ab
   put(join(repo, "bot/python/clean.py"), `import json, sys
 w = lambda t, a: [dict(word=x, start=a + i * .1, end=a + i * .1 + .1) for i, x in enumerate(t.split())]
 print(json.dumps([dict(start=x[0]['start'], end=x[-1]['end'], text='', words=x) for x in (w('It ends,', 3.6), w('And it ends', 4.0))] if sys.argv[3] == 'and it ends' else []))`);
-  const list = () => messages().at(-1);
+  const list = () => messages().at(-2) ?? { text: "" }; // the question to go on comes after it
   const before = heard.length;
 
   // The message that was taken for a change to a finished video.
@@ -379,14 +379,15 @@ print(json.dumps([dict(start=x[0]['start'], end=x[-1]['end'], text='', words=x) 
   await until(() => /You changed the cuts/.test(list().text));
   assert.match(list().text, /1\. "It ends," at 0:04 \(said twice\)/);
   assert.ok(buttons(list()).some(({ text }) => text === "Keep 1"));
-  assert.match(messages().at(-2).text, /home\. It ends, \[1\] And it ends with Detroit\./);
+  assert.match(messages().at(-3).text, /home\. It ends, \[1\] And it ends with Detroit\./);
+  assert.match(messages().at(-1).text, /^Hey, I've cut 1 part out of [^]*Do you want to proceed with this or not\?/);
   assert.equal(heard.length, before, "that didn't need the AI");
   assert.match((await say("cut 0:08–0:09")).text, /^Transcript: /);
 
   // In other words, the AI picks it, and it knows what's being checked.
   assert.match((await say("I said and it ends two times at 0:04", { action: "repeat", text: "and it ends", at: "0:04" })).text, /Listening for "and it ends" around 0:04/);
   assert.equal((heard.at(-1) as any).checking, job(id).slug);
-  await until(() => /Nothing has changed/.test(list().text));
+  await until(() => /Nothing has changed/.test(messages().at(-1).text));
   // A wish for the video itself is answered, and never queued. Not even if it's a reply to the transcript.
   assert.match((await say("make the ending slower", { action: "change", text: "make the ending slower" })).text, /isn't built yet\. It's waiting for you to check the transcript/);
   assert.match((await say("fix packers", { action: "change", slug: job(id).slug, text: "x" })).text, /isn't built yet/);

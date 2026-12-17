@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { access, mkdir, readFile, rm, stat, statfs, writeFile } from "node:fs/promises";
-import { isAbsolute, join, parse } from "node:path";
+import { dirname, isAbsolute, join, parse } from "node:path";
 import { Bot, type CommandContext, type Context, GrammyError, InlineKeyboard, InputFile, InputMediaBuilder } from "grammy";
 import type { Assistant } from "./assistant.ts";
 import { askedBuilder, type AskedBuilder, BUILDER_TITLES, type BuilderName, builderOf, BUILDERS, chooseBuilder, describeSettings, loadDefaults, settingsFor, shortTitle } from "./builders.ts";
@@ -38,7 +38,7 @@ import { askedStyle, listStyles, readStyle, type Style, styleInScript } from "./
 import { addTalk, lineOf } from "./talk.ts";
 import { scriptProgress, statsDone, STATUS_AFTER_STEPS, type Step } from "./steps.ts";
 import { aiTime, stepTimes, timingSummary } from "./timings.ts";
-import { correctWords, readWords, transcriptText, type Word, writeWords } from "./transcript.ts";
+import { correctWords, readWords, transcriptText, type Word, wordsPath, writeWords } from "./transcript.ts";
 
 /** Everything the bot can be told. /help and Telegram's command menu are both made from this list. */
 interface Command {
@@ -660,6 +660,28 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await sendTranscript(job);
   });
 
+  bot.callbackQuery(/^newtake:(\d+)$/, async (ctx) => {
+    const job = store.get(Number(ctx.match[1]));
+    if (job?.status !== "awaiting_transcript") {
+      await setButtons(ctx, undefined);
+      await ctx.answerCallbackQuery({ text: "Already confirmed" });
+      return;
+    }
+    store.expect(job.id, "take");
+    await ctx.answerCallbackQuery();
+    await ctx.reply(
+      `OK. Send me the new recording for ${job.slug} as a file (📎 → File). It replaces this one: I clean it up again and show you what I cut. The script, channel and settings stay as they are.`,
+      { reply_markup: new InlineKeyboard().text("Never mind, keep this one", `newtake-no:${job.id}`) },
+    );
+  });
+
+  bot.callbackQuery(/^newtake-no:(\d+)$/, async (ctx) => {
+    const job = store.get(Number(ctx.match[1]));
+    if (job?.expects === "take") store.expectNothing();
+    await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: job?.status === "awaiting_transcript" ? "Keeping this recording" : "OK" });
+  });
+
   bot.callbackQuery(/^transcript-edit:(\d+)$/, async (ctx) => {
     const job = store.get(Number(ctx.match[1]));
     await setButtons(ctx, undefined);
@@ -1209,7 +1231,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   const isRecording = (ctx: Context, file: IncomingFile) => ctx.message?.audio !== undefined || looksLikeAudio(file);
 
   async function receiveFile(ctx: Context, file: IncomingFile): Promise<void> {
-    if (isRecording(ctx, file)) await receiveVoiceover(ctx, file);
+    const waiting = store.expecting();
+    if (isRecording(ctx, file) && waiting?.expects === "take") await replaceVoiceover(ctx, waiting, file);
+    else if (isRecording(ctx, file)) await receiveVoiceover(ctx, file);
     else if (isScriptFile(file)) await receiveScript(ctx, file);
     else if (isStatsFile(file)) await receiveStats(ctx, file);
     else await ctx.reply("That doesn't look like an audio file. WAV or FLAC works best.");
@@ -1688,11 +1712,32 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       const sent = await bot.api.sendMessage(chatId, part, { reply_markup: i === about.length - 1 ? cutButtons(job, plan) : undefined });
       store.addMessage(job.id, sent.message_id);
     }
+    const asked = await bot.api.sendMessage(chatId, proceedQuestion(job, plan), { reply_markup: proceedButtons(job) });
+    store.addMessage(job.id, asked.message_id);
+  }
+
+  /** The short question at the end of the cuts: go on with them, use the original, or send another recording. */
+  function proceedQuestion(job: Job, plan: Plan): string {
+    const cuts = plan.cuts.filter((c) => c.cut).length;
+    const pauses = plan.shorten_pauses ? plan.pauses.length : 0;
+    const after = plan.kept.reduce((sum, [start, end]) => sum + end - start, 0);
+    const what = [cuts > 0 && `${cuts} part${cuts === 1 ? "" : "s"}`, pauses > 0 && `${pauses} long pause${pauses === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+    const did = what
+      ? `Hey, I've cut ${what} out of ${job.slug} for you (${formatDuration(plan.length)} → ${formatDuration(after)}). They're marked above.`
+      : `Hey, I've cleaned up ${job.slug} for you: the background noise is gone and the loudness is even. Nothing you said is cut.`;
+    return `${did}\n\nDo you want to proceed with this or not?${plan.stale ? "\n\nYou changed the cuts, so I'll make the recording again first." : ""}`;
+  }
+
+  function proceedButtons(job: Job): InlineKeyboard {
+    return new InlineKeyboard()
+      .text("✅ Yes, proceed", `transcript-ok:${job.id}`).text("❌ No, use my original", `take:original:${job.id}`)
+      .row().text("🎙 Upload new audio", `newtake:${job.id}`);
   }
 
   function confirmButtons(job: Job, canBeClean: boolean): InlineKeyboard {
     const keyboard = new InlineKeyboard().text("Looks right", `transcript-ok:${job.id}`).text("Edit", `transcript-edit:${job.id}`);
-    return canBeClean ? keyboard.row().text("Use the cleaned-up one", `take:clean:${job.id}`) : keyboard;
+    if (canBeClean) keyboard.row().text("Use the cleaned-up one", `take:clean:${job.id}`);
+    return keyboard.row().text("🎙 Upload new audio", `newtake:${job.id}`);
   }
 
   /** Puts the corrected text on the recording's word times, and learns any names that were fixed. */
@@ -1794,6 +1839,48 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     } catch (error) {
       // A double tap: the buttons have already changed.
       if (!(error instanceof GrammyError)) throw error;
+    }
+  }
+
+  /** A new recording for a job whose cuts are being checked. The old one, its cuts and its words go, and it's cleaned up again. */
+  async function replaceVoiceover(ctx: Context, job: Job, file: IncomingFile): Promise<void> {
+    if (job.status !== "awaiting_transcript") {
+      store.expectNothing();
+      await ctx.reply(`${job.slug} has already moved on, so I can't swap its recording any more. I haven't used this file. Send it again to start a new video with it.`);
+      return;
+    }
+    const dir = dirname(job.voiceover_path);
+    let incoming: string | undefined;
+    try {
+      await ctx.replyWithChatAction("typing");
+      const { file_path: source } = await ctx.api.getFile(file.file_id);
+      if (!source || !isAbsolute(source)) throw new Error("the Bot API server isn't running in --local mode");
+      const extension = safeExtension(file.file_name) || safeExtension(source) || "audio";
+      incoming = join(dir, `incoming.${extension}`);
+      await moveFile(source, incoming);
+      const info = await probeAudio(incoming);
+      // Every button of the old take would now point at the wrong cuts.
+      for (const id of JSON.parse(store.get(job.id)!.preview_message_ids) as number[]) {
+        await bot.api.editMessageReplyMarkup(chatId, id, { reply_markup: undefined }).catch(() => {});
+      }
+      for (const old of [job.voiceover_path, wordsPath(job.voiceover_path), join(dir, "clean")]) await rm(old, { recursive: true, force: true });
+      const voiceover = join(dir, `voiceover.${extension}`);
+      await moveFile(incoming, voiceover);
+      incoming = undefined;
+      if (!store.replaceVoiceover(job.id, voiceover, info.durationS)) {
+        await ctx.reply(`${job.slug} moved on while the file came in, so it keeps its old recording.`);
+        return;
+      }
+      await ctx.reply(`🎙 Got the new recording for ${job.slug}${info.durationS ? ` (${formatDuration(info.durationS)})` : ""}. I'm cleaning it up now, and then I'll show you what I cut.`);
+      enqueued(job.id);
+    } catch (error) {
+      if (incoming) await rm(incoming, { force: true });
+      if (error instanceof NotAudioError) {
+        await ctx.reply(`I couldn't read any audio in that file, so ${job.slug} keeps its recording. Send another file, or tap Never mind.`);
+        return;
+      }
+      logError(config, error);
+      await ctx.reply(`I couldn't use that recording for ${job.slug}: ${describe(config, error).slice(0, 400)}`);
     }
   }
 

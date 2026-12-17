@@ -415,6 +415,11 @@ Not secret, but also there: `BUILDER`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `CODEX_M
     - **My original recording is never changed**, and it's what goes to the NAS as `voiceover.<ext>`.
       The cleaned-up one goes to `voice/take.wav`, with `voice/cuts.json`.
     - **Not the default until I say so:** until then I get a before and after of every recording.
+    - **The question:** after the cuts, one short message asks: "Hey, I've cut … out for you. Do you want to proceed with
+      this or not?", with **Yes, proceed**, **No, use my original** and **Upload new audio**.
+    - **Upload new audio:** while the cuts are being checked, the next recording I send replaces that video's one. Its old
+      recording, words and cuts are deleted, the old buttons go, and it's cleaned up and transcribed again; script, channel
+      and settings stay. Not after the transcript is confirmed. *Never mind* keeps the old one.
     - **Licenses (the videos are monetized):** CrisperWhisper's weights are non-commercial, so it's
       not used. DeepFilterNet (MIT/Apache-2.0) and Whisper small (MIT) are fine.
     *Test: a take with an "um", a repeated sentence and a long pause.*

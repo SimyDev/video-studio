@@ -73,7 +73,7 @@ export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean", "lear
 export type ApprovedStage = (typeof APPROVED_STAGES)[number];
 
 /** What the owner's next text message is for. */
-export type Expects = "transcript" | "repeat" | "check" | "stats" | "look" | "change" | "redo";
+export type Expects = "transcript" | "repeat" | "take" | "check" | "stats" | "look" | "change" | "redo";
 
 /** A "Not 100% sure" item from a script file. */
 export interface CheckItem {
@@ -484,6 +484,16 @@ export class JobStore {
     return this.#db.transaction(() => {
       if (!this.transition(id, ["awaiting_transcript"], "queued")) return false;
       this.#db.prepare("UPDATE jobs SET transcript_ok = 1, expects = NULL WHERE id = ?").run(id);
+      return true;
+    })();
+  }
+
+  /** A new recording while the cuts are being checked: the job goes back in the queue to be cleaned up and transcribed again.
+   *  Returns false if the transcript was confirmed (or the job cancelled) first. */
+  replaceVoiceover(id: number, path: string, durationS: number | null): boolean {
+    return this.#db.transaction(() => {
+      if (!this.transition(id, ["awaiting_transcript"], "queued")) return false;
+      this.#db.prepare("UPDATE jobs SET voiceover_path = ?, duration_s = ?, take_path = NULL, expects = NULL WHERE id = ?").run(path, durationS, id);
       return true;
     })();
   }

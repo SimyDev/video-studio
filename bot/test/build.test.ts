@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import type { Bot } from "grammy";
 import { createBot } from "../src/bot.ts";
@@ -55,6 +55,8 @@ const describer = {
   },
 };
 const transcripts = new Set<number>();
+/** Where the fake Bot API server says a sent file is. */
+let incoming = "";
 const server = createServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
@@ -62,7 +64,7 @@ const server = createServer(async (req, res) => {
   const isJson = req.headers["content-type"]?.includes("json");
   calls.push({ method, body: isJson ? JSON.parse(raw || "{}") : { raw } });
   const message = { message_id: ++nextId, date: 0, chat: { id: ME, type: "private" } };
-  const result = method === "getMe" ? { id: 1, is_bot: true, first_name: "b", username: "b" } : message;
+  const result = method === "getMe" ? { id: 1, is_bot: true, first_name: "b", username: "b" } : method === "getFile" ? { file_id: "f", file_unique_id: "u", file_path: incoming } : message;
   res.setHeader("content-type", "application/json");
   if (/^Transcript/.test(calls.at(-1)?.body?.text ?? "") && method === "sendMessage") transcripts.add((result as { message_id: number }).message_id);
   res.end(JSON.stringify({ ok: true, result }));
@@ -733,7 +735,7 @@ test("headless runs are limited to the film's files and tools", () => {
 // Stands in for clean.py: cuts "called", offers "deep", and shortens one pause.
 const CLEANER = `import json, pathlib, sys
 mode, take = sys.argv[1], pathlib.Path(sys.argv[3] if sys.argv[1] == 'find' else sys.argv[2]); out = take.parent / 'clean'; out.mkdir(exist_ok=True)
-if take.read_text().startswith('broken'): sys.exit('clean: no speech was recognized')
+if take.read_bytes().startswith(b'broken'): sys.exit('clean: no speech was recognized')
 if mode == 'stutters':
     (out / 'heard').write_text((out / 'take.wav').read_text())
     w = lambda word, start, end: dict(word=word, start=start, end=end)
@@ -767,21 +769,25 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   const words = (path: string) => (JSON.parse(readFileSync(path, "utf8")) as { word: string; start: number }[]).map((w) => `${w.word} ${w.start}`);
   const clean = join(media, "2026-12-15_cleaned/clean");
   const last = (n: number) => calls.filter((c) => c.method === "sendMessage").at(-n)!.body;
+  // After the cuts comes the question, so the list is one up and the transcript two.
+  const list = () => last(2), marked = () => last(3);
   const buttons = (body: any) => body.reply_markup.inline_keyboard.flat().map((b: any) => b.text) as string[];
   await tap(`start:${id}`);
-  await until(() => job(id).status === "awaiting_transcript" && /became/.test(sent().at(-1)!));
+  await until(() => job(id).status === "awaiting_transcript" && /became/.test(sent().at(-2)!));
 
-  assert.equal(last(2).text, "Transcript: 2026-12-15_cleaned\n\nA system called [1] deep [2] ⏸ red jumps in.");
-  assert.deepEqual(last(2).entities.map((e: any) => [e.type, last(2).text.substr(e.offset, e.length)]), [["strikethrough", "called"]]);
-  assert.match(last(1).text, /0:04 became 0:03[^]*struck through above:\n1\. "called" at 0:01 \(said twice\)[^]*Not cut, unless you tap it:\n2\. "deep" at 0:02[^]*1 pause over half a second is shortened, 0\.5 s/);
-  assert.deepEqual(buttons(last(1)), ["Keep 1", "Cut 2", "Keep the pauses", "Find stutters", "Find a repeat", "Use the cleaned-up one", "Edit the words", "Use my original"]);
+  assert.equal(last(1).text, "Hey, I've cut 1 part and 1 long pause out of 2026-12-15_cleaned for you (0:04 → 0:03). They're marked above.\n\nDo you want to proceed with this or not?");
+  assert.deepEqual(buttons(last(1)), ["✅ Yes, proceed", "❌ No, use my original", "🎙 Upload new audio"]);
+  assert.equal(marked().text, "Transcript: 2026-12-15_cleaned\n\nA system called [1] deep [2] ⏸ red jumps in.");
+  assert.deepEqual(marked().entities.map((e: any) => [e.type, marked().text.substr(e.offset, e.length)]), [["strikethrough", "called"]]);
+  assert.match(list().text, /0:04 became 0:03[^]*struck through above:\n1\. "called" at 0:01 \(said twice\)[^]*Not cut, unless you tap it:\n2\. "deep" at 0:02[^]*1 pause over half a second is shortened, 0\.5 s/);
+  assert.deepEqual(buttons(list()), ["Keep 1", "Cut 2", "Keep the pauses", "Find stutters", "Find a repeat", "Use the cleaned-up one", "Edit the words", "Use my original"]);
   assert.deepEqual(words(join(clean, "take.words.json")), ["A 0", "system 0.5", "deep 1.05", "red 1.55", "jumps 2.05", "in. 2.55"]);
 
   // Fixing a word leaves the cut words alone.
   await tap(`transcript-edit:${id}`);
   assert.equal(last(1).text, "A system deep red jumps in.");
   await say("A system Deep red jumps in.");
-  assert.match(last(2).text, /A system called \[1\] Deep \[2\]/);
+  assert.match(marked().text, /A system called \[1\] Deep \[2\]/);
 
   // Swap both cuts.
   await tap(`cut:${id}:1`);
@@ -790,8 +796,8 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   assert.match(edited.text, /You changed the cuts[^]*struck through above:\n2\. "deep"[^]*Not cut, unless you tap it:\n1\. "called"/);
   assert.ok(buttons(edited).includes("Hear it again") && buttons(edited).includes("Cut 1"));
   await tap(`hear:${id}`);
-  assert.match(last(2).text, /A system called \[1\] Deep \[2\]/);
-  assert.equal(last(2).text.substr(last(2).entities[0].offset, 4), "Deep");
+  assert.match(marked().text, /A system called \[1\] Deep \[2\]/);
+  assert.equal(marked().text.substr(marked().entities[0].offset, 4), "Deep");
   assert.equal(readFileSync(join(clean, "take.wav"), "utf8"), "cleaned [2]");
   assert.deepEqual(words(join(clean, "take.words.json")).slice(2, 4), ["called 1", "red 1.55"]);
 
@@ -805,14 +811,15 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   assert.equal(job(id).expects, null, "the next message isn't taken for another phrase");
   await tap(`repeat:${id}`);
   await say("jumps");
-  await until(() => /You changed the cuts/.test(sent().at(-1)!));
+  await until(() => /You changed the cuts/.test(sent().at(-2)!));
+  assert.match(sent().at(-1)!, /proceed with this or not\?\n\nYou changed the cuts, so I'll make the recording again first\.$/);
   assert.deepEqual(asked(), ["jumps"]);
-  assert.match(sent().at(-3)!, /Found "jumps" 2 times\. The last one stays, at 0:02\.6\. New in the list:\n3\. "jumps" at 0:02\.4$/);
-  assert.match(last(2).text, /A system called \[1\] Deep \[2\] (⏸ )?red jumps \[3\] jumps in\./);
-  assert.ok(buttons(last(1)).includes("Keep 3"));
+  assert.match(sent().at(-4)!, /Found "jumps" 2 times\. The last one stays, at 0:02\.6\. New in the list:\n3\. "jumps" at 0:02\.4$/);
+  assert.match(marked().text, /A system called \[1\] Deep \[2\] (⏸ )?red jumps \[3\] jumps in\./);
+  assert.ok(buttons(list()).includes("Keep 3"));
   // Cutting by hand. It goes between the others, and the numbers follow.
   await say("cut 0:00–0:00.45");
-  assert.match(last(1).text, /struck through above:\n1\. "A" at 0:00–0:00\.5 \(your own cut\)\n3\. "deep"[^]*4\. "jumps"[^]*unless you tap it:\n2\. "called"/);
+  assert.match(list().text, /struck through above:\n1\. "A" at 0:00–0:00\.5 \(your own cut\)\n3\. "deep"[^]*4\. "jumps"[^]*unless you tap it:\n2\. "called"/);
   await say("cut 0:00.1-0:00.3");
   assert.match(last(1).text, /is cut already/);
   for (const [text, answer] of [["cut 0:02-0:01", /later than the first/], ["cut 5 to 6", /can't read those times/], ["cut 1:00-1:10", /only 0:04 long/]] as const) {
@@ -825,11 +832,11 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   uncut.cuts.forEach((c: any) => (c.cut = c.id === 1));
   writeFileSync(join(clean, "plan.json"), JSON.stringify({ ...uncut, stale: true }));
   await tap(`stutters:${id}`);
-  await until(() => /You changed the cuts/.test(sent().at(-1)!));
+  await until(() => /You changed the cuts/.test(sent().at(-2)!));
   assert.equal(readFileSync(join(clean, "heard"), "utf8"), "cleaned [1]", "the take is made again first");
-  assert.match(sent().at(-3)!, /Found 2 more[^]*Cut:\n4\. "i-" at 0:03\n\nMaybe a stutter, so not cut unless you tap it:\n3\. a sound at 0:02\.1$/);
-  assert.match(last(2).text, /jumps[^]*i- \[4\] in\./);
-  assert.ok(buttons(last(1)).includes("Cut 3") && buttons(last(1)).includes("Keep 4"));
+  assert.match(sent().at(-4)!, /Found 2 more[^]*Cut:\n4\. "i-" at 0:03\n\nMaybe a stutter, so not cut unless you tap it:\n3\. a sound at 0:02\.1$/);
+  assert.match(marked().text, /jumps[^]*i- \[4\] in\./);
+  assert.ok(buttons(list()).includes("Cut 3") && buttons(list()).includes("Keep 4"));
   // A second time there's nothing new, and nothing changes.
   const after = readFileSync(join(clean, "plan.json"), "utf8");
   writeFileSync(join(clean, "fluent"), "");
@@ -878,8 +885,8 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   await tap("cleanup:on");
   const next = add("next");
   await tap(`start:${next}`);
-  await until(() => job(next).status === "awaiting_transcript" && /became/.test(sent().at(-1)!));
-  assert.ok(buttons(last(1)).includes("Looks right"));
+  await until(() => job(next).status === "awaiting_transcript" && /became/.test(sent().at(-2)!));
+  assert.ok(buttons(list()).includes("Looks right"));
   await tap(`cancel:${next}`);
   const broken = add("broken");
   writeFileSync(job(broken).voiceover_path, "broken");
@@ -887,6 +894,57 @@ test("a cleaned-up recording: every cut is shown, can be undone, and the origina
   await until(() => job(broken).status === "awaiting_transcript" && /^Transcript: 2026-12-15_broken/.test(sent().at(-1)!));
   assert.match(last(2).text, /couldn't clean up 2026-12-15_broken[^]*no speech was recognized/);
   assert.equal(job(broken).take_path, null);
+});
+
+test("while the cuts are checked, a new recording replaces the old one and is cleaned up again", async (t) => {
+  t.mock.method(console, "error", () => {}); // the stand-in recordings aren't sound, so there's nothing to listen to
+  writeFileSync(join(root, "mode"), "ok");
+  const cleaner = inRepo("bot/python/clean.py");
+  put(cleaner, CLEANER);
+  t.after(() => rmSync(cleaner));
+  const asked = () => sent().filter((text) => /Do you want to proceed with this or not\?/.test(text)).length;
+  const id = add("retake");
+  const dir = join(media, "2026-12-15_retake");
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript" && /proceed with this or not/.test(sent().at(-1)!));
+  const first = asked();
+
+  // Never mind: nothing changes, and the next file is a video of its own again.
+  await tap(`newtake:${id}`);
+  assert.equal(job(id).expects, "take");
+  assert.match(sent().at(-1)!, /^OK\. Send me the new recording for 2026-12-15_retake as a file/);
+  await tap(`newtake-no:${id}`);
+  assert.equal(job(id).expects, null);
+
+  // A file that isn't sound leaves everything as it was, and it still waits for one.
+  await tap(`newtake:${id}`);
+  const audio = (name: string) => bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, audio: { file_id: "n", file_unique_id: "n", duration: 2, file_name: name } } } as any);
+  incoming = join(root, "upload/noise.wav");
+  put(incoming, "not sound");
+  await audio("noise.wav");
+  assert.match(sent().at(-1)!, /couldn't read any audio in that file, so 2026-12-15_retake keeps its recording/);
+  assert.deepEqual([job(id).status, job(id).expects, existsSync(join(dir, "voiceover.wav"))], ["awaiting_transcript", "take", true]);
+
+  // The new one: the old recording, its words and its cuts go, the old buttons too, and it's cleaned up again.
+  incoming = join(root, "upload/new take.flac");
+  mkdirSync(dirname(incoming), { recursive: true });
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", "-ac", "1", incoming]);
+  const since = calls.length;
+  await audio("new take.flac");
+  assert.ok(sent().some((text) => /^🎙 Got the new recording for 2026-12-15_retake \(0:02\)\. I'm cleaning it up now/.test(text)));
+  await until(() => job(id).status === "awaiting_transcript" && asked() === first + 1);
+  assert.equal(job(id).voiceover_path, join(dir, "voiceover.flac"));
+  assert.deepEqual([existsSync(join(dir, "voiceover.wav")), existsSync(join(dir, "voiceover.words.json")), existsSync(join(dir, "incoming.flac"))], [false, false, false]);
+  assert.equal(job(id).take_path, join(dir, "clean/take.wav"));
+  assert.equal(job(id).duration_s, 2);
+  assert.ok(calls.slice(since).some((c) => c.method === "editMessageReplyMarkup"), "the old take's buttons are taken away");
+
+  // Once it's confirmed, it's too late to swap it.
+  await tap(`transcript-ok:${id}`);
+  await tap(`newtake:${id}`);
+  assert.equal(job(id).expects, null);
+  assert.equal(calls.findLast((c) => c.method === "answerCallbackQuery")!.body.text, "Already confirmed");
+  await until(() => job(id).status === "awaiting_review");
 });
 
 test("Codex builds a film in its own folder, the bot does the rest, and feedback goes back to it", async (t) => {
