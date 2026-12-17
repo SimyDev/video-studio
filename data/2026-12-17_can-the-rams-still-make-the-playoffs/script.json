@@ -1,0 +1,169 @@
+{
+ "videoId": "",
+ "title": "Can the Rams still make the playoffs?",
+ "lines": [
+  "Hook",
+  "The Rams started this season as Super Bowl favorites.",
+  "Now they've only got a 17% chance at reaching the playoffs.",
+  "Setup",
+  "I mean, look, LA is seven and six.",
+  "3 weeks ago, they won five games straight.",
+  "Then they lost two in a row, including on Sunday, when San Francisco whooped them harder than my mamma whooped me after tracking dirt in to the house.",
+  "And since losing that, their room for error is gone.",
+  "Compare",
+  "I mean look at the race for the wild card spot, right?",
+  "Seattle holds it at 8 and 5, and the Rams are just one game behind, and Green Bay is right behind them like a fat kid chasing cake.",
+  "On the flip side of that, though, the Rams own the tiebreaker with the Green Bay Packers since their 26 to 13 win during the Thanksgiving week.",
+  "Proof",
+  "And here's the thing, they're playing without their best receiver.",
+  "Puka Nakua had 70-something catches in just seven games.",
+  "Over 700 yards, and then this dude goes and hurts his knee.",
+  "Now he's out for the season.",
+  "This is worse than that time he tweeted at Sydney Sweeney.",
+  "Twist",
+  "But look, here's the thing, after Dallas this Sunday, the Rams play Seattle twice, Christmas night in Seattle, then the final week at home.",
+  "Two games against the exact team that they're chasing.",
+  "And you can't script it any better than that",
+  "Payoff",
+  "And that's the whole season.",
+  "Win both of these games, and they can jump right past Seattle.",
+  "If they lose either one, they're going to need a lot of luck on their side.",
+  "Conclusion",
+  "Again, a 17% chance at the playoffs.",
+  "Are the Rams sweeping Seattle or is this season over?",
+  "Tell me in the comments."
+ ],
+ "scenes": [
+  {
+   "line": "\"The Rams started this season as Super Bowl favorites.\"",
+   "component": "StatCard (\"Super Bowl favorites\", context: \"Preseason\")",
+   "keys": [],
+   "other": {
+    "#": "1"
+   }
+  },
+  {
+   "line": "\"Now they've only got a 17% chance at reaching the playoffs.\"",
+   "component": "StatCard (\"17%\", label: \"Playoff odds\", context: \"NFL Next Gen Stats\")",
+   "keys": [
+    "rams_playoff_odds"
+   ],
+   "other": {
+    "#": "2"
+   }
+  },
+  {
+   "line": "\"LA is seven and six.\"",
+   "component": "StatCard (\"7-6\", label: \"Record\")",
+   "keys": [
+    "rams_wins",
+    "rams_losses"
+   ],
+   "other": {
+    "#": "3"
+   }
+  },
+  {
+   "line": "\"3 weeks ago, they won five games straight. Then they lost two in a row…\"",
+   "component": "StatCard (\"5 straight W → 2 straight L\", label: \"Last 7 games\")",
+   "keys": [
+    "rams_win_streak_nov",
+    "rams_losing_streak"
+   ],
+   "other": {
+    "#": "3b"
+   }
+  },
+  {
+   "line": "\"…San Francisco whooped them… And since losing that, their room for error is gone.\"",
+   "component": "Scoreboard (SF 27, LAR 12, \"Week 14 Final\")",
+   "keys": [
+    "sf_score_wk14",
+    "rams_score_wk14"
+   ],
+   "other": {
+    "#": "4"
+   }
+  },
+  {
+   "line": "\"Look at the race for the wild card spot… like a fat kid chasing cake.\"",
+   "component": "RankingTable (No. 7 Seahawks 8-5, cut line, No. 8 Rams 7-6 highlighted, No. 9 Packers 7-6)",
+   "keys": [
+    "seahawks_wins",
+    "seahawks_losses",
+    "rams_wins",
+    "rams_losses",
+    "packers_wins",
+    "packers_losses",
+    "rams_games_back"
+   ],
+   "other": {
+    "#": "5"
+   }
+  },
+  {
+   "line": "\"…the Rams own the tiebreaker… 26 to 13 win during the Thanksgiving week.\"",
+   "component": "Scoreboard (LAR 26, GB 13, \"Nov 25 Final · Rams hold tiebreaker\")",
+   "keys": [
+    "rams_score_vs_gb",
+    "gb_score_vs_rams"
+   ],
+   "other": {
+    "#": "5b"
+   }
+  },
+  {
+   "line": "\"Puka Nakua had 70-something catches… Over 700 yards… Now he's out for the season.\"",
+   "component": "PlayerCard (Nacua, LAR, WR; \"Games: 7\", \"Rec: 70\", \"Yds: 715\", \"TD: 4\")",
+   "keys": [
+    "nacua_games",
+    "nacua_rec",
+    "nacua_yds",
+    "nacua_td"
+   ],
+   "other": {
+    "#": "6"
+   }
+  },
+  {
+   "line": "\"This is worse than that time he tweeted at Sydney Sweeney.\"",
+   "component": "Hold on PlayerCard from scene 6 (no new stats, no photos)",
+   "keys": [],
+   "other": {
+    "#": "6b"
+   }
+  },
+  {
+   "line": "\"…after Dallas this Sunday, the Rams play Seattle twice…\"",
+   "component": "StatCard (\"2\", label: \"Games left vs. Seattle\", context: \"Dec 20 vs DAL first · Dec 25 @ SEA · Jan 10 vs SEA\")",
+   "keys": [
+    "rams_games_left_vs_sea"
+   ],
+   "other": {
+    "#": "7"
+   }
+  },
+  {
+   "line": "\"Win both of these games… If they lose either one…\"",
+   "component": "StatCard (\"Sweep = jump Seattle\", context: \"Split = need luck\")",
+   "keys": [],
+   "other": {
+    "#": "8"
+   }
+  },
+  {
+   "line": "\"Again, a 17% chance at the playoffs.\" + closer",
+   "component": "StatCard (\"17%\", label: \"Sweep or done?\")",
+   "keys": [
+    "rams_playoff_odds"
+   ],
+   "other": {
+    "#": "9"
+   }
+  }
+ ],
+ "problems": [],
+ "statProblems": [],
+ "unsure": [],
+ "hasCheckList": true
+}

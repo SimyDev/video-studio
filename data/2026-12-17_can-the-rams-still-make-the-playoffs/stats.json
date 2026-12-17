@@ -1,0 +1,138 @@
+{
+ "video_id": "2026-12-17_can-the-rams-still-make-the-playoffs",
+ "stats": [
+  {
+   "value": 17,
+   "key": "rams_playoff_odds",
+   "label": "Playoff odds after Week 14 loss (NFL Next Gen Stats)",
+   "source": "AP via NBC Los Angeles, citing NFL Next Gen Stats",
+   "as_of": "2026-12-13"
+  },
+  {
+   "value": 7,
+   "key": "rams_wins",
+   "label": "Wins, 2026 regular season",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 6,
+   "key": "rams_losses",
+   "label": "Losses, 2026 regular season",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 12,
+   "key": "rams_score_wk14",
+   "label": "Rams points, Week 14 at SF (Dec 13)",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 27,
+   "key": "sf_score_wk14",
+   "label": "49ers points, Week 14 (Dec 13)",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 5,
+   "key": "rams_win_streak_nov",
+   "label": "Straight wins through Nov 25 (Rams were 7-4)",
+   "source": "AP via AJC",
+   "as_of": "2026-11-25"
+  },
+  {
+   "value": 2,
+   "key": "rams_losing_streak",
+   "label": "Straight losses since (7-4 to 7-6)",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 26,
+   "key": "rams_score_vs_gb",
+   "label": "Rams points vs Packers, Nov 25",
+   "source": "AP via AJC",
+   "as_of": "2026-11-25"
+  },
+  {
+   "value": 13,
+   "key": "gb_score_vs_rams",
+   "label": "Packers points vs Rams, Nov 25",
+   "source": "AP via AJC",
+   "as_of": "2026-11-25"
+  },
+  {
+   "value": 8,
+   "key": "seahawks_wins",
+   "label": "Seahawks wins (No. 7 seed)",
+   "source": "Bleacher Report NFC standings",
+   "as_of": "2026-12-15"
+  },
+  {
+   "value": 5,
+   "key": "seahawks_losses",
+   "label": "Seahawks losses",
+   "source": "Bleacher Report NFC standings",
+   "as_of": "2026-12-15"
+  },
+  {
+   "value": 7,
+   "key": "packers_wins",
+   "label": "Packers wins (No. 9)",
+   "source": "Bleacher Report NFC standings",
+   "as_of": "2026-12-15"
+  },
+  {
+   "value": 6,
+   "key": "packers_losses",
+   "label": "Packers losses",
+   "source": "Bleacher Report NFC standings",
+   "as_of": "2026-12-15"
+  },
+  {
+   "value": 1,
+   "key": "rams_games_back",
+   "label": "Games behind Seattle for final wild card",
+   "source": "AP via NBC Los Angeles",
+   "as_of": "2026-12-13"
+  },
+  {
+   "value": 2,
+   "key": "rams_games_left_vs_sea",
+   "label": "Games left vs. Seattle (Wk 16 Dec 25 @SEA, Wk 18 Jan 10 vs SEA)",
+   "source": "Pro Football Reference schedule",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 7,
+   "key": "nacua_games",
+   "label": "Puka Nacua games played, 2026",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 70,
+   "key": "nacua_rec",
+   "label": "Nacua receptions, 2026",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 715,
+   "key": "nacua_yds",
+   "label": "Nacua receiving yards, 2026",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 4,
+   "key": "nacua_td",
+   "label": "Nacua receiving TDs, 2026",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  }
+ ]
+}
