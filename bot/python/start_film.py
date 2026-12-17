@@ -7,7 +7,7 @@ film has nothing for it, and is copied), copies the recording to voice/take.<ext
 voice/take.words.json, and replaces the house film's README.md and notes.md with empty ones. Mitch's own pictures (mascot.py) stay behind.
 --style starts from the code of a saved style, styles/<name>/files, and the house film only decides the channel. Mitch and the
 captions of a 3D film still come from videos/_house.
---redo starts an existing film over: it keeps voice/, data/, out/ and notes.md and replaces everything else."""
+--redo starts an existing film over: it keeps voice/, data/, looks/, out/ and notes.md and replaces everything else."""
 import argparse, json, re, shutil, subprocess, sys
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
@@ -31,10 +31,10 @@ def main():
         if not (film / 'film.py').exists(): sys.exit(f'{shown} has no film to redo.')
         target = film.with_name(a.slug + '.new'); shutil.rmtree(target, ignore_errors=True)     # swapped in below, so a failure leaves the old film alone
     if flat:
-        # Its stats may already be there. Anything else means that a film was started.
-        if target.exists() and any(f.name != 'data' for f in target.iterdir()): sys.exit(f'{shown} is not empty. Choose a new folder.')
-        shutil.copytree(source, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns('out', 'review', 'voice', 'data', '__pycache__'))
-        (target / 'out').mkdir(); (target / 'review').mkdir()
+        # Its stats and the looks to pick from may already be there. Anything else means that a film was started.
+        if target.exists() and any(f.name not in ('data', 'looks', 'out') for f in target.iterdir()): sys.exit(f'{shown} is not empty. Choose a new folder.')
+        shutil.copytree(source, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns('out', 'review', 'voice', 'data', 'looks', '__pycache__'))
+        (target / 'out').mkdir(exist_ok=True); (target / 'review').mkdir()
     command = [sys.executable, REPO / '.claude/skills/3d-animated-video/scripts/new_film.py', target, '--from', source, '--no-render']
     if a.looks: command += ['--looks', a.looks]
     if not flat and subprocess.run(command).returncode: sys.exit(1)      # it has already said why
@@ -45,7 +45,7 @@ def main():
     house = f'`{a.house}`{f", look {a.looks}" if a.looks else ""}{f", saved style {a.style}" if a.style else ""}'
     if a.redo:
         for old in film.iterdir():
-            if old.name in ('voice', 'data', 'out', 'notes.md'): continue
+            if old.name in ('voice', 'data', 'looks', 'out', 'notes.md'): continue
             shutil.rmtree(old) if old.is_dir() else old.unlink()
         for new in target.iterdir():
             if new.name not in ('out', 'notes.md'): new.rename(film / new.name)

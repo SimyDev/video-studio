@@ -137,7 +137,7 @@ test("tags choose the builder, model, effort and look", async () => {
   assert.match(await tagged("burgers #astra #effort-low #look-deco"), /_burgers\n[^]*Look: deco\n🤖 Astra \(Codex\) · gpt-6\.3-astra · low effort$/);
   assert.match(await tagged("tacos #compare"), /_tacos\n[^]*🤖 Claude · [^]*🤖 Astra [^]*⚖️ Both build it/);
   assert.match(await tagged("soup #effort-insane"), /_soup\n[^]*❓ I don't know the effort "insane"/);
-  assert.match(await tagged("goals #sports #look-clay"), /_goals\n[^]*❓ The sports channel only has the sports-data look/);
+  assert.match(await tagged("goals #sports #look-clay"), /_goals\n[^]*❓ Every sports video gets a look of its own/);
 });
 
 test("no caption falls back to the file name", async () => {

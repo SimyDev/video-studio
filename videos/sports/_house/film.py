@@ -8,7 +8,7 @@ from draw import ACCENT, SECOND
 
 TITLE = 'Every chart of the sports channel, with sample data'
 SIZE, FPS, SUPERSAMPLE = (1080, 1920), 30, 4 / 3
-STYLES = ['sports-data']
+STYLES = ['sports-data']        # the kit, and its music. The film's own look is in look.py
 SPONSOR = None                  # a name under "sponsors" in channels/sports.json, only when the owner asks for it
 NOT_STATS = {}                  # numbers on screen that count nothing, with the reason: {'49ers': 'a team name'}
 

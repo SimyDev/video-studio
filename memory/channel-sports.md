@@ -1,7 +1,8 @@
 # Channel brief: sports
 
 ## What it is
-Sports explained with data, in short vertical videos. A separate account from the tech channel, with its own style.
+Sports explained with data, in short vertical videos. A separate account from the tech channel, and every
+video has a look of its own, which I pick from four stills.
 Name not chosen yet.
 
 ## What makes a video work here

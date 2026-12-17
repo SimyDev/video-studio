@@ -57,7 +57,7 @@ class BarRace:
             c.text(x0, y + 36, m, 'label', 36, INK if lit else MUTED)
             c.rect(x0, y + 52, x0 + length, y + high - 22, self.colors.get(m, QUIET), 8, (False, True, True, False))
             done = q in (0., 1.) and grow >= 1
-            c.text(x0 + length + 18, y + 52 + (high - 74) / 2 + 22, s.show() if done else s.at(value[m] * grow), 'number', 62, INK)
+            c.text(x0 + length + 18, y + 52 + (high - 74) / 2 + 22, s.show() if done else s.at(value[m] * grow), 'number', 62, INK, fit=x1 - x0 - length - 18)
         now = next(iter(self.data.values()))[i + (q > .5)]
         c.text(x1, 290, now.when, 'number', 112, MUTED, 'rs')      # beside the headline, where no bar can reach it
 
@@ -87,8 +87,8 @@ class ComparisonBars:
             g = out(t, when, .7); most = max(p.value, q.value) or 1; best = p.value == q.value or None
             win = (p.value < q.value) if label in self.low else (p.value > q.value)
             c.text(mid, y + 58, label, 'label', 32, MUTED, 'ms', fit=420)
-            c.text(x0, y + 92, p.show(g), 'number', 96, INK if best or win else MUTED)
-            c.text(x1, y + 92, q.show(g), 'number', 96, INK if best or not win else MUTED, 'rs')
+            c.text(x0, y + 92, p.show(g), 'number', 96, INK if best or win else MUTED, fit=230)
+            c.text(x1, y + 92, q.show(g), 'number', 96, INK if best or not win else MUTED, 'rs', fit=230)
             half = mid - x0 - 4; by = y + 114
             c.rect(x0, by, mid - 4, by + 30, PANEL); c.rect(mid + 4, by, x1, by + 30, PANEL)
             c.rect(mid - 4 - half * g * p.value / most, by, mid - 4, by + 30, self.colors[0], 6, (True, False, False, True))
@@ -166,7 +166,7 @@ class StatCard:
         x0, y0, x1, y1 = self.box; a = shot.start if self.at is None else self.at; g = out(t, a - .15, .9); y = mix(y0, y1, .52)
         wide = c.measure(self.stat.show(), 'number', 100); size = min(430, (x1 - x0) / wide * 100)
         c.text(x0, y - size * .82, self.label or self.stat.label, 'label', 52, MUTED, fit=x1 - x0)
-        if t >= a - .15: c.text(x0, y, self.stat.show(g), 'number', size, INK)
+        if t >= a - .15: c.text(x0, y, self.stat.show(g), 'number', size, INK, fit=x1 - x0)
         c.rect(x0, y + 46, x1, y + 60, PANEL); c.rect(x0, y + 46, mix(x0, x1, out(t, a, 1.4)), y + 60, self.color)
         when = a + .5 if self.context_at is None else self.context_at
         if self.context and t >= when: c.wrapped(x0, y + 150 + 24 * (1 - out(t, when, .4)), self.context, 'label', 50, blend(BG, INK, .3 + .7 * out(t, when, .3)), x1 - x0, 3, 1.25)
@@ -189,7 +189,7 @@ class PlayerCard:
         x0, y0, x1, y1 = self.box; a = shot.start if self.at is None else self.at
         c.rect(x0, y0, x1, y1, PANEL, 28); c.rect(x0, y0 + 60, x0 + 14, y0 + 60 + 250 * out(t, shot.start - .2, .5), self.color)
         initials = ''.join(w[0] for w in self.name.split()[:1] + self.name.split()[1:][-1:]).upper()
-        c.circle(x0 + 170, y0 + 185, 112, self.color); c.text(x0 + 170, y0 + 225, initials, 'number', 118, INK, 'ms')
+        c.circle(x0 + 170, y0 + 185, 112, self.color); c.text(x0 + 170, y0 + 225, initials, 'number', 118, INK, 'ms', fit=180)
         end = c.wrapped(x0 + 320, y0 + 160, self.name.upper(), 'number', 112, INK, x1 - x0 - 360, 2, .9)
         c.text(x0 + 320, end + 56, f'{self.team} · {self.position}', 'label', 34, MUTED, fit=x1 - x0 - 360)
         top = y0 + 400; rows = (len(self.stats) + 1) // 2; high = (y1 - top) / max(2, rows); wide = (x1 - x0) / 2
@@ -255,7 +255,7 @@ class Scoreboard:
             yy = y + 60 + r * 92; c.rect(x0, yy, x1, yy + 2, LINE); c.rect(x0, yy + 32, x0 + 24, yy + 56, self.colors[r], 5); c.text(x0 + 42, yy + 58, name, 'label', 36, INK, fit=270)
             for i, one in enumerate(s):
                 when = a + .3 + i * self.pace
-                if t >= when: c.text(x0 + 330 + (i + .5) * step, yy + 66, one.show(out(t, when, .4)), 'number', 64, INK, 'ms')
+                if t >= when: c.text(x0 + 330 + (i + .5) * step, yy + 66, one.show(out(t, when, .4)), 'number', 64, INK, 'ms', fit=step - 8)
 
 @dataclass
 class SourceTag:

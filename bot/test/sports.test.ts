@@ -14,6 +14,7 @@ import { askedChannel, askedSponsor, channel, channelNames } from "../src/channe
 import { PYTHON, REPO } from "../src/command.ts";
 import { claudeEnv, ClaudeEngine } from "../src/engine.ts";
 import { type Job, JobStore } from "../src/jobs.ts";
+import { parseLookAnswer, picksLook } from "../src/lookpick.ts";
 import type { Runner } from "../src/runner.ts";
 import { fetchStats } from "../src/stats.ts";
 import { createSteps } from "../src/steps.ts";
@@ -44,7 +45,7 @@ const server = createServer(async (req, res) => {
   const isJson = req.headers["content-type"]?.includes("json");
   const message = { message_id: ++nextId, date: 0, chat: { id: ME, type: "private" } };
   calls.push({ method, body: { ...(isJson ? JSON.parse(raw || "{}") : { raw }), id: message.message_id } });
-  const results: Record<string, unknown> = { getMe: { id: 1, is_bot: true, first_name: "b", username: "b" }, getFile: { file_id: "f", file_unique_id: "u", file_path: uploads[raw ? (JSON.parse(isJson ? raw : "{}").file_id as string) : ""] ?? upload } };
+  const results: Record<string, unknown> = { sendMediaGroup: [0, 1, 2, 3].map(() => ({ ...message, message_id: ++nextId })), getMe: { id: 1, is_bot: true, first_name: "b", username: "b" }, getFile: { file_id: "f", file_unique_id: "u", file_path: uploads[raw ? (JSON.parse(isJson ? raw : "{}").file_id as string) : ""] ?? upload } };
   res.setHeader("content-type", "application/json");
   res.end(JSON.stringify({ ok: true, result: results[method] ?? message }));
 });
@@ -72,6 +73,17 @@ if 'Prepare the stats' in p or 'The check found' in p:
     stats['lead'] = dict(value=930, label='The lead', source='League Office', as_of='2026-12-10', calc='ace - miles')
     (film / 'data/stats.json').write_text(json.dumps(dict(stats=stats, spoken=[dict(said='4,095', stat='ace'), dict(said='930', stat='lead')], missing=[])))
     (here / 'locked').write_text(locked(film / 'data/sources/index.json'))
+elif 'Make four stills' in p or 'The bot drew the four stills' in p:
+    found = re.search(r'looks.py (videos/sports/\\S+/looks/\\S+?)\x60', p); folder = pathlib.Path(found[1] if found else (here / 'folder').read_text()); (here / 'folder').write_text(str(folder))
+    (here / 'locked').write_text('\\n'.join(locked(x) for x in (folder.parents[1] / 'data/stats.json', pathlib.Path('videos/sports/_house/looks.py'))))
+    wrong = (here / 'wrong').exists() and found
+    fonts = ['Graduate.ttf', 'Graduate.ttf' if wrong else 'Ultra.ttf', 'Bungee.ttf', 'Limelight.ttf']; spots = [(300, 400), (900, 600), (300, 1000), (900, 1200)]
+    looks = {}
+    for i, (k, font, (x, y)) in enumerate(zip('abcd', fonts, spots)):
+        (folder / k).mkdir(parents=True, exist_ok=True); looks[k] = dict(name=f'{folder.name} {k} world', idea=f'The points are a picture in {font}')
+        (folder / k / 'look.py').write_text(f"NAME = 'world-{k}'\\nCOLORS = {{'accent': '#F2C14E'}}\\nFONTS = {{'number': '{font}'}}\\nCAPTION = {{}}\\n")
+        (folder / k / 'still.py').write_text(f"from stats import stat\\ndef draw(c):\\n    c.circle({x}, {y}, 330, '#B0B8C8'); c.text({min(max(x, 320), 700)}, {y}, stat('ace').show(), 'number', 130, '#000000', 'ms')\\n")
+    (folder / 'looks.json').write_text(json.dumps(dict(moment=dict(says='Marlow has 4,095 points.', caption='has 4,095 points.', lit='4,095', stats=['ace']), looks=looks)))
 elif 'post.md' in p:
     (film / 'post.md').write_text('# Title\\n\\n## Caption\\nWho leads?\\n\\n## Hashtags\\n#a\\n')
     with open('videos/sports/index.md', 'a') as f: f.write('- 2026-12-16 · ' + film.name + ' · points\\n')
@@ -79,6 +91,8 @@ else:
     start = re.search(r'bot/python/start_film\\.py [^\x60]+', p)
     if not (film / 'film.py').exists(): subprocess.run([sys.executable, *start[0].split()], check=True, stdout=2)
     (film / 'film.py').write_text((here / 'film.txt').read_text())
+    picked = re.search(r'The still is \x60(\\S+)/([a-d])\\.png', p)
+    if picked and not (here / 'ignore').exists(): (film / 'look.py').write_text((pathlib.Path(picked[1]) / picked[2] / 'look.py').read_text())
     if (here / 'cheat').exists(): (film / 'check.py').write_text('def main(): pass\\n')
     (here / 'locked').write_text('\\n'.join(locked(pathlib.Path(x)) for x in (film / ('data/unchecked' if (film / 'data/unchecked').exists() else 'data/stats.json'), 'channels/sports.json', 'videos/sports/_house/check.py')) + (locked(pathlib.Path('data') / film.name / 'stats.json') if 'script_file' in p else ''))
 say(type='result', subtype='success', is_error=False, result='A film about points', num_turns=3, duration_ms=60000, permission_denials=[])
@@ -123,6 +137,14 @@ async function record(caption?: string): Promise<Job> {
   return newest();
 }
 
+/** Picks the first look as it is, once the four are there. */
+async function pickA(id: number): Promise<void> {
+  const job = () => store.get(id)!;
+  await until(() => ["awaiting_look", "failed"].includes(job().status) && (job().status === "failed" || texts().some((text) => text.startsWith(`🎨 ${job().slug}`))));
+  assert.equal(job().error, null);
+  await tap(`look-now:${id}:${JSON.parse(job().looks!).folder.slice(6)}:A`);
+}
+
 /** The recording, with word times next to it. */
 function takeWithWords({ voiceover_path: path }: Job): string {
   writeFileSync(path.replace(/\.\w+$/, ".words.json"), "[]");
@@ -130,7 +152,7 @@ function takeWithWords({ voiceover_path: path }: Job): string {
 }
 
 before(async () => {
-  for (const path of ["bot/python", "channels", "videos/sports/_house"]) {
+  for (const path of ["bot/python", "channels", "fonts", "videos/sports/_house"]) {
     cpSync(join(REPO, path), join(repo, path), { recursive: true, filter: (from) => !/\/(out|review|voice|__pycache__|clean\.py)$/.test(from) });
   }
   put(join(repo, ".claude/skills/3d-animated-video/assets/starter/voice.py"),
@@ -230,6 +252,7 @@ test("a sports video: asks for its stats, shows them with the preview, and goes 
   // With the source and date it goes on, all the way to the preview.
   await send("League Office, December 10");
   await tap(`stats-again:${id}`);
+  await pickA(id);
   await until(() => job().status === "awaiting_review" || job().status === "failed");
   assert.equal(job().error, null);
   assert.deepEqual(readFileSync(join(root, "locked"), "utf8").split("\n").map((line) => /Read-only/.test(line)), [true, true, true], "stats, settings and checks");
@@ -237,7 +260,7 @@ test("a sports video: asks for its stats, shows them with the preview, and goes 
   assert.match(build, new RegExp(`--from videos/sports/_house\``));
   assert.match(build, /SPONSOR = 'example'/);
   assert.ok(!/Mitch stays|Look idea|memory\/channel\.md/.test(build));
-  assert.match(calls.findLast((c) => c.method === "sendVideo")!.body.raw, /draft quality, sports, sponsored by example/);
+  assert.match(calls.findLast((c) => c.method === "sendVideo")!.body.raw, /draft quality, sports, sponsored by example, look world-a/);
   await until(() => texts().at(-1)!.startsWith("Stats in this video: 3"));
   assert.match(texts().at(-1)!, /League Office, as of 2026-12-10\n[^]*career points: 4,095\n[^]*Disclosure: Sponsored · 21\+/);
   assert.ok(existsSync(join(film, "out")) && !existsSync(join(repo, "videos", slug)));
@@ -251,7 +274,7 @@ test("a sports video: asks for its stats, shows them with the preview, and goes 
   for (const name of ["final.mp4", "voiceover.wav", "words.json", "stats.json", "post.md"]) assert.ok(existsSync(join(folder, name)), name);
   assert.ok(!existsSync(join(film, "out")) && existsSync(join(film, "data/stats.json")));
   assert.ok(!existsSync(join(nas, slug.slice(0, 7))), "nothing lands between the tech videos");
-  assert.match(readFileSync(join(repo, "videos/sports/index.md"), "utf8"), new RegExp(`${slug} · sports-data · points`));
+  assert.match(readFileSync(join(repo, "videos/sports/index.md"), "utf8"), new RegExp(`${slug} · world-a · points`));
   assert.equal(readFileSync(join(repo, "videos/index.md"), "utf8"), "# Videos\n");
 });
 
@@ -290,6 +313,7 @@ test("a film that changes its own checks, or drops the sponsor, isn't rendered",
   await tap(`start:${id}`);
   await until(() => job().status === "awaiting_transcript");
   await tap(`transcript-ok:${id}`);
+  await pickA(id);
   await until(() => job().status === "failed");
   assert.match(job().error!, /check\.py in videos\/sports\/.* is not the house film's/);
   assert.ok(existsSync(join(repo, "videos/sports", slug, "data/sources/leaders.csv")), "a file dropped in the folder is taken in");
@@ -470,6 +494,7 @@ test("a video from a script file: other words, a missing stat and unsure points 
   await tap(`check-right:${id}:${items[1].id}`);
   assert.equal(job().status, "awaiting_check");
   await message({ text: "it's 3,165", reply_to_message: { message_id: items[0].messages[0], date: 0, chat } });
+  await pickA(id);
   await until(() => job().status === "awaiting_review" || job().status === "failed" || job().status === "awaiting_stats");
   assert.equal(job().error, null);
 
@@ -520,6 +545,7 @@ test("the stats check can be switched off: a video stuck on it goes on as it is,
   const before = asked();
   await message({ text: "Turn the stats check off" });
   assert.ok(texts().some((text) => /stats check is off[^]*Going on with race-10/.test(text)));
+  await pickA(id);
   await until(() => ["awaiting_review", "failed", "awaiting_stats"].includes(job().status));
   assert.equal(job().error, null);
   assert.equal(job().status, "awaiting_review");
@@ -547,7 +573,123 @@ test("the stats check can be switched off: a video stuck on it goes on as it is,
   await tap(`start:${plain.id}`);
   await until(() => store.get(plain.id)!.status === "awaiting_transcript" && texts().at(-1)!.startsWith("Transcript"));
   await tap(`transcript-ok:${plain.id}`);
-  await until(() => store.get(plain.id)!.status !== "awaiting_transcript" && existsSync(join(repo, "videos/sports", plain.slug, "data/unchecked")));
+  await until(() => store.get(plain.id)!.status !== "awaiting_transcript" && existsSync(join(repo, "videos/sports", plain.slug, "data/stats.json")));
   assert.deepEqual(JSON.parse(readFileSync(join(repo, "videos/sports", plain.slug, "data/stats.json"), "utf8")).stats, {});
   await command("/stats on");
+});
+
+test("four looks before a new video and a redo: pick, mix, ask for others, and nothing is built before that", async (t) => {
+  t.mock.method(console, "error", () => {});
+  writeFileSync(join(root, "wrong"), ""); // two looks with the same lettering: the tool sends them back
+  const runs = () => prompts().filter((p) => p.startsWith("Build version") || /^Make version/.test(p)).length;
+  const before = runs();
+  const { id, slug } = await record("#sports who leads this time?");
+  const job = () => store.get(id)!;
+  const film = join(repo, "videos/sports", slug);
+  put(join(film, "data/leaders.csv"), "player,points,source,date\nAce Marlow,4095,League Office,2026-12-10\nMiles Okada,3165,League Office,2026-12-10\n");
+  const asked = () => texts().filter((text) => text.startsWith(`🎨 ${slug}`));
+  const replyTo = (text: string) => message({ text, reply_to_message: { message_id: calls.findLast((c) => c.method === "sendMessage" && String(c.body.text).startsWith(`🎨 ${slug}`))!.body.id, date: 0, chat } });
+  await tap(`start:${id}`);
+  await until(() => job().status === "awaiting_transcript");
+  await tap(`transcript-ok:${id}`);
+  await until(() => asked().length === 1 || job().status === "failed");
+  assert.equal(job().error, null);
+  assert.equal(job().status, "awaiting_look");
+  assert.match(prompts().at(-1)!, /^The bot drew the four stills[^]*a and b have the same lettering \(Graduate\)/);
+  rmSync(join(root, "wrong"));
+  assert.deepEqual(readFileSync(join(root, "locked"), "utf8").split("\n").map((line) => /Read-only/.test(line)), [true, true], "stats and the tool");
+  assert.match(asked()[0]!, /A · v1-1 a world\nThe points are a picture in Graduate\.ttf\n\nB · [^]*C · [^]*D · /);
+  assert.match(calls.findLast((c) => c.method === "sendMediaGroup")!.body.raw, /A · v1-1 a world/);
+  for (const name of ["a.png", "d-label.jpg", "sheet.jpg"]) assert.ok(existsSync(join(film, "looks/v1-1", name)), name);
+  assert.ok(!existsSync(join(film, "film.py")) && runs() === before, "nothing is built yet");
+  assert.equal(git("status", "--porcelain", "videos/sports/" + slug), "", "the code of the stills is in git, the pictures aren't");
+  assert.match(texts().at(-1)!, /which look\?/);
+
+  // Not a choice: it asks, and waits.
+  await replyTo("make the numbers bigger");
+  assert.match(texts().at(-1)!, /Which look is that about\?/);
+  assert.equal(job().status, "awaiting_look");
+
+  // Four others, with what they should be like. The old buttons are dead.
+  await replyTo("4 new ones, with more warmth");
+  await until(() => asked().length === 2 || job().status === "failed");
+  assert.equal(job().error, null);
+  assert.match(prompts().at(-1)!, /I turned these down[^]*v1-1 a world \(The points are a picture in Graduate\.ttf\)[^]*I said: "4 new ones, with more warmth"/);
+  await tap(`look-now:${id}:v1-1:A`);
+  assert.equal(job().status, "awaiting_look");
+
+  // A mix, without a reply: it can only be about this one.
+  await message({ text: "B with C's lettering, because it feels calm" });
+  assert.ok(texts().some((text) => /^Got it: B \(v1-2 b world\) with C \(v1-2 c world\)/.test(text)));
+  await until(() => job().status === "awaiting_review" || job().status === "failed");
+  assert.equal(job().error, null);
+  const build = prompts().findLast((p) => p.startsWith("Build version"))!;
+  assert.match(build, /B with C's lettering, because it feels calm[^]*looks\/v1-2\/b\.png[^]*the full video has to match it[^]*take from C \(`videos\/sports\/[^`]*looks\/v1-2\/c`/);
+  const notes = () => readFileSync(join(film, "notes.md"), "utf8");
+  assert.match(notes(), /### Look picked for v1\n- \*\*Picked:\*\* B \(v1-2 b world\) with C[^]*words:\*\* "B with C's lettering, because it feels calm"[^]*Turned down before:\*\* A v1-1 a world[^]*"4 new ones, with more warmth"/);
+  assert.equal(git("status", "--porcelain", "videos/sports/" + slug), "");
+  assert.equal(job().look, "world-b");
+
+  // A change keeps the look. A redo gets four new ones, and keeps the earlier stills and notes.
+  const preview = () => JSON.parse(job().preview_message_ids).at(-1) as number;
+  await message({ text: "make it faster", reply_to_message: { message_id: preview(), date: 0, chat } });
+  await until(() => (job().current_version === 2 && job().status === "awaiting_review") || job().status === "failed");
+  assert.equal(job().error, null);
+  assert.equal(asked().length, 2, "no new looks for a change");
+  assert.match(prompts().at(-1)!, /It keeps the look it has/);
+  await tap(`redo:${id}`);
+  await message({ text: "too busy" });
+  assert.ok(texts().some((text) => /v3 of [^]*First I'll make four looks/.test(text)));
+  await until(() => texts().some((text) => text.startsWith(`🎨 ${slug} v3`)) || job().status === "failed");
+  assert.equal(job().error, null);
+  assert.match(prompts().at(-1)!, /want it made all over again:\n<feedback>\ntoo busy/);
+
+  // Cancelling and starting again shows the same four, without another AI run.
+  const count = prompts().length;
+  await command(`/cancel ${slug}`);
+  await tap(`start:${id}`);
+  await until(() => job().status === "awaiting_look");
+  assert.equal(prompts().length, count);
+  // A tap on a letter asks for the reason first.
+  await tap(`look-pick:${id}:v3-1:D`);
+  assert.match(texts().at(-1)!, /^D · v3-1 d world\n\nWhat do you like about it/);
+  assert.equal(job().status, "awaiting_look");
+  await message({ text: "with A's numbers" });
+  await until(() => (job().current_version === 3 && job().status === "awaiting_review") || job().status === "failed");
+  assert.equal(job().error, null);
+  assert.match(notes(), /### Look picked for v1\n[^]*### Look picked for v3\n- \*\*Picked:\*\* D \(v3-1 d world\) with A/);
+  assert.ok(existsSync(join(film, "looks/v1-2/b/still.py")));
+});
+
+test("a film that isn't in the look that was picked isn't accepted, and a saved style skips the looks", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const job = () => store.get(newest().id)!;
+  writeFileSync(join(root, "ignore"), "");
+  const { id, slug } = await record("#sports once more");
+  put(join(repo, "videos/sports", slug, "data/leaders.csv"), "player,points,source,date\nAce Marlow,4095,League Office,2026-12-10\nMiles Okada,3165,League Office,2026-12-10\n");
+  await tap(`start:${id}`);
+  await until(() => job().status === "awaiting_transcript");
+  await tap(`transcript-ok:${id}`);
+  await pickA(id);
+  await until(() => ["failed", "awaiting_review"].includes(job().status));
+  assert.match(job().error!, /isn't in the look you picked/);
+  rmSync(join(root, "ignore"));
+
+  cpSync(join(REPO, "styles/sports-pixel-arcade"), join(repo, "styles/sports-pixel-arcade"), { recursive: true });
+  assert.equal(picksLook({ ...job(), current_version: 0, request: null }, repo), true);
+  assert.equal(picksLook({ ...job(), style: "sports-pixel-arcade", request: null }, repo), false);
+  const redo = (text: string) => ({ ...job(), current_version: 1, request: JSON.stringify({ kind: "redo", text, started: false, undo: false }) });
+  assert.equal(picksLook(redo("too busy"), repo), true);
+  assert.equal(picksLook(redo("too busy, style: sports-pixel-arcade"), repo), false);
+  assert.equal(picksLook({ ...job(), channel: "tech" }, repo), false, "the tech channel works as before");
+  rmSync(join(repo, "styles"), { recursive: true });
+});
+
+test("answers to the four looks", () => {
+  const read = (text: string) => { const a = parseLookAnswer(text, ["A", "B", "C", "D"]); return a && (a.fresh ? "new" : a.letters.join("+")); };
+  for (const [text, means] of Object.entries({
+    A: "A", a: "A", "b.": "B", "A with C's lettering": "A+C", "a with c's lettering": "A+C", "A but darker": "A", "I like B, but with other colours": "B", "let's go with d": "D", "mix A and D": "A+D",
+    "C’s picture with B’s colors": "C+B", "D. A bit brighter": "D", "not A, B": "B", "B with a new headline": "B", "4 new ones": "new", "none of these": "new", "show me 4 different ones": "new", "try again but with more color": "new",
+  })) assert.equal(read(text), means, text);
+  for (const text of ["a bit darker", "A bit darker please", "make the numbers bigger", "what's in the queue?", "the wolf one"]) assert.equal(read(text), null, text);
 });

@@ -8,7 +8,7 @@ import { scriptDir } from "./scriptfile.ts";
 
 /**
  * Splits a #compare video in two, right before it's built: what the owner
- * confirmed (transcript, script file, stats) is copied, so nothing is asked
+ * confirmed (transcript, script file, stats, look) is copied, so nothing is asked
  * twice. From here on they're two videos, each with its own recording, film
  * folder, previews and feedback.
  */
@@ -23,13 +23,13 @@ export async function splitOff(store: JobStore, repo: string, job: Job, settings
 
   const copied: string[] = [];
   const twin = { channel: job.channel, slug };
-  for (const [source, target] of [[`${filmPath(job)}/data`, `${filmPath(twin)}/data`], [scriptDir(job), scriptDir(twin)]] as const) {
+  for (const [source, target] of [[`${filmPath(job)}/data`, `${filmPath(twin)}/data`], [`${filmPath(job)}/looks`, `${filmPath(twin)}/looks`], [scriptDir(job), scriptDir(twin)]] as const) {
     if (!existsSync(join(repo, source))) continue;
     await mkdir(dirname(join(repo, target)), { recursive: true });
     await cp(join(repo, source), join(repo, target), { recursive: true, force: true });
     copied.push(target);
   }
-  if (copied.length > 0) await commitPaths(repo, copied, `${slug}: script and stats, copied from ${job.slug} to compare builders`);
+  if (copied.length > 0) await commitPaths(repo, copied, `${slug}: script, stats and looks, copied from ${job.slug} to compare builders`);
 
   const moved = (path: string) => join(to, relative(from, path));
   return store.addTwin(job.id, { slug, voiceover_path: moved(job.voiceover_path), take_path: job.take_path && moved(job.take_path), engine: "codex" }, settings);

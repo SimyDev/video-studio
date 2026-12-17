@@ -31,7 +31,7 @@ const COLUMNS = ["title", "topic", "headline", "post", "transcript", "script", "
 export const STATES = {
   finished: ["archived"],
   in_progress: ["queued", "aligning", "checking_script", "checking_stats", "building", "rendering_preview", "writing", "approved", "rendering_final", "archiving", "learning", "waiting_for_nas"],
-  waiting_for_me: ["awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_review", "script_ready"],
+  waiting_for_me: ["awaiting_transcript", "awaiting_check", "awaiting_stats", "awaiting_look", "awaiting_review", "script_ready"],
   saved: ["received"],
   failed: ["failed"],
   cancelled: ["cancelled", "abandoned"],

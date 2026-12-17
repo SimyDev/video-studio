@@ -1,6 +1,7 @@
 import { BUILDER_TITLES, builderOf } from "./builders.ts";
 import { channelOf } from "./channels.ts";
 import { type Job, type JobStatus, type JobStore, RUNNING, WAITING } from "./jobs.ts";
+import { picksLook } from "./lookpick.ts";
 import { slugify } from "./media.ts";
 import { formatDuration } from "./report.ts";
 
@@ -8,6 +9,7 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   aligning: "Cleaning up and transcribing",
   checking_script: "Checking the script file",
   checking_stats: "Checking the stats",
+  making_looks: "Making four looks to pick from",
   building: "Building",
   rendering_preview: "Rendering preview",
   writing: "Writing the script",
@@ -18,6 +20,7 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   awaiting_transcript: "check the transcript",
   awaiting_check: "confirm what the script wasn't sure about",
   awaiting_stats: "answer a question about the stats",
+  awaiting_look: "pick a look",
   awaiting_review: "watch the preview",
   script_ready: "read the script",
 };
@@ -36,6 +39,7 @@ export function statusText(job: Job, statsCheck = true): string {
   let steps: JobStatus[] = STEPS[job.kind === "script" ? "script" : job.approved ? "approved" : channelOf(job).stats ? "with_stats" : "video"];
   // Only its first version is checked against the file.
   if (job.script && !job.approved && !job.request && job.current_version <= 1) steps = steps.toSpliced(1, 0, "checking_script");
+  if (!job.approved && picksLook(job)) steps = steps.toSpliced(steps.indexOf("building"), 0, "making_looks");
   const position = steps.indexOf(job.status);
   const making = job.request ? job.current_version + 1 : job.current_version;
   const heading = making > 1 ? `${job.slug} v${making}` : job.slug;
@@ -59,6 +63,8 @@ export function statusText(job: Job, statsCheck = true): string {
       return `${job.slug}\n\n❓ Waiting for you to confirm what the script wasn't sure about`;
     case "awaiting_stats":
       return `${job.slug}\n\n📊 Waiting for you to answer a question about the stats`;
+    case "awaiting_look":
+      return `${heading}\n\n🎨 Waiting for you to pick a look`;
     case "awaiting_review":
       return `${job.slug}\n\n👀 Preview v${job.current_version} is ready`;
     case "waiting_for_nas":

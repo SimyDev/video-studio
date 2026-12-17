@@ -1,5 +1,6 @@
 import { type Channel, channelOf, filmPath } from "./channels.ts";
-import { type Job, type Request, type ScriptState, takeOf } from "./jobs.ts";
+import { type Job, type LooksState, type Request, type ScriptState, takeOf } from "./jobs.ts";
+import { pickTitle } from "./lookpick.ts";
 import { LOOKS } from "./looks.ts";
 import { type Style, STYLES } from "./styles.ts";
 
@@ -19,6 +20,8 @@ export interface FilmTask extends Task {
   /** The saved style I asked for, or the one the film is already in. Null if there's none. */
   style: Style | null;
   defaultLook: string;
+  /** The four stills I chose from and what I said, for a channel where every video gets its own look. */
+  picked?: LooksState | null;
   /** The script file that came with the recording, as text for the AI. */
   plan?: string;
   /** Codex builds it. It can only write in the film's folder, so the bot does the rest. */
@@ -107,7 +110,31 @@ function styleRules({ name, openColors }: Style): string {
 - \`${STYLES}/\` is read-only. Write the style's name in \`notes.md\`.`;
 }
 
-const lookWish = (task: FilmTask) =>
+const lookWish = (task: FilmTask) => (task.picked ? `${channelRules(task.job, task.unchecked)}\n\n${pickedRules(task)}` : givenLook(task));
+
+/** For a film in the look I picked from four stills. */
+function pickedRules({ job, picked }: FilmTask): string {
+  const { folder, looks, pick } = picked!;
+  const path = `${filmPath(job)}/${folder}`;
+  const [first, ...others] = pick!.letters;
+  const about = (letter: string) => looks.find((look) => look.letter === letter)!;
+  const at = (letter: string) => `\`${path}/${letter.toLowerCase()}\``;
+  const changed = others.length > 0 || pick!.text !== "";
+  return `I picked its look from four stills: **${pickTitle(picked!)}**. The idea of ${first}: ${about(first!).idea}${pick!.text ? `
+
+What I said with it:
+<pick>
+${pick!.text}
+</pick>` : ""}
+
+The still is \`${path}/${first!.toLowerCase()}.png\`. Open it first: **the full video has to match it**, in idea, colours, lettering, texture, illustration and finish. Its code is in ${at(first!)}: \`look.py\` has the colours and fonts, \`still.py\` draws the picture, and \`${path}/looks.json\` says which moment it shows.${others.length > 0 ? ` I'm mixing it: take from ${others.map((letter) => `${letter} (${at(letter)}, \`${path}/${letter.toLowerCase()}.png\`)`).join(" and ")} only what I named.` : ""}
+${changed ? `- My words may change the still. If they do, make the changed still before anything else: copy \`${first!.toLowerCase()}/\` to \`${path}/picked/\`, add \`picked\` to \`looks.json\`, change what I asked for and nothing else, draw it with \`looks.py\`, and look at it next to mine. The film then matches that one.\n` : ""}- Put that \`look.py\` in the film's folder in place of the house film's, and move the drawing into a file of the film's own.
+- The shot where the still's moment is said has to look like the still. Put your frame (\`review.py frame <seconds>\`) next to it, and fix what's weaker.
+- Carry the idea through the whole film, and let it develop: every shot is another place, view or stage of the same world, with a layout of its own. Don't repeat the still's layout in every shot, and don't fall back on cards, panels and plain charts where the still had a picture.
+- The bot writes my choice and my reasons into \`notes.md\`.`;
+}
+
+const givenLook = (task: FilmTask) =>
   task.style ? [channelOf(task.job).style ? channelRules(task.job, task.unchecked) : "", styleRules(task.style)].filter(Boolean).join("\n\n") : plainLook(task);
 
 const plainLook = ({ job, look, house, defaultLook, unchecked, byCodex }: FilmTask) =>
@@ -125,7 +152,7 @@ function channelRules(job: Job, unchecked = false): string {
   const sponsor = job.sponsor
     ? `\n\nThis video has a sponsor. Set \`SPONSOR = '${job.sponsor}'\` in \`film.py\`, and give the part of the recording that is about the sponsor to a shot called \`sponsor\`. If nothing is said about one, add a silent \`('sponsor', 3)\` before the last shot. The kit draws the read, the end card and the disclosure by itself.`
     : "";
-  return `This one is for the ${name} channel, which has its own account and its own style. Follow "The ${name} channel" in AGENTS.md: it replaces what the rest of that file says about Mitch, looks, the 3D kit and the format. Read \`${brief}\` and \`${preferences}\` instead of the tech channel's.${host ? "" : " There is no host."}${stats && unchecked ? `
+  return `This one is for the ${name} channel, which has its own account and its own kit. Follow "The ${name} channel" in AGENTS.md: it replaces what the rest of that file says about Mitch, looks, the 3D kit and the format. Read \`${brief}\` and \`${preferences}\` instead of the tech channel's.${host ? "" : " There is no host."}${stats && unchecked ? `
 
 I switched the stats check off for now, so build it with what there is and don't stop over a number. Its numbers are in \`${filmPath(job)}/data/stats.json\`. Nobody checked them, and they can differ from what I say. Ignore \`spoken\` and \`missing\` in that file.
 - Show the values as they are in that file, through \`stat('…')\`, and leave my words as I said them. Only a correction of mine in this message changes a value.
@@ -172,9 +199,10 @@ const undone = (request: Request | null) =>
 /** Asks for the next version, with everything else left alone. */
 export function changePrompt(task: FilmTask): string {
   const { job, version, request, look, house, unchecked } = task;
+  const ownLook = channelOf(job).pick_look && !task.style ? ` It keeps the look it has: ${'`look.py`'} and its own drawings. If \`notes.md\` says which still I picked, that's still what it has to match.` : "";
   const keepStyle = task.style ? `\n\nThis film is in my saved style \`${task.style.name}\`. Keep to \`${STYLES}/${task.style.name}/STYLE.md\`, except where I ask for something else here. That folder is read-only.` : "";
   const newLook = channelOf(job).style
-    ? `\n\n${channelRules(job, unchecked)}`
+    ? `\n\n${channelRules(job, unchecked)}${ownLook}`
     : look
     ? `\n\nI want it in the ${look} look: set \`STYLES = ['${look}']\` in \`film.py\` and keep the story, staging and timing. \`${house}\` is that look's house film. Every shot changes with the look, so check all of them, and fix what doesn't work in it.`
     : "";
@@ -198,7 +226,7 @@ ${request!.text || "(I didn't say why.)"}
 
 ${words(job, transcript, task.plan)}
 
-First read \`${filmPath(job)}/notes.md\` and ${task.byCodex ? `the old README (\`git show HEAD:${filmPath(job)}/README.md\`)` : "`README.md`"}, to see what was made and what I didn't like. ${task.style ? "Then plan the film in the saved style below, for the same words." : "Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one."} ${channelOf(job).style ? "The captions and the style" : "Mitch, the captions, the hook and the outro"} stay as AGENTS.md says. ${lookWish(task)}
+First read \`${filmPath(job)}/notes.md\` and ${task.byCodex ? `the old README (\`git show HEAD:${filmPath(job)}/README.md\`)` : "`README.md`"}, to see what was made and what I didn't like. ${task.style ? "Then plan the film in the saved style below, for the same words." : "Then plan a clearly different film: other pictures and staging for the same words, not a repair of the old one."} ${channelOf(job).style ? "The captions, the safe area and the rules about stats" : "Mitch, the captions, the hook and the outro"} stay as AGENTS.md says. ${lookWish(task)}
 
 ${
     task.byCodex
@@ -265,7 +293,7 @@ ${prompt}`;
 /** Asks for the text to post with an approved video, and its line in the list of past videos. */
 export function postPrompt({ job, version }: Pick<Task, "job" | "version">): string {
   const film = filmPath(job);
-  const { brief, index, stats, style } = channelOf(job);
+  const { brief, index, stats, style, pick_look } = channelOf(job);
   return `I approved version ${version} of the video \`${job.slug}\`. Write what goes with it. Read \`${film}/README.md\`, \`${film}/notes.md\`, the words in \`${film}/film.py\`, and \`${brief}\` first.
 
 1. \`${film}/post.md\`, the text I'll post with it on TikTok and Instagram, with exactly these parts:
@@ -281,10 +309,64 @@ Three to six on one line, specific ones first.
 ## Before posting
 Short bullets: whether to turn on the AI-content label, and claims \`notes.md\` says aren't backed up.${job.sponsor ? " The video is sponsored: turn on the paid partnership label, and check that the disclosure fits the sponsor and the states it's for." : ""}
 
-2. One line at the end of \`${index}\`, in the style of the lines there: date, \`${job.slug}\`, ${style ?? "the look in \`film.py\`"}, topic, and what in the film is worth reusing. If it already has a line for this video, correct that one.
+2. One line at the end of \`${index}\`, in the style of the lines there: date, \`${job.slug}\`, ${pick_look ? "the look's NAME in \`look.py\` if there is one, or else the saved style" : (style ?? "the look in \`film.py\`")}, topic, and what in the film is worth reusing. If it already has a line for this video, correct that one.
 
 ${ALONE} You can read files, and write only those two. The bot commits them. ${REFUSED} Reply with one short sentence when you're done.`;
 }
+
+export interface LooksTask extends Task {
+  house: string;
+  /** Inside the film's folder. */
+  folder: string;
+  transcript: string;
+  plan?: string;
+  /** Sets that I turned down. */
+  before: LooksState["before"];
+  byCodex: boolean;
+}
+
+/** Asks for four stills in four looks, before anything of the film is made. */
+export function looksPrompt(task: LooksTask): string {
+  const { job, house, folder, transcript, plan, before, byCodex, request } = task;
+  const film = filmPath(job);
+  const up = byCodex ? `${film.replace(/[^/]+/g, "..")}/` : "";
+  const { films } = channelOf(job);
+  const draw = `\`${up}.venv/bin/python ${up}${house}/looks.py ${byCodex ? folder : `${film}/${folder}`}\``;
+  return `Make four stills for the video \`${job.slug}\`, in four really different looks, so I can pick one before the film is made. Don't build the film.${request?.kind === "redo" ? ` I've seen version ${job.current_version} and want it made all over again:
+<feedback>
+${request.text || "(I didn't say why.)"}
+</feedback>
+Read \`${film}/notes.md\` first. It says what each version looked like and what I didn't like. None of the four may be like one of those.` : ""}
+
+${words(job, transcript, plan)}
+
+${channelRules(job)}
+
+**What the four are for.** My sports videos looked generic: dark cards, one headline, one chart. These have to be pictures somebody stops scrolling for. Read the part about looks in "The ${job.channel} channel" in AGENTS.md, and \`.claude/skills/motion-art-direction/SKILL.md\` if it's there, for art direction only.
+- First write down ten ideas in a few words each, from this subject: its place, weather, objects, sounds, words and history, and what a fan knows about it. Throw out every one that would fit another team or topic as well. Then take the four that are furthest apart.
+- Each look is **one clear visual idea, with the data as a part of the picture**. Not a chart on top of a background: the things in the picture are the number. 20 wins are 20 of something you can count, a margin is a distance you can see, a pace is a road that goes on.
+- They have to differ in **idea, layout, lettering and illustration**, not only in colour: another world, another place for the number, another typeface and another way of drawing. Think of a screen-printed poster, something built from paper, chalk on a board, a real object seen from above, an engraving, a neon sign, a map. Those are only examples: what fits this subject comes first. At most two of the four may be dark.
+- All four show **the same moment of the film with the same stats**, so I can compare them fairly. Take a moment early in the film, with the number that matters most. Every one shows exactly those stats, each with a few words that say what it counts.
+- They're finished pictures, not sketches: light from one side, depth, texture, and one thing the eye goes to first. Draw with care. A plain shape with a label isn't an illustration. Choose things you can draw really well out of paths, and spend the time on those.
+- Colours that belong to the subject, or to the idea. Team colours are welcome, never as the only idea. No logos, no real photos, no likenesses of real people. A silhouette is fine.
+
+**How.** Work only in \`${film}/${folder}/\`. The top of \`${films}/_house/looks.py\` says which files it needs. \`draw.py\` there has the canvas, \`texture.py\` surfaces and light, \`stats.py\` the numbers, and \`fonts/README.md\` in the repo the typefaces. Draw them with
+${draw}
+and one of them, while you work on it, with its letter behind that.
+- Numbers only come from \`stat('…')\`, like in a film. How many of something you draw comes from its \`.value\` too.
+- The tool adds the caption and the source line, and checks the stats, the safe area, overlaps, and whether two looks are too much alike. It has to pass.
+- **Open every still as an image and judge it** the way a picky art director would, then make it better, at least twice for each one. Is the idea clear without an explanation? Does it look made by someone with taste? Would it stop you? Then look at \`sheet.jpg\`: if two feel related, replace one.
+- The idea in \`looks.json\` is one line for me, in plain words: what the picture is, and what the data is in it. At most 160 characters.
+${before.length > 0 ? `
+I turned these down, so none of them may come back, also not in other colours:
+${before.map((set) => `- ${set.looks.map(({ name, idea }) => `${name} (${idea})`).join("; ")}. ${set.text ? `I said: "${set.text}"` : "I didn't say why."}`).join("\n")}
+` : ""}
+${ALONE} ${byCodex ? `You're in \`${film}\`, and can read the rest of the repo, at \`${up}\`. Paths that start with \`videos/\`, \`memory/\` or \`fonts/\` are from there.` : `Only these commands are allowed: \`.venv/bin/python …\` from the repo root, and read-only ones like \`ls\`, \`cat\`, \`head\`, \`grep\` and \`find\`. No redirects, environment variables or loops. Change files only with the Edit and Write tools.`} ${REFUSED} Don't commit anything: the bot does that, and sends me the stills. Reply with one short sentence when you're done.`;
+}
+
+/** The tool still found something in stills that the AI said were finished. */
+export const looksProblemPrompt = (problem: string): string =>
+  `The bot drew the four stills, and the tool says this:\n\n${problem}\n\nFix that, without making the pictures weaker, and look at every still you changed. Never get around the check.`;
 
 export interface StatsTask extends Task {
   channel: Channel;

@@ -36,6 +36,25 @@ class Film(unittest.TestCase):
     def fails(self, words): code, said = self.check(); self.assertEqual(code, 1, said); self.assertIn(words, said)
     def passes(self): code, said = self.check(); self.assertEqual(code, 0, said); return (self.film / 'out/stats.txt').read_text()
 
+    def test_look(self):
+        """Any colours, as long as the captions and the disclosure can be read. Any lettering, as long as the font is there."""
+        look = self.film / 'look.py'; shutil.copytree(REPO / 'fonts', self.film.parents[2] / 'fonts')
+        look.write_text("NAME = 'paper-court'\nCOLORS = {'background': '#F3E9D2', 'panel': '#FFFFFF', 'ink': '#1B2A41', 'muted': '#4A5568', 'accent': '#B3261E'}\nFONTS = {'number': 'Graduate.ttf'}\nCAPTION = {}\n"); self.passes()
+        look.write_text("NAME = 'fog'\nCOLORS = {'ink': '#222B40'}\nFONTS = {}\nCAPTION = {}\n"); self.fails('does not read on')
+        look.write_text("NAME = 'fog'\nCOLORS = {}\nFONTS = {'number': 'Nothing.ttf'}\nCAPTION = {}\n"); self.fails('Nothing.ttf is not in fonts/')
+    def test_four_looks(self):
+        shutil.copytree(REPO / 'fonts', self.film.parents[2] / 'fonts'); shutil.copytree(HOUSE, self.film.parent / '_house', ignore=shutil.ignore_patterns('out', 'review', 'voice', '__pycache__'))
+        folder = self.film / 'looks/v1-1'; looks = {}
+        for k, font, x, y in (('a', 'Graduate.ttf', 300, 400), ('b', 'Ultra.ttf', 900, 600), ('c', 'Bungee.ttf', 300, 1000), ('d', 'Limelight.ttf', 900, 1200)):
+            (folder / k).mkdir(parents=True); looks[k] = dict(name=f'Look {k}', idea='One line'); (folder / k / 'look.py').write_text(f"NAME = 'look-{k}'\nCOLORS = {{}}\nFONTS = {{'number': '{font}'}}\nCAPTION = {{}}\n")
+            (folder / k / 'still.py').write_text(f"from stats import stat\ndef draw(c):\n    c.circle({x}, {y}, 300, '#B0B8C8'); c.text({min(max(x, 320), 700)}, {y}, stat('marlow_total').show(), 'number', 130, '#000000', 'ms')\n")
+        (folder / 'looks.json').write_text(json.dumps(dict(moment=dict(caption='has 4,095 points.', lit='4,095', stats=['marlow_total']), looks=looks)))
+        def draw(): r = subprocess.run([sys.executable, self.film.parent / '_house/looks.py', folder], capture_output=True, text=True); return r.returncode, r.stdout + r.stderr
+        code, said = draw(); self.assertEqual(code, 0, said); self.assertTrue((folder / 'sheet.jpg').exists() and (folder / 'd-label.jpg').exists())
+        still = folder / 'b/still.py'; right = still.read_text()
+        for wrong, words in ((right + "    c.text(510, 1300, '4,100 points', 'label', 40, '#FFFFFF', 'ms')\n", '"4,100" in "4,100 points" is not from stats.json'), (right.replace('marlow_total', 'okada_total'), 'All looks show the same'),
+                             (right.replace("'ms')", "'ms'); from PIL import Image"), 'uses PIL'), ((folder / 'a/still.py').read_text(), 'a and b have')):
+            still.write_text(wrong); code, said = draw(); self.assertEqual(code, 1, said); self.assertIn(words, said)
     def test_right(self):
         said = self.passes(); self.assertIn('Ace Marlow, career points: 4,095', said); self.assertIn('you say "900", the number is 930', said)
     def test_list_says_whose_number_it_is(self): self.stats(lambda d: d['stats']['marlow_total'].update(label='Career points')); self.assertIn('Ace Marlow, 2025, Career points: 4,095', self.passes())

@@ -17,3 +17,5 @@ videos/*/*.so
 videos/*/*/voice/
 videos/*/*/out/
 videos/*/*/review/
+videos/*/*/looks/**/*.png
+videos/*/*/looks/**/*.jpg

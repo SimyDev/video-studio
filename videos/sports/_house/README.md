@@ -1,28 +1,47 @@
 # House film of the sports channel
 
-The style `sports-data` and a demo of every component. The league, the players and all numbers in it are invented. New sports videos start from a copy. **Not for publishing.**
+The kit `sports-data` and a demo of every component, in plain colours. **It isn't what a video should look like:** every video has its own look, with one idea from its subject (AGENTS.md, "A look of its own for every video"). The league, the players and all numbers in it are invented. New sports videos start from a copy. **Not for publishing.**
 
 Run everything with the repo's Python: `../../../.venv/bin/python`.
 
 | Command | Does |
 |---|---|
+| `looks.py <folder>` | Draws and checks the four stills that the owner picks a look from |
 | `kit.py` | Checks the film: every number, the voice, the safe zone, the disclosure. Writes `out/stats.txt` |
 | `review.py stills`, `cuts`, `strip <shot>`, `shot <shot>`, `safe` | Contact sheets in `review/`. `safe` shows where the app's buttons are |
 | `export.py --draft`, `export.py`, then `validate.py` | The video in `out/`. The final takes about 3¼ s for each second |
 
 ## Files
-Yours to change in a new film: **`film.py`** (words, shots, sounds), `README.md`, `notes.md`, and new files of your own. `data/stats.json` is made before the film. The rest comes from here and stays as it is.
+Yours to change in a new film: **`film.py`** (words, shots, sounds), **`look.py`** (name, colours, fonts, caption colours), `README.md`, `notes.md`, and new files of your own. `data/stats.json` is made before the film. The rest comes from here and stays as it is.
 
 | File | Has |
 |---|---|
 | `stats.py` | `stat`, `say`, and the check of `data/`. The text at the top explains `stats.json` |
 | `charts.py` | The components |
-| `draw.py`, `fonts.py` | `Canvas`: text, bars, lines. Use it for a component of your own |
+| `draw.py` | `Canvas`, for pictures of your own: see below |
+| `texture.py` | Surfaces and light: gradient, glow, paper, wood, grain, print dots, shade |
+| `fonts.py` | Fonts by role, from `look.py`. The typefaces are in the repo's `fonts/README.md` |
 | `sponsor.py`, `host.py` | The sponsor slot, and the empty slot for a host |
 | `kit.py`, `shots.py`, `lettering.py`, `check.py` | Timing and easing, frames, captions, all checks |
 | `voice.py`, `score.py`, `export.py`, `review.py`, `validate.py` | As in the 3D kit |
 
+## Drawing a picture
+Everything is in units of a 1080 by 1920 frame, for any moment `t`. A component is any object with `draw(c, t, shot)`.
+
+| What | With |
+|---|---|
+| Shapes | `c.rect`, `c.circle`, `c.line`, `c.area(points, fill)` |
+| Illustrations | `c.path('M0 0 C…', x, y, scale, fill, turn=…, flip=…, about=…)`, an SVG path. Build one from several, with a light and a dark side |
+| Surfaces and light | `c.paint('court', wood('#D9A066', '#8A5A2B', 9), x0, y0, x1, y1, mode='normal')` |
+| Shadow, glow, only inside a shape | `with c.layer(blur=18, opacity=.5, mode='multiply', inside=…):` |
+| Words and numbers | `c.text(x, y, say('{} wins', stat('wins')), 'number', 200, fill, 'ms', turn=-6, edge=(colour, width))`, `c.wrapped(…)` |
+
+`paint` makes a surface once for each name and size, so keep what doesn't move in one call with one name. Layers and blur cost time in every frame:
+put moving things in as few of them as you can.
+
 ## Components
+They follow the colours and fonts in `look.py`. Use them where a plain chart fits, not as the film's design.
+
 Data, labels and colours go in. Numbers are always stats, and a series is a stat with a list. A stat can also be a text, like a 9-4-1 record: `StatCard`, `PlayerCard`, `RankingTable` and `say` show those. `at` is when it starts to move: hang it on a word. `box` is where it goes: left, top, right, bottom.
 
 | Component | Example |
