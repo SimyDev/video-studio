@@ -35,3 +35,8 @@ Voice against screen (stats check off, the screen shows `stats.json`):
 No stats added.
 
 Could go to the house film: the camera-key helper (`camera()` with `K`), the `say()` wrapper that fades world text the frame cuts off, and the separate `ink` layer for wall paint, which a light pass shades more gently.
+
+### Look picked for v1
+- **Picked:** A (Packing dock). Crates stacked on the dock of an old meat-packing plant, where the name comes from. A crate per win, a pallet per loss. Green Bay is a crate short.
+- **The owner's words:** none, only the letter
+- **The four were:** A Packing dock, B Shovel crew, C Porch lights, D Cheese still life. They're in `looks/v1-1/`
