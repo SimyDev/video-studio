@@ -15,6 +15,8 @@ and for each look a folder a/, b/, c/, d/ with
   still.py     def draw(c): the finished picture of that moment on a Canvas, with stat('…') and say('…', stat('…')) from stats.py.
                More files next to it are fine
 
+If the video has no stats at all, "stats" is an empty list, and the stills have words in them and no numbers.
+
 The captions and the source line are added here, the same way in all of them. It writes <letter>.png, <letter>-label.jpg and
 sheet.jpg, and says what is wrong: a number that is not a stat, other stats than the moment has, text outside the safe zone or on top of
 each other, and looks that are too much alike."""
@@ -85,7 +87,8 @@ def main(argv):
     if argv[1:2] == ['--one']: return one(folder, argv[2], plan)
     chosen = argv[1:] or list(LETTERS); bad = []; found = {}
     if not argv[1:] and sorted(plan['looks']) != list(LETTERS): bad.append(f'looks.json needs the looks a, b, c and d, and has {", ".join(plan["looks"])}')
-    if not plan['moment'].get('stats'): bad.append('the moment has no stats. Take one with a number in it, so the looks show what data is like in them')
+    data = folder.parents[1] / 'data/stats.json'; any_stats = data.is_file() and json.loads(data.read_text()).get('stats')      # with the stats check off, a video can have none
+    if any_stats and not plan['moment'].get('stats'): bad.append('the moment has no stats. Take one with a number in it, so the looks show what data is like in them')
     for letter in chosen:
         if letter not in plan['looks']: bad.append(f'{letter} is not in looks.json'); continue
         got = subprocess.run([sys.executable, __file__, str(folder), '--one', letter], capture_output=True, text=True)

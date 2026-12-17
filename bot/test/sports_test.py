@@ -55,6 +55,10 @@ class Film(unittest.TestCase):
         for wrong, words in ((right + "    c.text(510, 1300, '4,100 points', 'label', 40, '#FFFFFF', 'ms')\n", '"4,100" in "4,100 points" is not from stats.json'), (right.replace('marlow_total', 'okada_total'), 'All looks show the same'),
                              (right.replace("'ms')", "'ms'); from PIL import Image"), 'uses PIL'), ((folder / 'a/still.py').read_text(), 'a and b have')):
             still.write_text(wrong); code, said = draw(); self.assertEqual(code, 1, said); self.assertIn(words, said)
+        # With the stats check off, a video can have no stats. Then the looks have none either.
+        (self.film / 'data/stats.json').write_text(json.dumps(dict(stats={}, spoken=[], missing=[]))); plan = json.loads((folder / 'looks.json').read_text()); plan['moment'].update(stats=[], caption='Who leads?'); (folder / 'looks.json').write_text(json.dumps(plan))
+        for f in folder.glob('*/still.py'): f.write_text(f.read_text().replace("stat('marlow_total').show()", "'WHO?'"))
+        still.write_text(right.replace("stat('marlow_total').show()", "'WHO?'")); code, said = draw(); self.assertEqual(code, 0, said)
     def test_right(self):
         said = self.passes(); self.assertIn('Ace Marlow, career points: 4,095', said); self.assertIn('you say "900", the number is 930', said)
     def test_list_says_whose_number_it_is(self): self.stats(lambda d: d['stats']['marlow_total'].update(label='Career points')); self.assertIn('Ace Marlow, 2025, Career points: 4,095', self.passes())
