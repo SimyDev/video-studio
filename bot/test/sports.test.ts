@@ -14,6 +14,7 @@ import { askedChannel, askedSponsor, channel, channelNames } from "../src/channe
 import { PYTHON, REPO } from "../src/command.ts";
 import { claudeEnv, ClaudeEngine } from "../src/engine.ts";
 import { type Job, JobStore } from "../src/jobs.ts";
+import { chooseKit, chosenKit, houseIn, nextKit } from "../src/kits.ts";
 import { parseLookAnswer, picksLook } from "../src/lookpick.ts";
 import type { Runner } from "../src/runner.ts";
 import { fetchStats } from "../src/stats.ts";
@@ -175,6 +176,7 @@ before(async () => {
   Object.assign(process.env, { SPORTS_API_KEY: "" });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   store = new JobStore(join(root, "jobs.db"));
+  chooseKit(store, channel("sports"), "classic"); // the stand-in AI makes films of the classic kit. The other one has hyper_test.py
   const config = { botToken: "1:secret", allowedChatId: ME, apiRoot: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, mediaDir: join(root, "media"), dbPath: "", repoDir: repo, nasPath: nas, nasTypes: ["tmpfs"], warnFreeGb: 0, minFreeGb: 0 };
   ({ bot, runner } = createBot(config, store, createSteps(store, new ClaudeEngine(repo), repo, nas, ["tmpfs"])));
   await bot.init();
@@ -683,6 +685,55 @@ test("a film that isn't in the look that was picked isn't accepted, and a saved 
   assert.equal(picksLook(redo("too busy, style: sports-pixel-arcade"), repo), false);
   assert.equal(picksLook({ ...job(), channel: "tech" }, repo), false, "the tech channel works as before");
   rmSync(join(repo, "styles"), { recursive: true });
+});
+
+test("/kit decides for new videos and redos, and a film that's there keeps the kit it was made with", async () => {
+  const of = channel("sports");
+  const make = (changes: object = {}) => store.create({ slug: `kit-${++nextId}`, title: "x", voiceover_path: "/gone.wav", duration_s: 5, channel: "sports", ...changes } as any);
+  const kit = (job: Job) => nextKit(store, repo, store.get(job.id)!);
+  const film = (job: Job) => join(repo, "videos/sports", job.slug);
+  try {
+    await command("/kit");
+    assert.match(texts().at(-1)!, /^New sports videos and redos use the classic kit\./);
+    const fresh = make();
+    assert.equal(kit(fresh), "classic");
+    await command("/kit hyper");
+    assert.match(texts().at(-1)!, /with the hyper kit\. Videos that are already made keep theirs/);
+    assert.equal(chosenKit(store, of), "hyper");
+    assert.equal(kit(fresh), "hyper");
+    assert.equal(houseIn(of, kit(fresh)), "videos/sports/_house-hyper");
+    assert.equal(nextKit(store, repo, make({ channel: "tech" })), null);
+
+    // Looks that wait for a pick are code for one kit, whatever the setting says by then. Four new ones follow the setting.
+    const look = { letter: "A", name: "a", idea: "b" };
+    put(join(film(fresh), "looks/v1-1/a/still.py"), "");
+    const looks = { version: 1, folder: "looks/v1-1", looks: [look], session: null, before: [] };
+    store.setLooks(fresh.id, looks);
+    assert.equal(kit(fresh), "classic");
+    store.setLooks(fresh.id, { ...looks, looks: [] });
+    assert.equal(kit(fresh), "hyper");
+
+    // A film from before the new kit: changes stay in it, and a redo moves on.
+    const old = make();
+    put(join(film(old), "film.py"), "");
+    store.db.prepare("UPDATE jobs SET status = 'awaiting_review', current_version = 1 WHERE id = ?").run(old.id);
+    store.requestVersion(old.id, "change", "faster");
+    assert.equal(kit(old), "classic");
+    store.db.prepare("UPDATE jobs SET status = 'awaiting_review', request = NULL WHERE id = ?").run(old.id);
+    store.requestVersion(old.id, "redo", "");
+    assert.equal(kit(old), "hyper");
+
+    // And the other way around: after going back, a hyper film can still be changed.
+    put(join(film(old), "world.js"), "");
+    await command("/kit classic");
+    assert.equal(kit(old), "classic");
+    store.db.prepare("UPDATE jobs SET status = 'awaiting_review', request = NULL WHERE id = ?").run(old.id);
+    store.requestVersion(old.id, "change", "faster");
+    assert.equal(kit(old), "hyper");
+    for (const { id } of [fresh, old]) store.db.prepare("UPDATE jobs SET status = 'cancelled' WHERE id = ?").run(id);
+  } finally {
+    chooseKit(store, of, "classic");
+  }
 });
 
 test("answers to the four looks", () => {

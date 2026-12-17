@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Kit } from "./kits.ts";
 import { type Channel, channelOf, filmPath } from "./channels.ts";
 import { PYTHON, runCommand } from "./command.ts";
 import type { CheckItem, Job, ScriptState } from "./jobs.ts";
@@ -524,8 +525,9 @@ export async function updateStats(repo: string, job: Job, { stats: entries = {} 
 export const planKeys = ({ scenes }: ScriptFile): string[] => [...new Set(scenes.flatMap(({ keys }) => keys))];
 
 /** The components that the channel's house film has, by name. */
-export async function unknownComponents(repo: string, { films, style }: Channel, { scenes }: ScriptFile): Promise<string[]> {
-  if (!style) return [];
+export async function unknownComponents(repo: string, { films, style }: Channel, { scenes }: ScriptFile, kit: Kit | null = "classic"): Promise<string[]> {
+  // The other kit has no components: every scene is a picture of its own.
+  if (!style || kit === "hyper") return [];
   const charts = await readFile(join(repo, films, "_house/charts.py"), "utf8").catch(() => "");
   const known = new Set([...charts.matchAll(/^class (\w+)/gm)].map((match) => match[1]!.toLowerCase()));
   const named = scenes.flatMap(({ component }) => component.split(/\s*(?:[,;/+&]|<br\s*\/?>|\band\b)\s*/i)).map((name) => name.replace(/\(.*$/, "").trim());

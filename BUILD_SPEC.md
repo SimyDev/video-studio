@@ -80,6 +80,11 @@ One bot and one flow, with a file per channel in `channels/`. **tech** is the de
   - The stills are in `videos/sports/<slug>/looks/v<version>-<round>/`, with their code in git and the pictures not. `_house/looks.py` draws them, and refuses typed numbers, other
     stats than the rest, text outside the safe area, and two looks with the same lettering, the same layout or the same light and dark.
   - State: `jobs.looks` (JSON). Code: `bot/src/lookpick.ts`, `makeLooks` in `steps.ts`, `looksPrompt` in `prompts.ts`, `sendLooks` in `bot.ts`.
+- **Two kits (sports):** `classic` is the first kit, `videos/sports/_house`: flat pictures and charts, drawn by Python. `hyper` is `videos/sports/_house-hyper`: films drawn in a
+  browser (HyperFrames, in `hyper/`), as one world with light, texture and a moving camera. `/kit` switches for new videos and redos (setting `kit:sports`; `"kit"` in
+  `channels/sports.json` until I've chosen). **Going back has to stay easy:** a film keeps the kit it was made with, the classic kit stays complete, and it works without `hyper/`.
+  - A film or look with a `world.js` is hyper, and any other classic. The script names are the same in both, so the bot's steps are too. Code: `bot/src/kits.ts`, `hyper/stage.mjs`.
+  - Every promise about stats, safe area, captions and sponsors holds in both. `bot/test/hyper_test.py` tries to get around them.
 - **Sponsor (sports):** `sponsor: <name>` in the caption or in feedback, `sponsor: off` to remove it. Off by default. Names and the
   disclosure text are in `channels/sports.json`. A film with a sponsor but without its disclosure doesn't render.
 
@@ -142,7 +147,7 @@ reads it, and `videos/_scripts/sports-test-script.md` is an example.
 │   ├── _house/                 ← the default house film (clay for now): Mitch, brand, toy box
 │   ├── _house-<look>/          ← made the first time a video uses that look
 │   ├── _mascots/               ← the five mascot designs I chose from
-│   ├── sports/                 ← the sports channel: index.md, _house/ and its videos, each with data/
+│   ├── sports/                 ← the sports channel: index.md, _house/ and _house-hyper/ (its two kits) and its videos, each with data/
 │   └── 2026-12-15_doordash-drivers/   ← new_film.py ... --from videos/_house
 │       ├── film.py, scene.hpp, art.py, ...   ← code (in git)
 │       ├── notes.md            ← brief, feedback, version history
@@ -225,7 +230,7 @@ Minimum tables:
   Map messages to jobs using `preview_message_ids`.
 - Commands: `/help`, `/script <topic>`, `/queue`, `/status`, `/go <slug>` (start a "Later" item), `/cancel` (the running
   job) or `/cancel <slug>`, `/disk` (free space), and one per channel: `/sports [video]`, `/tech [video]`.
-  `/savestyle`, `/styles`, `/style` and `/deletestyle`: see "Saved styles".
+  `/savestyle`, `/styles`, `/style` and `/deletestyle`: see "Saved styles". `/kit [hyper|classic]`: see "Two kits" under "Channels".
 - **Plain messages:** anything that isn't a command, a file or a reply goes to a fast model (Haiku 5.5)
   with my last few messages. It has no tools and can only return JSON: one of the bot's actions, and which
   video it's about. The bot's own code does the rest.
@@ -427,3 +432,5 @@ Not secret, but also there: `BUILDER`, `CLAUDE_MODEL`, `CLAUDE_EFFORT`, `CODEX_M
     *Test: `/savestyle <name>` on a finished video, then a new recording with `style: <name>` in the caption.*
 17. **A look for every sports video:** see "Picking the look" under "Channels" above.
     *Test: a take with `#sports`, answered with "A with C's lettering", and a redo answered with "4 new ones".*
+18. **The hyper kit:** see "Two kits" under "Channels" above.
+    *Test: a redo of a sports video with `/kit hyper`, then `/kit classic` and another one.*

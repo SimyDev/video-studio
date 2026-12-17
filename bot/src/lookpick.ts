@@ -36,9 +36,9 @@ export const stillOf = (repo: string, job: Job, state: LooksState, letter: strin
   join(repo, filmPath(job), state.folder, `${letter.toLowerCase()}${labelled ? "-label.jpg" : ".png"}`);
 
 /** Draws the four stills with the house film's own tool, which also checks them. Throws with what's wrong. */
-export async function drawLooks(repo: string, job: Job, folder: string, signal: AbortSignal): Promise<Look[]> {
+export async function drawLooks(repo: string, job: Job, house: string, folder: string, signal: AbortSignal): Promise<Look[]> {
   const path = join(repo, filmPath(job), folder);
-  await runCommand(PYTHON, [join(repo, channelOf(job).films, "_house/looks.py"), path], { signal });
+  await runCommand(PYTHON, [join(repo, house, "looks.py"), path], { signal });
   const { looks } = JSON.parse(await readFile(join(path, "looks.json"), "utf8")) as { looks: Record<string, { name: string; idea: string }> };
   return Object.keys(looks).filter((key) => key.length === 1).sort().map((key) => ({ letter: key.toUpperCase(), name: looks[key]!.name.trim(), idea: looks[key]!.idea.trim() }));
 }

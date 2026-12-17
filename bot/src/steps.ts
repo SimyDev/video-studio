@@ -14,6 +14,7 @@ import { FEEDBACK_LOG, logVersion } from "./feedbacklog.ts";
 import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
 import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, type LooksState, requestOf, takeOf } from "./jobs.ts";
+import { houseIn, nextKit } from "./kits.ts";
 import { currentLooks, drawLooks, nextFolder, notePick, ownLook, picksLook, stillOf } from "./lookpick.ts";
 import { askedLook, defaultLook, filmLook, houseFilm, recordLook } from "./looks.ts";
 import { runArchive } from "./nas.ts";
@@ -115,7 +116,7 @@ export function createSteps(
     return made?.builder && made.model ? { builder: made.builder, model: made.model, effort: made.effort } : settingsFor(job, made?.kind === "initial" ? undefined : made?.kind, defaults);
   };
   const filmDir = (job: Job) => join(repo, filmPath(job));
-  const houseOf = ({ films }: Channel) => `${films}/_house`;
+  const houseOf = (job: Job) => houseIn(channelOf(job), nextKit(store, repo, job));
   const versionMade = (job: Job) => !job.request && store.version(job.id, job.current_version) !== undefined;
 
   const aligning: Step = {
@@ -194,7 +195,7 @@ export function createSteps(
 
   async function collectStats(job: Job, signal: AbortSignal): Promise<void> {
     const from = channelOf(job);
-    const house = houseOf(from);
+    const house = houseIn(from, "classic"); // only for its stats.py, which both kits have
     const path = `${filmPath(job)}/data`;
     const made = statsMade(job);
     const temp = await mkdtemp(join(tmpdir(), "stats-"));
@@ -338,7 +339,7 @@ export function createSteps(
     const save = (changes: Partial<LooksState>) => store.setLooks(job.id, (state = { ...state, ...changes }));
     if (state.looks.length > 0) {
       // Made before, and cancelled while they waited for an answer. The pictures aren't in git, so they may be gone.
-      if (!state.looks.every(({ letter }) => existsSync(stillOf(repo, job, state, letter, true)))) await drawLooks(repo, job, state.folder, signal);
+      if (!state.looks.every(({ letter }) => existsSync(stillOf(repo, job, state, letter, true)))) await drawLooks(repo, job, houseOf(job), state.folder, signal);
       return;
     }
     const folder = join(repo, film, state.folder);
@@ -349,10 +350,10 @@ export function createSteps(
     const ai = by.builder === "codex" ? codex : engine;
     if (!ai) throw new Error("Codex isn't set up for this bot");
     await ensureStats(repo, job);
-    const from = channelOf(job);
+    const house = houseOf(job);
     const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
     const whole = looksPrompt({
-      job, repo, version: state.version, request: requestOf(job), house: houseOf(from), folder: state.folder, transcript: transcriptText(await readWords(takeOf(job))), plan, before: state.before, byCodex: by.builder === "codex", unchecked: store.setting(withoutCheck(job)) === "1",
+      job, repo, version: state.version, request: requestOf(job), house, folder: state.folder, transcript: transcriptText(await readWords(takeOf(job))), plan, before: state.before, byCodex: by.builder === "codex", unchecked: store.setting(withoutCheck(job)) === "1",
     });
     // Only the stills are made now, so the rest of the film's folder stays as it is.
     const readOnly = ["channels", ...(plan ? [scriptDir(job)] : []), ...(await readdir(join(repo, film))).filter((name) => !["looks", "out", "review"].includes(name)).map((name) => `${film}/${name}`)];
@@ -367,7 +368,7 @@ export function createSteps(
         await ask(continuePrompt(whole));
       }
       try {
-        const looks = await drawLooks(repo, job, state.folder, signal);
+        const looks = await drawLooks(repo, job, house, state.folder, signal);
         await commitPaths(repo, [`${film}/${state.folder}`], `${job.slug}: four looks for v${state.version} to pick from`);
         save({ looks });
         return;
@@ -393,6 +394,7 @@ export function createSteps(
       const from = channelOf(job);
       const own = from.style !== null;
       const picked = picksLook(job, repo) ? currentLooks(job) : null;
+      const house = houseOf(job); // now, because the folder is different once the film is in it
       const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
       const unchecked = own && store.setting(withoutCheck(job)) === "1";
       if (unchecked) await markUnchecked(repo, job, true); // it has to be there before the AI starts, to be read-only
@@ -405,7 +407,7 @@ export function createSteps(
           if (own) {
             await markUnchecked(repo, job, unchecked); // again, because going back to an older version brings its data folder back too
             await ensureStats(repo, job);
-            const task = { ...plain, look: null, house: houseOf(from), style, defaultLook: from.style!, plan, unchecked, byCodex, picked };
+            const task = { ...plain, look: null, house, style, defaultLook: from.style!, plan, unchecked, byCodex, picked };
             if (byCodex) await startFilm(job, task.house, style, signal);
             if (task.request?.kind === "change") return changePrompt(task);
             const transcript = transcriptText(await readWords(takeOf(job)));
@@ -422,7 +424,7 @@ export function createSteps(
           return task.request ? redoPrompt(task, transcript) : firstBuildPrompt(task, transcript);
         },
         async check() {
-          if (picked && (await ownLook(filmDir(job))) === (await ownLook(join(repo, houseOf(from))))) throw new Error(`the film isn't in the look you picked: its look.py is still the house film's`);
+          if (picked && (await ownLook(filmDir(job))) === (await ownLook(join(repo, house)))) throw new Error(`the film isn't in the look you picked: its look.py is still the house film's`);
           await checkFilm(job, signal);
           if (picked) await notePick(repo, job, picked);
         },

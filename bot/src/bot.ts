@@ -28,6 +28,7 @@ import { parsePost, parseScript } from "./script.ts";
 import {
   compareScript, folderName, isScriptFile, isUsable, itemsOf, maxScriptBytes, noteAnswer, parseScriptFile, planKeys, readScript, saveScript, scriptDir, type ScriptFile, stateOf, unknownComponents,
 } from "./scriptfile.ts";
+import { chooseKit, chosenKit, type Kit, KITS } from "./kits.ts";
 import { addAnswer, addSource, isStatsFile, statsCheckIsOn } from "./stats.ts";
 import { startMessage } from "./startup.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
@@ -205,6 +206,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     ...channelNames().toReversed().map(channelCommand),
     { name: "rules", does: "List your confirmed rules, and remove any of them", run: rules },
     { name: "stats", args: "[on|off]", does: "Switch the stats check for sports videos on or off", run: statsCommand },
+    { name: "kit", args: "[hyper|classic]", does: "Choose how new sports videos are drawn", run: kitCommand },
     ...styles.commands,
     { name: "disk", does: "Show the server's free space and the last backup", run: disk },
     { name: "help", does: "List the commands", run: (ctx) => ctx.reply(help) },
@@ -719,6 +721,32 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   bot.callbackQuery(/^stats-check:(on|off)$/, async (ctx) => {
     await setButtons(ctx, undefined);
     await switchStatsCheck(ctx, ctx.match[1] as "on" | "off");
+    await ctx.answerCallbackQuery();
+  });
+
+  const ABOUT_KIT: Record<Kit, string> = {
+    hyper: "hyper: drawn scenes with light, texture and a camera that moves through them. A draft takes a few minutes longer.",
+    classic: "classic: the first kit, with flat pictures and charts. It renders the fastest.",
+  };
+
+  async function kitCommand(ctx: Context): Promise<void> {
+    const asked = String(ctx.match ?? "").trim().toLowerCase();
+    const to = KITS.find((kit) => kit === asked);
+    if (to) return switchKit(ctx, to);
+    const now = chosenKit(store, channel("sports"));
+    const buttons = new InlineKeyboard();
+    for (const kit of KITS) if (kit !== now) buttons.text(`Use ${kit}`, `kit:${kit}`);
+    await ctx.reply(`New sports videos and redos use the ${now} kit.\n\n${KITS.map((kit) => ABOUT_KIT[kit]).join("\n\n")}`, { reply_markup: buttons });
+  }
+
+  async function switchKit(ctx: Context, to: Kit): Promise<void> {
+    chooseKit(store, channel("sports"), to);
+    await ctx.reply(`From now on I make new sports videos and redos with the ${to} kit. Videos that are already made keep theirs, also when you ask for changes. Looks that are waiting for your pick stay in the kit they were drawn in: "4 new ones" draws them in this one.`);
+  }
+
+  bot.callbackQuery(/^kit:(hyper|classic)$/, async (ctx) => {
+    await setButtons(ctx, undefined);
+    await switchKit(ctx, ctx.match[1] as Kit);
     await ctx.answerCallbackQuery();
   });
 
@@ -1246,7 +1274,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   /** What was found in a script file, so a part that was missed shows right away. */
   async function aboutScript({ name }: SentScript, script: ScriptFile, of = channel(scriptChannel(script) ?? DEFAULT_CHANNEL)): Promise<string> {
     const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
-    const own = await unknownComponents(config.repoDir, of, script);
+    const own = await unknownComponents(config.repoDir, of, script, chosenKit(store, of));
     const allowed = of.stats && !statsCheckIsOn(store) ? script.statProblems : [];
     const problems = script.problems.filter((problem) => !allowed.includes(problem));
     return [

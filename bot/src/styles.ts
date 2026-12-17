@@ -196,7 +196,7 @@ const MAX_ALL = 90_000;
 
 /** What the AI reads to describe a style: the film's own files, so not the ones that are the same in every film. */
 async function material(repo: string, job: Job, files: string): Promise<{ text: string; own: string[] }> {
-  const house = join(repo, channelOf(job).films, "_house");
+  const house = join(repo, channelOf(job).films, existsSync(join(files, "world.js")) ? "_house-hyper" : "_house");
   const own: string[] = [];
   for (const entry of await readdir(files, { withFileTypes: true })) {
     if (!entry.isFile()) continue;

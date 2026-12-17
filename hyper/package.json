@@ -1,0 +1,9 @@
+{
+  "name": "video-studio-hyper",
+  "private": true,
+  "type": "module",
+  "description": "HyperFrames and the recorder for sports films that are drawn in a browser. Apart from the bot's own packages, so removing this folder leaves the bot as it was.",
+  "dependencies": {
+    "hyperframes": "0.10.46"
+  }
+}

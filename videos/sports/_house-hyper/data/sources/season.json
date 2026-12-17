@@ -1,0 +1,46 @@
+{
+ "players": {
+  "Ace Marlow": {
+   "points_per_game": 28.4,
+   "rebounds_per_game": 6.1,
+   "assists_per_game": 7.8,
+   "shooting_pct": 49.2,
+   "turnovers_per_game": 3.4
+  },
+  "Miles Okada": {
+   "points_per_game": 26.9,
+   "rebounds_per_game": 9.3,
+   "assists_per_game": 5.2,
+   "shooting_pct": 51.6,
+   "turnovers_per_game": 2.7
+  }
+ },
+ "game": {
+  "periods": [
+   {
+    "p": "Q1",
+    "north": 31,
+    "bay": 28
+   },
+   {
+    "p": "Q2",
+    "north": 24,
+    "bay": 33
+   },
+   {
+    "p": "Q3",
+    "north": 29,
+    "bay": 22
+   },
+   {
+    "p": "Q4",
+    "north": 34,
+    "bay": 30
+   }
+  ],
+  "final": {
+   "north": 118,
+   "bay": 113
+  }
+ }
+}

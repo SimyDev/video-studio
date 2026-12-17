@@ -1,0 +1,351 @@
+{
+ "stats": {
+  "marlow_career": {
+   "value": [
+    180,
+    470,
+    880,
+    1400,
+    2010,
+    2650,
+    3350,
+    4095
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Ace Marlow, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Ace Marlow"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "marlow_total": {
+   "value": 4095,
+   "label": "Ace Marlow, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Ace Marlow",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "holt_career": {
+   "value": [
+    420,
+    880,
+    1320,
+    1750,
+    2140,
+    2490,
+    2790,
+    3030
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Dre Holt, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Dre Holt"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "holt_total": {
+   "value": 3030,
+   "label": "Dre Holt, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Dre Holt",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "vance_career": {
+   "value": [
+    390,
+    790,
+    1170,
+    1290,
+    1620,
+    1980,
+    2320,
+    2630
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Cole Vance, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Cole Vance"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "vance_total": {
+   "value": 2630,
+   "label": "Cole Vance, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Cole Vance",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "banks_career": {
+   "value": [
+    350,
+    710,
+    1080,
+    1460,
+    1830,
+    2190,
+    2520,
+    2820
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Theo Banks, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Theo Banks"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "banks_total": {
+   "value": 2820,
+   "label": "Theo Banks, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Theo Banks",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "okada_career": {
+   "value": [
+    0,
+    0,
+    260,
+    680,
+    1220,
+    1820,
+    2475,
+    3165
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Miles Okada, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Miles Okada"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "okada_total": {
+   "value": 3165,
+   "label": "Miles Okada, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Miles Okada",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "reyes_career": {
+   "value": [
+    300,
+    610,
+    940,
+    1230,
+    1510,
+    1770,
+    2040,
+    2290
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Jonah Reyes, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Jonah Reyes"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "reyes_total": {
+   "value": 2290,
+   "label": "Jonah Reyes, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Jonah Reyes",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "whitlock_career": {
+   "value": [
+    270,
+    550,
+    850,
+    1160,
+    1480,
+    1790,
+    2080,
+    2385
+   ],
+   "x": [
+    "2018",
+    "2019",
+    "2020",
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025"
+   ],
+   "label": "Sam Whitlock, career points by season",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Sam Whitlock"
+    },
+    "x": "season",
+    "column": "career_points"
+   }
+  },
+  "whitlock_total": {
+   "value": 2385,
+   "label": "Sam Whitlock, career points",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "file": "race.csv",
+   "at": {
+    "row": {
+     "player": "Sam Whitlock",
+     "season": "2025"
+    },
+    "column": "career_points"
+   }
+  },
+  "lead": {
+   "value": 930,
+   "label": "Marlow\u2019s lead over Okada",
+   "source": "Sample data, not real",
+   "as_of": "2026-12-10",
+   "calc": "marlow_total - okada_total"
+  }
+ },
+ "spoken": [
+  {
+   "said": "first",
+   "not_a_stat": "his place in the table, counted from the totals"
+  },
+  {
+   "said": "930",
+   "stat": "lead"
+  }
+ ],
+ "missing": []
+}
