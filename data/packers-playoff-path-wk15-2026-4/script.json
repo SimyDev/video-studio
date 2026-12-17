@@ -1,0 +1,239 @@
+{
+ "videoId": "packers-playoff-path-wk15-2026",
+ "title": "How the Packers Can Still Make the Playoffs",
+ "lines": [
+  "The Packers are out of the playoffs right now.",
+  "But they're not dead.",
+  "Not yet.",
+  "Green Bay is seven and six.",
+  "Ninth in the NFC.",
+  "The last playoff spot belongs to Seattle,",
+  "the defending Super Bowl champs,",
+  "at eight and five.",
+  "Just one game ahead.",
+  "Then there's the Rams.",
+  "Also seven and six.",
+  "And back in November,",
+  "they beat Green Bay twenty-six to thirteen.",
+  "So in a two-way tie,",
+  "L.A. comes out on top.",
+  "Here's the path.",
+  "Step one:",
+  "win out.",
+  "That's four games.",
+  "Miami first.",
+  "They're one and twelve.",
+  "Then the Bears,",
+  "on the road,",
+  "on Christmas.",
+  "Chicago is eleven and two.",
+  "Then Houston,",
+  "five and eight.",
+  "And it ends with Detroit,",
+  "ten and three.",
+  "The good news?",
+  "Three of those four are at Lambeau.",
+  "Step two:",
+  "get help.",
+  "And here's the twist.",
+  "Seattle and the Rams play each other twice",
+  "in the last three weeks.",
+  "Somebody has to lose.",
+  "If Green Bay runs the table,",
+  "they finish eleven and six.",
+  "Then every Seattle loss,",
+  "and every Rams loss,",
+  "is basically a Packers win.",
+  "Four games.",
+  "Zero room for error.",
+  "And Christmas in Chicago might decide all of it.",
+  "Can they do it?",
+  "Drop your prediction."
+ ],
+ "scenes": [
+  {
+   "line": "\"The Packers are out… Not yet.\"",
+   "component": "StatCard (\"9th in NFC\", context: \"1 spot out\")",
+   "keys": [
+    "gb_nfc_rank"
+   ],
+   "other": {
+    "#": "1"
+   }
+  },
+  {
+   "line": "\"Green Bay is seven and six… Ninth in the NFC.\"",
+   "component": "PlayerCard-style team card (GB, 7-6, 9th)",
+   "keys": [
+    "gb_wins",
+    "gb_losses",
+    "gb_nfc_rank"
+   ],
+   "other": {
+    "#": "2"
+   }
+  },
+  {
+   "line": "\"The last playoff spot belongs to Seattle… one game ahead.\"",
+   "component": "RankingTable (NFC 7–9: SEA, LAR, GB; cut line under 7; SEA tag \"Defending champs\")",
+   "keys": [
+    "sea_wins",
+    "sea_losses",
+    "lar_wins",
+    "lar_losses",
+    "gb_wins",
+    "gb_losses"
+   ],
+   "other": {
+    "#": "3"
+   }
+  },
+  {
+   "line": "\"Then there's the Rams… beat Green Bay twenty-six to thirteen.\"",
+   "component": "Scoreboard (LAR 26, GB 13, \"Week 12\")",
+   "keys": [
+    "lar_score_vs_gb",
+    "gb_score_vs_lar"
+   ],
+   "other": {
+    "#": "4"
+   }
+  },
+  {
+   "line": "\"So in a two-way tie, L.A. comes out on top.\"",
+   "component": "ComparisonBars (LAR vs GB: wins, losses, head-to-head 1-0)",
+   "keys": [
+    "lar_wins",
+    "gb_wins",
+    "lar_gb_h2h_wins"
+   ],
+   "other": {
+    "#": "5"
+   }
+  },
+  {
+   "line": "\"Here's the path… That's four games.\"",
+   "component": "StatCard (\"Step 1: Win out\", context: \"4 games\")",
+   "keys": [
+    "gb_games_left"
+   ],
+   "other": {
+    "#": "6"
+   }
+  },
+  {
+   "line": "\"Miami first. They're one and twelve.\"",
+   "component": "RankingTable row 1 reveal (Wk 15 vs MIA, 1-12)",
+   "keys": [
+    "mia_wins",
+    "mia_losses"
+   ],
+   "other": {
+    "#": "7"
+   }
+  },
+  {
+   "line": "\"Then the Bears… Chicago is eleven and two.\"",
+   "component": "RankingTable row 2 reveal (Wk 16 at CHI, Christmas, 11-2)",
+   "keys": [
+    "chi_wins",
+    "chi_losses"
+   ],
+   "other": {
+    "#": "8"
+   }
+  },
+  {
+   "line": "\"Then Houston, five and eight.\"",
+   "component": "RankingTable row 3 reveal (Wk 17 vs HOU, 5-8)",
+   "keys": [
+    "hou_wins",
+    "hou_losses"
+   ],
+   "other": {
+    "#": "9"
+   }
+  },
+  {
+   "line": "\"And it ends with Detroit, ten and three.\"",
+   "component": "RankingTable row 4 reveal (Wk 18 vs DET, 10-3)",
+   "keys": [
+    "det_wins",
+    "det_losses"
+   ],
+   "other": {
+    "#": "10"
+   }
+  },
+  {
+   "line": "\"The good news? Three of those four are at Lambeau.\"",
+   "component": "StatCard (\"3 of 4 at home\")",
+   "keys": [
+    "gb_home_games_left",
+    "gb_games_left"
+   ],
+   "other": {
+    "#": "11"
+   }
+  },
+  {
+   "line": "\"Step two: get help… twice in the last three weeks.\"",
+   "component": "StatCard (\"2 games\", context: \"SEA vs LAR, Wks 16 & 18\")",
+   "keys": [
+    "sea_lar_games_left"
+   ],
+   "other": {
+    "#": "12"
+   }
+  },
+  {
+   "line": "\"Somebody has to lose.\"",
+   "component": "Scoreboard (SEA vs LAR, no score, \"Wk 16\")",
+   "keys": [],
+   "other": {
+    "#": "13"
+   }
+  },
+  {
+   "line": "\"If Green Bay runs the table… eleven and six.\"",
+   "component": "LineChart (GB wins by week, dashed line to 11)",
+   "keys": [
+    "gb_max_wins",
+    "gb_max_losses"
+   ],
+   "other": {
+    "#": "14"
+   }
+  },
+  {
+   "line": "\"Then every Seattle loss… a Packers win.\"",
+   "component": "ComparisonBars (SEA, LAR, GB current wins)",
+   "keys": [
+    "sea_wins",
+    "lar_wins",
+    "gb_wins"
+   ],
+   "other": {
+    "#": "15"
+   }
+  },
+  {
+   "line": "\"Four games… Drop your prediction.\"",
+   "component": "StatCard (\"4 games left\", context: \"Christmas at CHI\")",
+   "keys": [
+    "gb_games_left"
+   ],
+   "other": {
+    "#": "16"
+   }
+  }
+ ],
+ "problems": [],
+ "statProblems": [],
+ "unsure": [
+  "\"Somebody has to lose\": This is true unless a Seahawks–Rams game ends in a tie, which is rare. Fine to keep.",
+  "Packers vs. Seahawks tiebreaker: The two teams don't play each other, so a tie between just them comes down to conference record. I couldn't confirm Green Bay's current conference record. That's why the VO says \"basically a Packers win\" and doesn't claim that winning out is enough on its own.",
+  "Other wild-card threats: The Panthers (7-6) and Giants (7-5-1) lead their divisions. If either loses its lead, that team drops into the wild-card race too. The script doesn't cover this."
+ ],
+ "hasCheckList": true
+}
