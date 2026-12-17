@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "Now, 2 starts in, he's completing 81% of his passes.",
+  "caption": "2 starts in, he's completing 81% of his passes.",
+  "lit": "81%",
+  "stats": ["shedeur_last2_starts", "shedeur_last2_cmp_pct"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Tire drill", "idea": "The old QB drill in an indoor practice hall: of 100 balls thrown at a hanging tire, 81 went through into the net and 19 lie on the turf."},
+  "b": {"name": "Running hot", "idea": "A riveted gauge on a Cleveland steel furnace, glowing in the dark. Its needle is his completion rate, deep in the red, with a lamp lit for each start."},
+  "c": {"name": "Plowed field", "idea": "A snowed-in stadium seen from the air. The plow has cleared 81 of the field's 100 yards, and stopped there: the green is his completion rate."},
+  "d": {"name": "Card stunt", "idea": "Night game, Dawg Pound bleachers under the lights: 100 fans hold up a card each, one per pass. 81 orange cards for the completions, 19 brown."}
+ }
+}
