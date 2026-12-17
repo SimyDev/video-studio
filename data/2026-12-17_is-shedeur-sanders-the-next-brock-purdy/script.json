@@ -1,0 +1,170 @@
+{
+ "videoId": "",
+ "title": "Is Shedeur Sanders the next Brock Purdy?",
+ "lines": [
+  "Hook",
+  "The most famous player in his draft class went a hundred forty-fourth overall.",
+  "Now, two starts in, he's completing eighty-one percent of his passes.",
+  "Setup",
+  "Shedeur Sanders was projected as high as a top-five pick.",
+  "Then he slid to the fifth round.",
+  "His rookie year was rough.",
+  "Seven touchdowns, ten interceptions.",
+  "Compare",
+  "So have we seen this before?",
+  "Kind of.",
+  "Tom Brady went a hundred ninety-ninth.",
+  "He got his shot when the starter got hurt, and went eleven and three.",
+  "Brock Purdy went dead last, pick two sixty-two.",
+  "He took over in Week 13, same as Shedeur, and went five and oh.",
+  "Proof",
+  "Now look at Shedeur since Deshaun Watson went down.",
+  "Two starts.",
+  "Two wins.",
+  "Three touchdowns, zero interceptions.",
+  "Against Atlanta, he completed his first sixteen passes.",
+  "That's a Browns record.",
+  "Twist",
+  "But here's the difference.",
+  "Brady and Purdy came out of nowhere.",
+  "Nobody was watching them.",
+  "Shedeur was the biggest name in the whole draft.",
+  "He wasn't overlooked.",
+  "He was doubted.",
+  "Payoff",
+  "And two games is a tiny sample.",
+  "The Browns are eight and five, holding the last AFC playoff spot by one game.",
+  "Four games left.",
+  "That's when we find out if this is real.",
+  "Conclusion",
+  "So is Shedeur the next Purdy, or just a hot two weeks?",
+  "Tell me in the comments."
+ ],
+ "scenes": [
+  {
+   "line": "\"The most famous player in his draft class went a hundred forty-fourth overall.\"",
+   "component": "StatCard (\"#144\", label: \"2025 draft pick\", context: \"5th round\")",
+   "keys": [
+    "shedeur_draft_pick"
+   ],
+   "other": {
+    "#": "1"
+   }
+  },
+  {
+   "line": "\"Now, two starts in, he's completing eighty-one percent of his passes.\"",
+   "component": "StatCard (\"81%\", label: \"Completion %\", context: \"2 starts, Weeks 13–14\")",
+   "keys": [
+    "shedeur_last2_cmp_pct"
+   ],
+   "other": {
+    "#": "2"
+   }
+  },
+  {
+   "line": "\"Projected as high as a top-five pick. Then he slid to the fifth round.\"",
+   "component": "StatCard (\"Top 5 → Round 5\", label: \"Draft projection vs. reality\")",
+   "keys": [
+    "shedeur_draft_round"
+   ],
+   "other": {
+    "#": "3"
+   }
+  },
+  {
+   "line": "\"Seven touchdowns, ten interceptions.\"",
+   "component": "StatCard (\"7 TD / 10 INT\", label: \"2025 rookie season\")",
+   "keys": [
+    "shedeur_2025_td",
+    "shedeur_2025_int"
+   ],
+   "other": {
+    "#": "4"
+   }
+  },
+  {
+   "line": "\"Tom Brady went a hundred ninety-ninth… eleven and three.\"",
+   "component": "PlayerCard (Brady, NE, QB; \"Pick: 199\", \"2001 record as starter: 11-3\")",
+   "keys": [
+    "brady_draft_pick",
+    "brady_2001_wins",
+    "brady_2001_losses"
+   ],
+   "other": {
+    "#": "5"
+   }
+  },
+  {
+   "line": "\"Brock Purdy went dead last, pick two sixty-two… five and oh.\"",
+   "component": "PlayerCard (Purdy, SF, QB; \"Pick: 262\", \"Took over: Week 13\", \"2022 record as starter: 5-0\")",
+   "keys": [
+    "purdy_draft_pick",
+    "purdy_2022_wins",
+    "purdy_2022_losses"
+   ],
+   "other": {
+    "#": "6"
+   }
+  },
+  {
+   "line": "\"Two starts. Two wins. Three touchdowns, zero interceptions.\"",
+   "component": "PlayerCard (Sanders, CLE, QB; \"Starts: 2\", \"Record: 2-0\", \"TD: 3\", \"INT: 0\")",
+   "keys": [
+    "shedeur_last2_starts",
+    "shedeur_last2_wins",
+    "shedeur_last2_td",
+    "shedeur_last2_int"
+   ],
+   "other": {
+    "#": "7"
+   }
+  },
+  {
+   "line": "\"He completed his first sixteen passes. That's a Browns record.\"",
+   "component": "StatCard (\"16\", label: \"Straight completions to open a game\", context: \"Browns record · vs ATL, Dec 13\")",
+   "keys": [
+    "shedeur_record_streak"
+   ],
+   "other": {
+    "#": "8"
+   }
+  },
+  {
+   "line": "Twist (\"Brady and Purdy came out of nowhere…\")",
+   "component": "ComparisonBars (draft pick: Brady 199, Purdy 262, Sanders 144; label \"Pre-draft hype: low / low / top-5 projection\")",
+   "keys": [
+    "brady_draft_pick",
+    "purdy_draft_pick",
+    "shedeur_draft_pick"
+   ],
+   "other": {
+    "#": "9"
+   }
+  },
+  {
+   "line": "\"The Browns are eight and five, holding the last AFC playoff spot by one game. Four games left.\"",
+   "component": "RankingTable (AFC No. 7 Browns 8-5 highlighted, cut line, No. 8 Patriots 1 game back) + \"4 games left\"",
+   "keys": [
+    "browns_wins",
+    "browns_losses",
+    "browns_games_ahead",
+    "browns_games_left"
+   ],
+   "other": {
+    "#": "10"
+   }
+  },
+  {
+   "line": "Conclusion",
+   "component": "StatCard (\"Next Purdy?\", context: \"Next: @ Giants, Dec 20\")",
+   "keys": [],
+   "other": {
+    "#": "11"
+   }
+  }
+ ],
+ "problems": [],
+ "statProblems": [],
+ "unsure": [],
+ "hasCheckList": true
+}

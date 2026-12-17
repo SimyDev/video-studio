@@ -1,0 +1,145 @@
+{
+ "video_id": "2026-12-17_is-shedeur-sanders-the-next-brock-purdy",
+ "stats": [
+  {
+   "value": 144,
+   "key": "shedeur_draft_pick",
+   "label": "Overall pick, 2025 NFL Draft",
+   "source": "NBC News",
+   "as_of": "2025-04-26"
+  },
+  {
+   "value": 5,
+   "key": "shedeur_draft_round",
+   "label": "Draft round (projected as high as top 5 per AP)",
+   "source": "AP via PBS NewsHour",
+   "as_of": "2025-04-28"
+  },
+  {
+   "value": 7,
+   "key": "shedeur_2025_td",
+   "label": "Passing TDs, 2025 regular season",
+   "source": "ClevelandBrowns.com",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 10,
+   "key": "shedeur_2025_int",
+   "label": "Interceptions, 2025 regular season",
+   "source": "ClevelandBrowns.com",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 2,
+   "key": "shedeur_last2_starts",
+   "label": "Starts since Watson injury (Wk 13 vs CIN, Wk 14 vs ATL)",
+   "source": "PFF",
+   "as_of": "2026-12-14"
+  },
+  {
+   "value": 2,
+   "key": "shedeur_last2_wins",
+   "label": "Wins in those starts (27-10 CIN, 27-13 ATL)",
+   "source": "ClevelandBrowns.com game log",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 81,
+   "key": "shedeur_last2_cmp_pct",
+   "label": "Completion % over last 2 starts (44 of 54)",
+   "source": "ClevelandBrowns.com game log (14/21 + 30/33)",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 3,
+   "key": "shedeur_last2_td",
+   "label": "Passing TDs, last 2 starts",
+   "source": "ClevelandBrowns.com game log",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 0,
+   "key": "shedeur_last2_int",
+   "label": "Interceptions, last 2 starts",
+   "source": "ClevelandBrowns.com game log",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 16,
+   "key": "shedeur_record_streak",
+   "label": "Straight completions to open game, Browns record (vs ATL, Dec 13)",
+   "source": "AP via TSN",
+   "as_of": "2026-12-13"
+  },
+  {
+   "value": 199,
+   "key": "brady_draft_pick",
+   "label": "Overall pick, 2000 NFL Draft (6th round)",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 11,
+   "key": "brady_2001_wins",
+   "label": "Wins as starter, 2001",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 3,
+   "key": "brady_2001_losses",
+   "label": "Losses as starter, 2001",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 262,
+   "key": "purdy_draft_pick",
+   "label": "Overall pick, 2022 NFL Draft (last pick)",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 5,
+   "key": "purdy_2022_wins",
+   "label": "Wins as starter, 2022 regular season",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 0,
+   "key": "purdy_2022_losses",
+   "label": "Losses as starter, 2022 regular season",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 8,
+   "key": "browns_wins",
+   "label": "Browns wins, 2026",
+   "source": "ClevelandBrowns.com",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 5,
+   "key": "browns_losses",
+   "label": "Browns losses, 2026",
+   "source": "ClevelandBrowns.com",
+   "as_of": "2026-12-17"
+  },
+  {
+   "value": 1,
+   "key": "browns_games_ahead",
+   "label": "Games ahead of Patriots for final AFC playoff spot",
+   "source": "Spectrum News 1",
+   "as_of": "2026-12-15"
+  },
+  {
+   "value": 4,
+   "key": "browns_games_left",
+   "label": "Regular-season games left",
+   "source": "Spectrum News 1",
+   "as_of": "2026-12-15"
+  }
+ ]
+}
