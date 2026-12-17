@@ -1,0 +1,236 @@
+{
+ "stats": {
+  "gb_wins": {
+   "value": 7,
+   "label": "Packers wins, regular season",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/gb_wins/value"
+   }
+  },
+  "gb_losses": {
+   "value": 6,
+   "label": "Packers losses, regular season",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/gb_losses/value"
+   }
+  },
+  "gb_nfc_rank": {
+   "value": 9,
+   "label": "Packers NFC seed position",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/gb_nfc_rank/value"
+   }
+  },
+  "sea_wins": {
+   "value": 8,
+   "label": "Seahawks wins (NFC No. 7)",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/sea_wins/value"
+   }
+  },
+  "sea_losses": {
+   "value": 5,
+   "label": "Seahawks losses",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/sea_losses/value"
+   }
+  },
+  "lar_wins": {
+   "value": 7,
+   "label": "Rams wins (NFC No. 8)",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/lar_wins/value"
+   }
+  },
+  "lar_losses": {
+   "value": 6,
+   "label": "Rams losses",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/lar_losses/value"
+   }
+  },
+  "lar_gb_h2h_wins": {
+   "value": 1,
+   "label": "Rams head-to-head wins vs GB",
+   "source": "Bleacher Report",
+   "as_of": "2026-11-25",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/lar_gb_h2h_wins/value"
+   }
+  },
+  "lar_score_vs_gb": {
+   "value": 26,
+   "label": "Rams points vs GB, Week 12 (Nov 25)",
+   "source": "Bleacher Report",
+   "as_of": "2026-11-25",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/lar_score_vs_gb/value"
+   }
+  },
+  "gb_score_vs_lar": {
+   "value": 13,
+   "label": "Packers points vs LAR, Week 12 (Nov 25)",
+   "source": "Bleacher Report",
+   "as_of": "2026-11-25",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/gb_score_vs_lar/value"
+   }
+  },
+  "mia_wins": {
+   "value": 1,
+   "label": "Dolphins wins",
+   "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/mia_wins/value"
+   }
+  },
+  "mia_losses": {
+   "value": 12,
+   "label": "Dolphins losses",
+   "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/mia_losses/value"
+   }
+  },
+  "chi_wins": {
+   "value": 11,
+   "label": "Bears wins",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/chi_wins/value"
+   }
+  },
+  "chi_losses": {
+   "value": 2,
+   "label": "Bears losses",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/chi_losses/value"
+   }
+  },
+  "hou_wins": {
+   "value": 5,
+   "label": "Texans wins",
+   "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/hou_wins/value"
+   }
+  },
+  "hou_losses": {
+   "value": 8,
+   "label": "Texans losses",
+   "source": "NFL standings feed (SportRadar); matches Yahoo Sports",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/hou_losses/value"
+   }
+  },
+  "det_wins": {
+   "value": 10,
+   "label": "Lions wins",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/det_wins/value"
+   }
+  },
+  "det_losses": {
+   "value": 3,
+   "label": "Lions losses",
+   "source": "CBS Sports NFL Playoff Picture",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/det_losses/value"
+   }
+  },
+  "gb_games_left": {
+   "value": 4,
+   "label": "Packers games left (MIA, @CHI, HOU, DET)",
+   "source": "Lombardi Ave",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/gb_games_left/value"
+   }
+  },
+  "gb_home_games_left": {
+   "value": 3,
+   "label": "Packers home games left (MIA, HOU, DET)",
+   "source": "Lombardi Ave",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/gb_home_games_left/value"
+   }
+  },
+  "sea_lar_games_left": {
+   "value": 2,
+   "label": "Seahawks vs Rams games left (Wk 16, Wk 18)",
+   "source": "Seahawks.com (official team site)",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/sea_lar_games_left/value"
+   }
+  },
+  "gb_max_wins": {
+   "value": 11,
+   "label": "Packers wins if they win out (derived: 7 + 4)",
+   "source": "Derived from gb_wins + gb_games_left",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/gb_max_wins/value"
+   }
+  },
+  "gb_max_losses": {
+   "value": 6,
+   "label": "Packers losses if they win out (derived)",
+   "source": "Derived from gb_losses",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/gb_max_losses/value"
+   }
+  }
+ },
+ "spoken": [],
+ "missing": []
+}
