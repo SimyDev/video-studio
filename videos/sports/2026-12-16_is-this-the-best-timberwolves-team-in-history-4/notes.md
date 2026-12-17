@@ -124,3 +124,27 @@ Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PP
 Claims with no data behind them: Garnett MVP in 2004, back to back, "no Wolves team ever", knee surgery, McDaniels' 34 (source "Voiceover"), Gobert.
 
 For the house film (v5): a per-film palette setting (still). The hardwood `floor` and `ball` helpers in `arena.py` could be shared by every basketball film, and so could the broadcast frame (`tag`, `lower`, `ticker`).
+
+### v6 (2026-12-16)
+Owner: a redo, because v5 wasn't liked enough to fix. No reason given, no wishes in the caption. Started over with `start_film.py --redo`, kept `voice/`, `data/` and these notes. All of the recording is used, nothing cut. Same 15 plan rows and shot splits, 85.7 s.
+
+What's new:
+- **Look:** a clean sports-app look, not a broadcast package. No slanted tag, lower-third band or ticker, and no illustrated arena objects (v5). Every shot has story-style progress segments at the top (one per shot, the current one fills in green), a kicker with a live dot, one big Bebas headline, and one real chart on a rounded card.
+- **Colours:** still natural Wolves colours, on graphite `#0B0F14` in place of v5's navy: aurora green `#78BE20` for this season, moonlight grey `#9EA2A2` for the 2003-04 and 2023-24 teams, white ink. The only other colour is a basketball's orange in the hook. Set in `film.py` with `COLORS.update`.
+- **Real charts, one per shot,** all in `tiles.py`: 1 `Hook` (a turning basketball, "Data says: insane", "Their best player: OUT"), 2 `Pie` (a slice per game, 20 green and 7 grey; the wins come out of the pie on "74%"), 3 `Projection` (wins against games played, solid to game 27, dashed on the same pace to game 82 and 61), 4 `Columns` (2003-04 58, 2023-24 56, 2026-27 solid to 20 "so far" and striped to 61 "pace", with a dashed franchise record line), 5 `Timeline` (seasons from 2004 to now, West finals pins on 2003-04 and 2023-24, an arc joining them on "back to back", a "?" on 2026-27), 6 `League` (a tile per team; Minnesota's slides to first on "number one", then DRtg 107.2), 7-8 `Dumbbell` (points scored and allowed per game for each season; the bar between is the margin: +8.8, +5.4, then +6.5 with a "#1 DEFENSE" chip), 9 `Ranked` (the three margins from zero, with a dashed line at the best before this season), 10 `Player` ("AE" disc, games played 4, last game Oct 26, a box for each of the 27 games), 11 `Split` (17-6 with win and loss bars), 12 `Pair` (Dosunmu and Ball columns rise on their names), 13 `Leaders` (six scorers as bars, McDaniels lit, "Career high 34", Gobert line), 14 `Season` (the season as a bar of months, filled to 27 of 82 games, "TODAY"; the rest turns striped on "Edwards"), 15 `Vote` (a "Best ever / Too early" bar that sways, and a comment box that types).
+
+Departures from the plan:
+- Rows 4, 7, 9: three seasons, so not `ComparisonBars`: columns, a dumbbell chart (8.8 and 5.4; 6.5 comes in row 8) and ranked bars.
+- Row 5: no stat. The pins say "West finals" for both seasons. "Back to back" isn't written on screen.
+- Row 6: no data for a top 5, so a grid of tiles with no values, Minnesota's rank and its defensive rating.
+- Row 9's headline is "Bigger than both", not "no Wolves team ever": only three seasons are in the data.
+- Row 10: this film's own player card, not the house `PlayerCard`.
+- Row 13's headline is "6 double-figure scorers". `kit.py` notes "DOUBLE" as a number; it isn't one.
+- Row 15: a vote bar and comment box in place of a "Too early?" card.
+
+Data changes (`data/stats.json`): added the points scored and allowed per game for the three seasons (116.0 / 107.2, 94.5 / 89.1, 113.0 / 106.5), from the labels of the point-differential entries in `data/sources/script-stats.json`, for the dumbbell chart.
+
+Voice and screen differ: "Minnesota is 27" / screen 20-7. Rows 12 and 13 show PPG that isn't said (18 and 18; 18.2, 17.9, 17.3, 14, 13.6, 12.9). 14.0 shows as "14", and 116.0 and 113.0 as "116" and "113".
+Claims with no data behind them: Garnett MVP in 2004, back to back, "no Wolves team ever", knee surgery, McDaniels' 34 (source "Voiceover"), Gobert.
+
+For the house film (v6): a per-film palette setting (still). The `Frame` (story segments, live kicker, chart card) works as a reusable frame, and `Dumbbell`, `Projection` and `Season` could be taken over as charts.

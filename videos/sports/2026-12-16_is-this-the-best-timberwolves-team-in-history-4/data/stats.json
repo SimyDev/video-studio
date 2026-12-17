@@ -272,6 +272,66 @@
     "path": "/wolves_2027_win_pace/label"
    }
   },
+  "wolves_2027_pts": {
+   "value": 116.0,
+   "label": "Points scored per game, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_point_diff/label"
+   }
+  },
+  "wolves_2027_opp_pts": {
+   "value": 107.2,
+   "label": "Points allowed per game, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2027_point_diff/label"
+   }
+  },
+  "wolves_2004_pts": {
+   "value": 94.5,
+   "label": "Points scored per game, 2003-04",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2004_point_diff/label"
+   }
+  },
+  "wolves_2004_opp_pts": {
+   "value": 89.1,
+   "label": "Points allowed per game, 2003-04",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2004_point_diff/label"
+   }
+  },
+  "wolves_2024_pts": {
+   "value": 113.0,
+   "label": "Points scored per game, 2023-24",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_point_diff/label"
+   }
+  },
+  "wolves_2024_opp_pts": {
+   "value": 106.5,
+   "label": "Points allowed per game, 2023-24",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/wolves_2024_point_diff/label"
+   }
+  },
   "mcdaniels_career_high": {
    "value": 34,
    "label": "McDaniels career-high points in a game",

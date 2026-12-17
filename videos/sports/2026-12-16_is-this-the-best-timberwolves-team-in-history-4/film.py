@@ -1,8 +1,8 @@
-"""Is this the best Timberwolves team in history? v5. Format, narration, shots and sound effects live here.
-Numbers live in data/stats.json. This film's own components are in arena.py."""
+"""Is this the best Timberwolves team in history? v6. Format, narration, shots and sound effects live here.
+Numbers live in data/stats.json. This film's own components are in tiles.py."""
 from kit import COLORS, Shot, run
-COLORS.update({'background': '#0C2340', 'panel': '#15304F', 'line': '#22446A', 'quiet': '#3F5D80', 'muted': '#A9B6C6',
-               'ink': '#F5F7FA', 'accent': '#78BE20', 'second': '#9EA2A2'})      # Wolves navy, aurora green, moonlight grey. Before charts and draw read the palette
+COLORS.update({'background': '#0B0F14', 'panel': '#151B23', 'line': '#232C37', 'quiet': '#3B4756', 'muted': '#97A2AF',
+               'ink': '#F3F5F7', 'accent': '#78BE20', 'second': '#9EA2A2'})      # graphite, Wolves aurora green, moonlight grey. Before charts and draw read the palette
 from voice import Voice
 
 TITLE = 'Is this the best Timberwolves team in history?'
@@ -31,55 +31,75 @@ V = Voice([
 VOICE, DURATION = V, V.duration
 S, W = V.start, V.said
 
-from stats import stat                                                                  # noqa: E402
-from draw import ACCENT, INK, SECOND                                                     # noqa: E402
-from arena import (Bench, Clipboard, CourtRun, Doorframe, Flip, FoamFinger, Lanes, Locker, Pennant, Rack, Range,   # noqa: E402
-                   Signs, Spotlights, Tickets, Whiteboard)
+from stats import say, stat                                                             # noqa: E402
+from draw import ACCENT, SECOND                                                         # noqa: E402
+from tiles import (Columns, Dumbbell, Frame, Hook, Leaders, League, Pair, Pie, Player, Projection, Ranked,   # noqa: E402
+                   Season, Split, Timeline, Vote)
 
-now, old, last = stat('wolves_2027_point_diff'), stat('wolves_2004_point_diff'), stat('wolves_2024_point_diff')
+d27, d04, d24 = stat('wolves_2027_point_diff'), stat('wolves_2004_point_diff'), stat('wolves_2024_point_diff')
+r27 = ('2026-27', stat('wolves_2027_pts'), stat('wolves_2027_opp_pts'), d27, ACCENT)
+r04 = ('2003-04', stat('wolves_2004_pts'), stat('wolves_2004_opp_pts'), d04, SECOND)
+r24 = ('2023-24', stat('wolves_2024_pts'), stat('wolves_2024_opp_pts'), d24, SECOND)
 ppg = [('Dosunmu', 'dosunmu_2027_ppg_exact'), ('Ball', 'ball_2027_ppg_exact'), ('McDaniels', 'mcdaniels_2027_ppg'),
        ('Kuminga', 'kuminga_2027_ppg'), ('Shannon', 'shannon_2027_ppg'), ('Hyland', 'hyland_2027_ppg')]
+last = stat('edwards_last_game')
 
 SHOTS = [
-    Shot('hook', 0, (Bench('BEST WOLVES TEAM EVER?', (('Data says: insane', W('hook', 'insane')),
-                                                     ('Most of the season without their best player', W('hook', 'without'))), W('hook', 'without')),)),
-    Shot('record', S('record'), (Rack(stat('wolves_2027_wins'), stat('wolves_2027_losses'), stat('wolves_2027_win_pct'), W('record', '74%')),)),
-    Shot('pace', S('pace'), (Flip(stat('wolves_2027_wins'), stat('wolves_2027_games'), stat('wolves_2027_win_pace'), stat('nba_season_games'),
-                                  W('pace', 'keep'), W('pace', '61')),)),
-    Shot('history', S('history'), (Doorframe(stat('wolves_2027_win_pace'), stat('wolves_2004_wins'), stat('wolves_2024_wins'),
-                                             W('history', 'record'), W('history', '58'), W('history', '56')),)),
-    Shot('finals', S('finals'), (Tickets((S('finals') - .1, W('finals', 'there')), W('finals', 'back')),)),
-    Shot('defense', S('defense'), (FoamFinger(stat('wolves_2027_drtg_rank'), stat('wolves_2027_drtg'), W('defense', 'luck.'), W('defense', 'number')),)),
-    Shot('margin', S('margin'), (Lanes((('2026-27', now, ACCENT, W('margin', '8.8'), 480), ('2003-04', old, SECOND, W('margin', '5.4'), 820))),)),
-    Shot('then', S('then'), (Pennant(stat('wolves_2024_drtg_rank'), last, W('then', 'best'), W('then', '6.5')),)),
-    Shot('never', S('never'), (Range(now, (('2003-04', old), ('2023-24', last)), S('never') + .3),)),
-    Shot('edwards', S('edwards'), (Locker('EDWARDS', 'AE', stat('edwards_2027_games'), stat('edwards_last_game'), W('edwards', 'four'), W('edwards', 'October')),)),
-    Shot('since', S('since'), (Whiteboard(stat('wolves_since_edwards_wins'), stat('wolves_since_edwards_losses'), stat('edwards_last_game'), W('since', '17'), W('since', '6')),)),
-    Shot('deep', S('deep'), (Spotlights((('Ayo', 'Dosunmu', stat('dosunmu_2027_ppg'), W('deep', 'Ayo'), ACCENT, 300),
-                                         ('LaMelo', 'Ball', stat('ball_2027_ppg'), W('deep', 'Lamello'), INK, 780))),)),
-    Shot('scorers', S('scorers'), (Clipboard(tuple((n, stat(k)) for n, k in ppg), stat('double_figure_scorers'), 'McDaniels', W('scorers', 'McDaniels'),
-                                             stat('mcdaniels_career_high'), W('scorers', '34'), '+ Rudy Gobert: elite paint deterrent', W('scorers', 'Gobert')),)),
-    Shot('sample', S('sample'), (CourtRun(stat('wolves_2027_games'), stat('nba_season_games'), W('sample', 'Edwards')),)),
-    Shot('ask', S('ask'), (Signs((('BEST EVER?', W('ask', 'best'), (100, 400, 500, 680)), ('TOO EARLY?', W('ask', 'early'), (580, 520, 960, 800))),
-                                 'Tell me in the comments', W('ask', 'Tell')),)),
+    Shot('hook', 0, (Frame('Minnesota · 2026-27', ((None, 'Best Wolves team ever?', ''),)),
+                     Hook(W('hook', 'insane'), W('hook', 'without')))),
+    Shot('record', S('record'), (Frame('The record', ((None, 'A slice for every game', ''),)),
+                                 Pie(stat('wolves_2027_wins'), stat('wolves_2027_losses'), stat('wolves_2027_win_pct'), W('record', '74%')))),
+    Shot('pace', S('pace'), (Frame('If they keep this up', ((None, 'On pace for', ''),)),
+                             Projection(stat('wolves_2027_wins'), stat('wolves_2027_games'), stat('wolves_2027_win_pace'), stat('nba_season_games'),
+                                        W('pace', 'keep'), W('pace', '61')))),
+    Shot('history', S('history'), (Frame('Wins in a season', ((None, 'A franchise record?', ''),)),
+                                   Columns(stat('wolves_2027_win_pace'), stat('wolves_2027_wins'),
+                                           (('2003-04', stat('wolves_2004_wins'), W('history', '58')), ('2023-24', stat('wolves_2024_wins'), W('history', '56'))),
+                                           W('history', '58') + .5))),
+    Shot('finals', S('finals'), (Frame('Playoffs', ((None, 'Conference finals', 'Then and now'),)),
+                                 Timeline(S('finals') - .3, W('finals', 'there'), W('finals', 'back')))),
+    Shot('defense', S('defense'), (Frame('Defense', ((None, 'Not luck', ''), (W('defense', 'number'), 'Best defense in the NBA', ''))),
+                                   League(stat('wolves_2027_drtg_rank'), stat('wolves_2027_drtg'), W('defense', 'number')))),
+    Shot('margin', S('margin'), (Frame('Point margin', ((None, 'Winning by', 'Points a game, scored and allowed'),)),
+                                 Dumbbell(((*r27, W('margin', '8.8') - .5), (*r04, W('margin', '5.4') - .5), (*r24, 1e9))))),
+    Shot('then', S('then'), (Frame('The 2023-24 team', ((None, "League's best defense, too", 'Points a game, scored and allowed'),)),
+                             Dumbbell(((*r27, S('then') - 9), (*r04, S('then') - 9), (*r24, W('then', '6.5') - .5)),
+                                      badge=(2, say('{} DEFENSE', stat('wolves_2024_drtg_rank')), W('then', 'best'))))),
+    Shot('never', S('never'), (Frame('Point margin', ((None, 'Bigger than both', 'Points a game'),)),
+                               Ranked((('2026-27', d27, ACCENT), ('2023-24', d24, SECOND), ('2003-04', d04, SECOND)), S('never') + 1.0))),
+    Shot('edwards', S('edwards'), (Frame('Without their star', ((None, "Here's the crazy part", ''),)),
+                                   Player('Anthony Edwards', 'AE', stat('edwards_2027_games'), last, stat('wolves_2027_games'),
+                                          W('edwards', 'four'), W('edwards', 'October')))),
+    Shot('since', S('since'), (Frame('Without Edwards', ((None, say('Since {}', last), ''),)),
+                               Split(stat('wolves_since_edwards_wins'), stat('wolves_since_edwards_losses')))),
+    Shot('deep', S('deep'), (Frame('The supporting cast', ((None, 'Hella deep', ''),)),
+                             Pair((('Ayo', 'Dosunmu', stat('dosunmu_2027_ppg'), W('deep', 'Ayo'), ACCENT),
+                                   ('LaMelo', 'Ball', stat('ball_2027_ppg'), W('deep', 'Lamello') - .35, ACCENT))))),
+    Shot('scorers', S('scorers'), (Frame('Scoring', ((None, say('{} double-figure scorers', stat('double_figure_scorers')), ''),)),
+                                   Leaders(tuple((n, stat(k)) for n, k in ppg), 'McDaniels', W('scorers', 'McDaniels'),
+                                           stat('mcdaniels_career_high'), W('scorers', '34'), '+ Rudy Gobert: elite paint deterrent', W('scorers', 'Gobert')))),
+    Shot('sample', S('sample'), (Frame("It's only December", ((None, 'A small sample', ''), (W('sample', 'Edwards'), 'Edwards back = scary', ''))),
+                                 Season(stat('wolves_2027_games'), stat('nba_season_games'), W('sample', 'Edwards')))),
+    Shot('ask', S('ask'), (Frame('Your call', ((None, 'Best team ever?', ''), (W('ask', 'early'), 'Or too early?', ''))),
+                           Vote(W('ask', 'best'), W('ask', 'early'), W('ask', 'Tell')))),
 ]
 
 SFX = [
-    ('whoosh', .02, dict(dur=.6, gain=.05)), ('tap', W('hook', 'insane'), dict(gain=.07, pitch=240)), ('slide', W('hook', 'without'), dict(dur=.6, gain=.05)),
-    *run('tap', S('record'), .04, 27, gain=.025, pitch=180, up=4), ('chime', W('record', '74%'), dict(gain=.05)),
-    *run('click', W('pace', 'keep'), (W('pace', '61') - W('pace', 'keep')) / 10, 10, gain=.04, pitch=380, up=18), ('chime', W('pace', '61'), dict(gain=.05)),
-    ('slide', W('history', 'record') - .2, dict(dur=.4, gain=.05)), ('slide', W('history', '58') - .2, dict(dur=.4, gain=.05)), ('slide', W('history', '56') - .2, dict(dur=.4, gain=.05)),
-    ('whoosh', S('finals'), dict(dur=.6, gain=.05)), ('whoosh', W('finals', 'there'), dict(dur=.6, gain=.05)), ('tap', W('finals', 'back'), dict(gain=.12, pitch=120)),
-    *run('tap', S('defense') + .1, .22, 4, gain=.06, pitch=200, up=-20), ('slide', W('defense', 'luck.'), dict(dur=.3, gain=.05)), ('pop', W('defense', 'number'), dict(gain=.07, pitch=300)),
-    ('slide', W('margin', '8.8') - .7, dict(dur=.9, gain=.05)), ('tap', W('margin', '8.8') + .2, dict(gain=.07, pitch=160)),
-    ('slide', W('margin', '5.4') - .7, dict(dur=.9, gain=.05)), ('tap', W('margin', '5.4') + .2, dict(gain=.07, pitch=160)),
-    ('whoosh', W('then', 'best') - .2, dict(dur=.6, gain=.05)), *run('click', W('then', '6.5'), .06, 6, gain=.03, pitch=420, up=10),
-    ('whoosh', S('never') + .3, dict(dur=1.3, gain=.05)), ('chime', S('never') + 1.6, dict(gain=.05)),
-    ('pop', W('edwards', 'four'), dict(gain=.06, pitch=380)), ('tap', W('edwards', 'October') + .65, dict(gain=.14, pitch=110)), ('pop', W('edwards', 'October'), dict(gain=.05, pitch=330)),
-    *run('click', S('since'), (W('since', '6') - S('since')) / 12, 12, gain=.03, pitch=300, up=6),
-    ('slide', W('deep', 'Ayo') - .25, dict(dur=.3, gain=.05)), ('slide', W('deep', 'Lamello') - .25, dict(dur=.3, gain=.05)),
-    *run('tap', S('scorers') - .45, .12, 6, gain=.05, pitch=200, up=24), ('chime', W('scorers', '34'), dict(gain=.04)),
-    ('whoosh', S('sample'), dict(dur=1.2, gain=.04)), ('tap', W('sample', 'scary'), dict(gain=.12, pitch=110)),
-    ('whoosh', W('ask', 'best') - .2, dict(dur=.5, gain=.05)), ('whoosh', W('ask', 'early') - .2, dict(dur=.5, gain=.05)),
+    ('whoosh', .02, dict(dur=.6, gain=.05)), ('tap', W('hook', 'insane'), dict(gain=.08, pitch=240)), ('pop', W('hook', 'without'), dict(gain=.06, pitch=300)),
+    *run('tap', S('record') + .05, .05, 27, gain=.02, pitch=180, up=4), ('chime', W('record', '74%'), dict(gain=.05)),
+    ('slide', S('pace'), dict(dur=.8, gain=.04)), ('whoosh', W('pace', 'keep'), dict(dur=1.6, gain=.04)), ('chime', W('pace', '61'), dict(gain=.05)),
+    ('slide', S('history') + .1, dict(dur=.8, gain=.05)), ('slide', W('history', '58'), dict(dur=.6, gain=.05)),
+    ('click', W('history', '58') + .5, dict(gain=.05, pitch=420)), ('slide', W('history', '56'), dict(dur=.6, gain=.05)),
+    ('pop', W('finals', 'there'), dict(gain=.06, pitch=340)), ('whoosh', W('finals', 'back'), dict(dur=.8, gain=.05)),
+    *run('click', S('defense'), .03, 20, gain=.015, pitch=300, up=8), ('whoosh', W('defense', 'number'), dict(dur=.5, gain=.05)), ('pop', W('defense', 'number') + .6, dict(gain=.07, pitch=320)),
+    ('slide', W('margin', '8.8') - .5, dict(dur=.8, gain=.05)), ('slide', W('margin', '5.4') - .5, dict(dur=.8, gain=.05)),
+    ('pop', W('then', 'best'), dict(gain=.06, pitch=300)), ('slide', W('then', '6.5') - .5, dict(dur=.8, gain=.05)),
+    *run('tap', S('never') + .1, .25, 3, gain=.06, pitch=200, up=40), ('chime', S('never') + 1.6, dict(gain=.05)),
+    ('pop', W('edwards', 'four'), dict(gain=.06, pitch=380)), ('slide', W('edwards', 'October') + .3, dict(dur=.9, gain=.04)),
+    *run('click', S('since'), .08, 12, gain=.03, pitch=300, up=8),
+    ('slide', W('deep', 'Ayo'), dict(dur=.5, gain=.05)), ('slide', W('deep', 'Lamello'), dict(dur=.5, gain=.05)),
+    *run('tap', S('scorers') - .1, .08, 6, gain=.05, pitch=200, up=24), ('chime', W('scorers', '34'), dict(gain=.04)), ('pop', W('scorers', 'Gobert'), dict(gain=.05, pitch=260)),
+    ('whoosh', S('sample'), dict(dur=1.4, gain=.04)), ('pop', W('sample', 'Edwards'), dict(gain=.06, pitch=340)), ('tap', W('sample', 'scary'), dict(gain=.12, pitch=110)),
+    ('whoosh', W('ask', 'best'), dict(dur=.5, gain=.05)), ('whoosh', W('ask', 'early'), dict(dur=.5, gain=.05)), *run('click', W('ask', 'Tell'), .045, 20, gain=.02, pitch=500, up=0),
 ]
 FINALE = W('ask', 'comments')
