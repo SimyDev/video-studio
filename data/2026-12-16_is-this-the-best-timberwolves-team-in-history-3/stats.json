@@ -1,0 +1,145 @@
+{
+ "video_id": "2026-12-16_is-this-the-best-timberwolves-team-in-history-3",
+ "stats": [
+  {
+   "value": 20,
+   "key": "wolves_2027_wins",
+   "label": "Wins, 2026-27 regular season",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 7,
+   "key": "wolves_2027_losses",
+   "label": "Losses, 2026-27 regular season",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 27,
+   "key": "wolves_2027_games",
+   "label": "Games played, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 74,
+   "key": "wolves_2027_win_pct",
+   "label": "Win %, 2026-27 (.741)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 61,
+   "key": "wolves_2027_win_pace",
+   "label": "Wins on an 82-game pace (20/27 x 82 = 60.7)",
+   "source": "Calculated from Basketball Reference record",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 107.2,
+   "key": "wolves_2027_drtg",
+   "label": "Defensive rating, 2026-27",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 1,
+   "key": "wolves_2027_drtg_rank",
+   "label": "Defensive rating rank (of 30)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 8.8,
+   "key": "wolves_2027_point_diff",
+   "label": "Point differential per game, 2026-27 (116.0 - 107.2)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 4,
+   "key": "edwards_2027_games",
+   "label": "Anthony Edwards games played, 2026-27",
+   "source": "ESPN / Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "key": "edwards_last_game",
+   "label": "Edwards' last game (L 125-127 OT at Cleveland); text value, not a number",
+   "source": "NBA.com",
+   "as_of": "2026-12-16",
+   "value": "Oct 26"
+  },
+  {
+   "value": 17,
+   "key": "wolves_since_edwards_wins",
+   "label": "Wins since Edwards' last game (games 5-27)",
+   "source": "Calculated from Basketball Reference game log",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 6,
+   "key": "wolves_since_edwards_losses",
+   "label": "Losses since Edwards' last game (games 5-27)",
+   "source": "Calculated from Basketball Reference game log",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 18,
+   "key": "dosunmu_2027_ppg",
+   "label": "Ayo Dosunmu points per game (18.2, 27 GP)",
+   "source": "ESPN",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 18,
+   "key": "ball_2027_ppg",
+   "label": "LaMelo Ball points per game (17.9, 20 GP)",
+   "source": "ESPN",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 6,
+   "key": "double_figure_scorers",
+   "label": "Players averaging 10+ PPG (excl. Edwards, 4 GP): Dosunmu 18.2, Ball 17.9, McDaniels 17.3, Kuminga 14.0, Shannon 13.6, Hyland 12.9",
+   "source": "ESPN",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 58,
+   "key": "wolves_2004_wins",
+   "label": "Wins, 2003-04 (58-24), franchise record; lost West finals",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 56,
+   "key": "wolves_2024_wins",
+   "label": "Wins, 2023-24 (56-26); lost West finals",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 1,
+   "key": "wolves_2024_drtg_rank",
+   "label": "Defensive rating rank, 2023-24 (109.0)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 5.4,
+   "key": "wolves_2004_point_diff",
+   "label": "Point differential per game, 2003-04 (94.5 - 89.1)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  },
+  {
+   "value": 6.5,
+   "key": "wolves_2024_point_diff",
+   "label": "Point differential per game, 2023-24 (113.0 - 106.5)",
+   "source": "Basketball Reference",
+   "as_of": "2026-12-16"
+  }
+ ]
+}
