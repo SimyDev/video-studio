@@ -45,3 +45,10 @@ The world: Shedeur's brown jacket, Brady's (navy, red and silver) and Purdy's (s
 - The hold after the last word is 1.34 s instead of 1.3 s. At 68.28 s, the house `check.py` stand-still scan indexes past its own frame list (IndexError). The same thing happened in packers-playoff-path-wk15-2026-4.
 
 **What the house film could take over:** `sew()`, `patch()`, `thread()` and the `CLOTH` pass: colour-coded layers that a shader turns into chenille, felt and satin. Also the `SMEAR` whip between shots.
+
+### Look picked for v1
+- **Picked:** D (Varsity patch). Close on a brown wool varsity jacket: the pick sewn on the chest as a big orange chenille number, his name stitched under it in script.
+- **The owner's words:** none, only the letter
+- **The four were:** A Exit 144, B With the 144th pick, C The draft in the stars, D Varsity patch. They're in `looks/v1-3/`
+- **Turned down before:** A Name in lights, B The long receipt, C Sled run, D Rookie card (`looks/v1-1/`). No reason given
+- **Turned down before:** A Tire drill, B Running hot, C Plowed field, D Card stunt (`looks/v1-2/`). No reason given
