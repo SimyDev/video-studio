@@ -911,13 +911,15 @@ test("while the cuts are checked, a new recording replaces the old one and is cl
 
   // Never mind: nothing changes, and the next file is a video of its own again.
   await tap(`newtake:${id}`);
-  assert.equal(job(id).expects, "take");
-  assert.match(sent().at(-1)!, /^OK\. Send me the new recording for 2026-12-15_retake as a file/);
+  assert.equal(job(id).expects, "take-raw", "a new recording is used as it is, unless the owner asks otherwise");
+  assert.match(sent().at(-1)!, /^OK\. Send me the new recording for 2026-12-15_retake as a file[^]*use it exactly as you send it/);
   await tap(`newtake-no:${id}`);
   assert.equal(job(id).expects, null);
 
   // A file that isn't sound leaves everything as it was, and it still waits for one.
   await tap(`newtake:${id}`);
+  await tap(`newtake-raw:${id}:off`);
+  assert.equal(job(id).expects, "take");
   const audio = (name: string) => bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, audio: { file_id: "n", file_unique_id: "n", duration: 2, file_name: name } } } as any);
   incoming = join(root, "upload/noise.wav");
   put(incoming, "not sound");
@@ -945,6 +947,50 @@ test("while the cuts are checked, a new recording replaces the old one and is cl
   assert.equal(job(id).expects, null);
   assert.equal(calls.findLast((c) => c.method === "answerCallbackQuery")!.body.text, "Already confirmed");
   await until(() => job(id).status === "awaiting_review");
+});
+
+test("a recording can skip clean-up: with a button before it starts, with #raw, and as the new recording while the words are checked", async (t) => {
+  t.mock.method(console, "error", () => {});
+  writeFileSync(join(root, "mode"), "ok");
+  const cleaner = inRepo("bot/python/clean.py");
+  put(cleaner, CLEANER);
+  t.after(() => rmSync(cleaner));
+
+  // The button switches it, back and forth, until the video starts.
+  const id = add("as-is");
+  const before = sent().length;
+  await tap(`raw:${id}`);
+  assert.equal(job(id).raw, 1);
+  await tap(`raw:${id}`);
+  assert.equal(job(id).raw, 0);
+  await tap(`raw:${id}`);
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript" && /^Transcript: 2026-12-15_as-is/.test(sent().at(-1)!));
+  assert.equal(job(id).take_path, null, "nothing is cleaned up");
+  assert.ok(!sent().slice(before).some((text) => /couldn't clean up|proceed with this or not/.test(text)));
+  await tap(`raw:${id}`);
+  assert.equal(calls.findLast((c) => c.method === "answerCallbackQuery")!.body.text, "Already started");
+
+  // The new recording is used as it is too.
+  await tap(`newtake:${id}`);
+  const dir = join(media, "2026-12-15_as-is");
+  incoming = join(root, "upload/fixed.flac");
+  mkdirSync(dirname(incoming), { recursive: true });
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", "-ac", "1", incoming]);
+  await bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, audio: { file_id: "f", file_unique_id: "f", duration: 2, file_name: "fixed.flac" } } } as any);
+  assert.ok(sent().some((text) => /^🎙 Got the new recording for 2026-12-15_as-is \(0:02\)\. I'm using it as it is/.test(text)));
+  await until(() => job(id).status === "awaiting_transcript" && job(id).voiceover_path === join(dir, "voiceover.flac") && /^Transcript: 2026-12-15_as-is/.test(sent().at(-1)!));
+  assert.deepEqual([job(id).raw, job(id).take_path, existsSync(join(dir, "clean"))], [1, null, false]);
+  await tap(`cancel:${id}`);
+
+  // A cleaned-up video's new recording can still be cleaned up after all: tested above. #raw in a caption sets it from the start.
+  incoming = join(root, "upload/tagged.flac");
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=2", "-ac", "1", incoming]);
+  await bot.handleUpdate({ update_id: ++nextId, message: { message_id: ++nextId, date: 0, chat, from, caption: "tagged one #raw", audio: { file_id: "t", file_unique_id: "t", duration: 2, file_name: "tagged.flac" } } } as any);
+  const tagged = store.withStatus("received").find((one) => one.title === "tagged one");
+  assert.ok(tagged, "the tag isn't part of the title");
+  assert.equal(tagged.raw, 1);
+  assert.match(sent().at(-1)!, /No clean-up/);
 });
 
 test("Codex builds a film in its own folder, the bot does the rest, and feedback goes back to it", async (t) => {
@@ -1169,7 +1215,7 @@ test("an older jobs database is brought up to date", async () => {
   now.create({ slug: "s", title: "t", voiceover_path: "/x", duration_s: 1 });
   now.close();
   const db = new Database(path);
-  db.exec("ALTER TABLE jobs DROP COLUMN twin_id; ALTER TABLE jobs DROP COLUMN compare; ALTER TABLE jobs DROP COLUMN model; ALTER TABLE jobs DROP COLUMN effort; ALTER TABLE versions DROP COLUMN builder; ALTER TABLE versions DROP COLUMN model; ALTER TABLE versions DROP COLUMN effort; DROP TABLE library; DROP TABLE chat; DROP TABLE asks; ALTER TABLE jobs DROP COLUMN channel; ALTER TABLE jobs DROP COLUMN script; ALTER TABLE jobs DROP COLUMN sponsor; ALTER TABLE jobs DROP COLUMN archived_path; ALTER TABLE jobs DROP COLUMN archived_version; ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN looks; ALTER TABLE jobs DROP COLUMN style; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
+  db.exec("ALTER TABLE jobs DROP COLUMN raw; ALTER TABLE jobs DROP COLUMN twin_id; ALTER TABLE jobs DROP COLUMN compare; ALTER TABLE jobs DROP COLUMN model; ALTER TABLE jobs DROP COLUMN effort; ALTER TABLE versions DROP COLUMN builder; ALTER TABLE versions DROP COLUMN model; ALTER TABLE versions DROP COLUMN effort; DROP TABLE library; DROP TABLE chat; DROP TABLE asks; ALTER TABLE jobs DROP COLUMN channel; ALTER TABLE jobs DROP COLUMN script; ALTER TABLE jobs DROP COLUMN sponsor; ALTER TABLE jobs DROP COLUMN archived_path; ALTER TABLE jobs DROP COLUMN archived_version; ALTER TABLE jobs DROP COLUMN look; ALTER TABLE jobs DROP COLUMN looks; ALTER TABLE jobs DROP COLUMN style; ALTER TABLE jobs DROP COLUMN take_path; DROP TABLE settings; ALTER TABLE jobs DROP COLUMN warned_at; DROP TABLE lessons; ALTER TABLE jobs DROP COLUMN transcript_ok; ALTER TABLE jobs DROP COLUMN expects; ALTER TABLE jobs DROP COLUMN request; ALTER TABLE jobs DROP COLUMN kind; ALTER TABLE jobs DROP COLUMN approved; ALTER TABLE versions DROP COLUMN summary; PRAGMA user_version = 1");
   db.close();
   const upgraded = new JobStore(path);
   const { transcript_ok, expects, request, kind, channel } = upgraded.get(1)!;

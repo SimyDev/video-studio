@@ -62,6 +62,8 @@ const NEXT_CHANNEL = "next_channel";
 const WHO = "🤖 Who should build it?";
 /** The setting with the script file that waits for its recording. */
 const PENDING_SCRIPT = "pending_script";
+/** In a recording's caption: use it as it is, without clean-up and enhancement. */
+const RAW_TAG = /#(?:raw|no-?clean(?:up)?)\b/gi;
 const PAIR_LIMIT_S = 10 * 60;
 /** The files of an album come as separate messages, right after each other. */
 const ALBUM_WAIT_MS = 4000;
@@ -220,7 +222,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     "As a tag it works too: #look-blueprint",
     `Looks: ${LOOKS.join(", ")}`,
     "To reuse the look of an earlier video, save it with /savestyle <name>. Then name it in a caption, like: Bears playoff odds, style: pixel-arcade, in navy and orange",
-    "Then choose who builds it with a button, or put #claude or #astra in the caption. Also #model-<name> and #effort-<low|medium|high>.",
+    "Then choose who builds it with a button, or put #claude or #astra in the caption. Also #model-<name> and #effort-<low|medium|high|xhigh|max>.",
+    "To use a recording exactly as you send it, without clean-up and enhancement, tap Skip clean-up, or put #raw in the caption. Upload new audio, while you check a transcript, uses the new one as it is too, unless you tap Clean it up.",
     "Every new sports video, and every redo, starts with four looks to pick from: tap a letter, or write what you want, like: A with C's lettering, B but darker, 4 new ones. A saved style skips that.",
     "With #compare, both build the same recording, one after the other, and you get two previews. Changes always go to the one that made the video.",
     "",
@@ -375,6 +378,17 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await ctx.answerCallbackQuery({ text: started ? `Added to the queue${builder ? ` for ${shortTitle(builder, builders)}` : ""}` : "Already started" });
   });
 
+  bot.callbackQuery(/^raw:(\d+)$/, async (ctx) => {
+    const job = store.get(Number(ctx.match[1]));
+    if (!job || !store.setRaw(job.id, !job.raw)) {
+      await setButtons(ctx, undefined);
+      await ctx.answerCallbackQuery({ text: "Already started" });
+      return;
+    }
+    await setButtons(ctx, startButtons(store.get(job.id)!));
+    await ctx.answerCallbackQuery({ text: job.raw ? "I'll clean it up" : "I'll use it as it is" });
+  });
+
   bot.callbackQuery(/^later:(\d+)$/, async (ctx) => {
     const job = store.get(Number(ctx.match[1]));
     await setButtons(ctx, job && STARTABLE.includes(job.status) ? startButtons(job, false) : undefined);
@@ -382,14 +396,17 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   });
 
   /** A button for each builder, unless a tag already chose one. */
-  function startButtons({ id, engine }: Pick<Job, "id" | "engine">, later = true): InlineKeyboard {
+  function startButtons({ id, engine, kind, status, raw }: Pick<Job, "id" | "engine" | "kind" | "status" | "raw">, later = true): InlineKeyboard {
     const buttons = new InlineKeyboard();
     if (engine !== null) buttons.text("Start", `start:${id}`);
     else {
       for (const builder of BUILDERS) buttons.text(`Use ${shortTitle(builder, builders)}`, `start:${id}:${builder}`);
       if (later) buttons.row();
     }
-    return later ? buttons.text("Later", `later:${id}`) : buttons;
+    if (later) buttons.text("Later", `later:${id}`);
+    // Only before it starts: that's when it's cleaned up.
+    if (kind === "video" && status === "received") buttons.row().text(raw ? "🎙 Clean-up is off: tap to turn it on" : "🎙 Skip clean-up and enhancement", `raw:${id}`);
+    return buttons;
   }
 
   /** The caption named a style that can't be used. Nothing is guessed, and it's only started after a choice. */
@@ -667,17 +684,38 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       await ctx.answerCallbackQuery({ text: "Already confirmed" });
       return;
     }
-    store.expect(job.id, "take");
+    store.expect(job.id, "take-raw");
     await ctx.answerCallbackQuery();
-    await ctx.reply(
-      `OK. Send me the new recording for ${job.slug} as a file (📎 → File). It replaces this one: I clean it up again and show you what I cut. The script, channel and settings stay as they are.`,
-      { reply_markup: new InlineKeyboard().text("Never mind, keep this one", `newtake-no:${job.id}`) },
-    );
+    await ctx.reply(newTakeText(job, true), { reply_markup: newTakeButtons(job, true) });
+  });
+
+  /** A new recording is usually one fixed by hand, so by default it's used as it is. */
+  const newTakeText = (job: Job, raw: boolean) =>
+    `OK. Send me the new recording for ${job.slug} as a file (📎 → File). It replaces this one. The script, channel and settings stay as they are.\n\n${
+      raw ? "🎙 I'll use it exactly as you send it: no clean-up, no enhancement, nothing cut. You only check the words." : "🎙 I'll clean it up and enhance it again, and show you what I cut."
+    }`;
+
+  const newTakeButtons = (job: Job, raw: boolean) =>
+    new InlineKeyboard()
+      .text(raw ? "Clean it up after all" : "Skip clean-up and enhancement", `newtake-raw:${job.id}:${raw ? "off" : "on"}`)
+      .row().text("Never mind, keep this one", `newtake-no:${job.id}`);
+
+  bot.callbackQuery(/^newtake-raw:(\d+):(on|off)$/, async (ctx) => {
+    const job = store.get(Number(ctx.match[1]));
+    if (job?.status !== "awaiting_transcript" || (job.expects !== "take" && job.expects !== "take-raw")) {
+      await setButtons(ctx, undefined);
+      await ctx.answerCallbackQuery({ text: "That's settled already" });
+      return;
+    }
+    const raw = ctx.match[2] === "on";
+    store.expect(job.id, raw ? "take-raw" : "take");
+    await ctx.editMessageText(newTakeText(job, raw), { reply_markup: newTakeButtons(job, raw) }).catch((error) => logError(config, error));
+    await ctx.answerCallbackQuery({ text: raw ? "I'll use it as it is" : "I'll clean it up" });
   });
 
   bot.callbackQuery(/^newtake-no:(\d+)$/, async (ctx) => {
     const job = store.get(Number(ctx.match[1]));
-    if (job?.expects === "take") store.expectNothing();
+    if (job?.expects === "take" || job?.expects === "take-raw") store.expectNothing();
     await setButtons(ctx, undefined);
     await ctx.answerCallbackQuery({ text: job?.status === "awaiting_transcript" ? "Keeping this recording" : "OK" });
   });
@@ -1232,7 +1270,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
 
   async function receiveFile(ctx: Context, file: IncomingFile): Promise<void> {
     const waiting = store.expecting();
-    if (isRecording(ctx, file) && waiting?.expects === "take") await replaceVoiceover(ctx, waiting, file);
+    if (isRecording(ctx, file) && (waiting?.expects === "take" || waiting?.expects === "take-raw")) await replaceVoiceover(ctx, waiting, file, waiting.expects === "take-raw");
     else if (isRecording(ctx, file)) await receiveVoiceover(ctx, file);
     else if (isScriptFile(file)) await receiveScript(ctx, file);
     else if (isStatsFile(file)) await receiveStats(ctx, file);
@@ -1843,7 +1881,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   }
 
   /** A new recording for a job whose cuts are being checked. The old one, its cuts and its words go, and it's cleaned up again. */
-  async function replaceVoiceover(ctx: Context, job: Job, file: IncomingFile): Promise<void> {
+  async function replaceVoiceover(ctx: Context, job: Job, file: IncomingFile, raw: boolean): Promise<void> {
     if (job.status !== "awaiting_transcript") {
       store.expectNothing();
       await ctx.reply(`${job.slug} has already moved on, so I can't swap its recording any more. I haven't used this file. Send it again to start a new video with it.`);
@@ -1867,11 +1905,11 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       const voiceover = join(dir, `voiceover.${extension}`);
       await moveFile(incoming, voiceover);
       incoming = undefined;
-      if (!store.replaceVoiceover(job.id, voiceover, info.durationS)) {
+      if (!store.replaceVoiceover(job.id, voiceover, info.durationS, raw)) {
         await ctx.reply(`${job.slug} moved on while the file came in, so it keeps its old recording.`);
         return;
       }
-      await ctx.reply(`🎙 Got the new recording for ${job.slug}${info.durationS ? ` (${formatDuration(info.durationS)})` : ""}. I'm cleaning it up now, and then I'll show you what I cut.`);
+      await ctx.reply(`🎙 Got the new recording for ${job.slug}${info.durationS ? ` (${formatDuration(info.durationS)})` : ""}. ${raw ? "I'm using it as it is, with nothing cleaned up or cut. I'll send you the words to check next." : "I'm cleaning it up now, and then I'll show you what I cut."}`);
       enqueued(job.id);
     } catch (error) {
       if (incoming) await rm(incoming, { force: true });
@@ -1901,7 +1939,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       }
 
       // What's written with the recording counts over what's written with the script file.
-      const tags = askedBuilder([sent?.caption, ctx.message?.caption].filter(Boolean).join(" "));
+      const caption = [sent?.caption, ctx.message?.caption].filter(Boolean).join(" ");
+      const raw = RAW_TAG.test(caption);
+      const tags = askedBuilder(caption.replace(RAW_TAG, " ").replace(/[ \t]{2,}/g, " ").trim());
       const { twin, problems, ...choice } = chooseBuilder(tags, builders);
       const styled = askedStyle(config.repoDir, tags.text);
       const inScript = !styled.style && !styled.unknown && sent ? styleInScript(config.repoDir, sent.text) : null;
@@ -1939,6 +1979,10 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         compare: twin && JSON.stringify(twin),
       });
       store.set(NEXT_CHANNEL, "");
+      if (raw) {
+        store.setRaw(job.id, true);
+        job = store.get(job.id)!;
+      }
       if (sent && script) {
         await keepScript(job, sent, script, asked.text);
         job = store.get(job.id)!;
@@ -1948,6 +1992,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       const about = [
         ...(from.name === DEFAULT_CHANNEL ? [] : [`Channel: ${from.name}`, ...(job.sponsor ? [`Sponsor: ${job.sponsor}`] : [])]),
         ...(style ? [`Style: ${style.name}`] : []),
+        ...(job.raw ? ["🎙 No clean-up: I use the recording as you sent it"] : []),
         ...(job.engine !== null ? [describeSettings(settingsFor(job, undefined, builders))] : job.effort ? [`Effort: ${job.effort}`] : []),
         ...(second ? [describeSettings(second), "⚖️ Both build it, one after the other. You check the transcript once."] : []),
       ];

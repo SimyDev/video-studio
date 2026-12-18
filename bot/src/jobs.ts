@@ -73,7 +73,7 @@ export const APPROVED_STAGES = ["post", "render", "send", "copy", "clean", "lear
 export type ApprovedStage = (typeof APPROVED_STAGES)[number];
 
 /** What the owner's next text message is for. */
-export type Expects = "transcript" | "repeat" | "take" | "check" | "stats" | "look" | "change" | "redo";
+export type Expects = "transcript" | "repeat" | "take" | "take-raw" | "check" | "stats" | "look" | "change" | "redo";
 
 /** A "Not 100% sure" item from a script file. */
 export interface CheckItem {
@@ -176,6 +176,8 @@ export interface Job {
   compare: string | null;
   /** The same recording, built by the other AI. */
   twin_id: number | null;
+  /** 1: the owner asked to use the recording as it is, without clean-up and enhancement. */
+  raw: 0 | 1;
 }
 
 /** The second video of a #compare. */
@@ -331,6 +333,11 @@ const MIGRATION_14 = `
   PRAGMA user_version = 14;
 `;
 
+const MIGRATION_15 = `
+  ALTER TABLE jobs ADD COLUMN raw INTEGER NOT NULL DEFAULT 0;
+  PRAGMA user_version = 15;
+`;
+
 const now = () => new Date().toISOString();
 const marks = (values: unknown[]) => values.map(() => "?").join(", ");
 
@@ -349,7 +356,7 @@ export class JobStore {
     this.#db = new Database(path);
     this.#db.pragma("journal_mode = WAL");
     this.#db.pragma("foreign_keys = ON");
-    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11, MIGRATION_12, MIGRATION_13, MIGRATION_14].forEach((sql, i) => {
+    [SCHEMA, MIGRATION_2, MIGRATION_3, MIGRATION_4, MIGRATION_5, MIGRATION_6, MIGRATION_7, MIGRATION_8, MIGRATION_9, MIGRATION_10, MIGRATION_11, MIGRATION_12, MIGRATION_13, MIGRATION_14, MIGRATION_15].forEach((sql, i) => {
       if ((this.#db.pragma("user_version", { simple: true }) as number) > i) return;
       this.#db.transaction(() => this.#db.exec(sql))();
     });
@@ -490,12 +497,17 @@ export class JobStore {
 
   /** A new recording while the cuts are being checked: the job goes back in the queue to be cleaned up and transcribed again.
    *  Returns false if the transcript was confirmed (or the job cancelled) first. */
-  replaceVoiceover(id: number, path: string, durationS: number | null): boolean {
+  replaceVoiceover(id: number, path: string, durationS: number | null, raw: boolean): boolean {
     return this.#db.transaction(() => {
       if (!this.transition(id, ["awaiting_transcript"], "queued")) return false;
-      this.#db.prepare("UPDATE jobs SET voiceover_path = ?, duration_s = ?, take_path = NULL, expects = NULL WHERE id = ?").run(path, durationS, id);
+      this.#db.prepare("UPDATE jobs SET voiceover_path = ?, duration_s = ?, take_path = NULL, expects = NULL, raw = ? WHERE id = ?").run(path, durationS, raw ? 1 : 0, id);
       return true;
     })();
+  }
+
+  /** Whether the recording is used as it is, without clean-up. Only before the job has started. */
+  setRaw(id: number, raw: boolean): boolean {
+    return this.#db.prepare("UPDATE jobs SET raw = ? WHERE id = ? AND status = 'received'").run(raw ? 1 : 0, id).changes > 0;
   }
 
   /** Says what the next text message is for. Only one job can be expecting one. */

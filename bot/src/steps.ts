@@ -126,6 +126,13 @@ export function createSteps(
     run: (job, signal, outbox) => timed(repo, job, job.current_version + 1, settingsFor(job, undefined, defaults), "transcribe", signal, async () => {
       const kit = join(repo, ".claude/skills/3d-animated-video/assets/starter");
       const hint = nameHint(job.title, await readGlossary(repo));
+      // The owner asked for the recording as it is, often one they fixed by hand: only its words are needed.
+      if (job.raw) {
+        await rm(dirname(cleanTake(job)), { recursive: true, force: true });
+        store.setTake(job.id, null);
+        await runCommand(PYTHON, [join(repo, "bot/python/align.py"), kit, job.voiceover_path, hint], { signal });
+        return;
+      }
       try {
         await clean(repo, signal, "find", kit, job.voiceover_path, hint);
         store.setTake(job.id, cleanTake(job));
