@@ -101,6 +101,9 @@ if mode != 'lazy':
         start = re.search(r'bot/python/start_film\\.py [^\x60]+', p)
         if start and ('--redo' in start[0] or not film.exists()): subprocess.run([sys.executable, *start[0].split()], check=True, stdout=2)
         with open(film / 'notes.md', 'a') as f: f.write(mode + '\\n')
+        for fault in ('bad-check', 'bad-draft'):
+            if mode == fault: (film / fault).touch()
+            if mode == 'ok' and 'stopped your work with this error' in p: (film / fault).unlink(missing_ok=True)
         if mode == 'hang': (film / 'half.txt').write_text('half done'); (here / 'hanging').touch(); time.sleep(60)
         try: secret = pathlib.Path('.env').read_text()
         except OSError as e: secret = str(e)
@@ -186,9 +189,9 @@ before(async () => {
   for (const file of ["scene.hpp", "README.md", "notes.md", "mitch.hpp", "brand.py", "lettering.py"]) put(join(house, file), "house");
   cpSync(join(REPO, "channels"), join(repo, "channels"), { recursive: true });
   put(join(house, "film.py"), "SIZE = (1080, 1920)\nSTYLES = ['clay']\n");
-  put(join(house, "kit.py"), "import film\n");
+  put(join(house, "kit.py"), "import film, pathlib, sys\nif pathlib.Path('bad-check').exists(): sys.exit('a word is missing')\n");
   put(join(house, "export.py"),
-    "import subprocess, sys\nname = 'clay-draft' if sys.argv[1:] == ['--draft'] else 'clay'\nsubprocess.run(f'ffmpeg -v error -y -f lavfi -i testsrc=s=90x160:d=1 -pix_fmt yuv420p out/{name}.mp4'.split(), check=True)\n");
+    "import pathlib, subprocess, sys\nif pathlib.Path('bad-draft').exists(): sys.exit('750/2419\\nCannot read x')\nname = 'clay-draft' if sys.argv[1:] == ['--draft'] else 'clay'\nsubprocess.run(f'ffmpeg -v error -y -f lavfi -i testsrc=s=90x160:d=1 -pix_fmt yuv420p out/{name}.mp4'.split(), check=True)\n");
   put(join(house, "validate.py"),
     "import pathlib, subprocess, sys\nif pathlib.Path('broken').exists(): sys.exit('no visible cut at frame 12')\npathlib.Path('review').mkdir(exist_ok=True)\nsubprocess.run('ffmpeg -v error -y -i out/clay.mp4 -frames:v 1 review/check-clay.jpg'.split(), check=True)\n");
   put(join(repo, "videos/index.md"), "# Videos\n");
@@ -295,6 +298,65 @@ test("a usage limit is reported, and Retry continues the same session", async (t
   const { args } = runs().at(-1)!;
   assert.equal(args[args.indexOf("--resume") + 1], "s-limit");
   assert.match(args[1]!, /^You were stopped/);
+});
+
+const buttonsOf = (text: RegExp) => calls.findLast((c) => c.method === "sendMessage" && text.test(c.body.text))?.body.reply_markup?.inline_keyboard[0].map((b: any) => b.text) as string[] | undefined;
+
+test("a film that can't be rendered is repaired with Fix, as the same version", async (t) => {
+  t.mock.method(console, "error", () => {});
+  writeFileSync(join(root, "mode"), "bad-draft");
+  const id = add("unrendered");
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript");
+  await tap(`transcript-ok:${id}`);
+  const failure = /unrendered failed while rendering preview:[^]*Cannot read x/;
+  await until(() => buttonsOf(failure));
+  assert.deepEqual(buttonsOf(failure), ["Retry", "🔧 Fix"]);
+  const before = { runs: runs().length, commit: store.version(id, 1)!.git_commit, sent: sent().length };
+
+  // Retry only renders again.
+  await tap(`start:${id}`);
+  await until(() => sent().slice(before.sent).some((text) => failure.test(text)));
+  assert.equal(runs().length, before.runs);
+
+  // A repair that hits a usage limit isn't forgotten, and that failure has nothing to fix.
+  writeFileSync(join(root, "mode"), "limit");
+  await tap(`fix:${id}`);
+  await until(() => buttonsOf(/unrendered failed while building:[^]*Usage limit/));
+  assert.deepEqual(buttonsOf(/unrendered failed while building:[^]*Usage limit/), ["Retry"]);
+  await tap(`fix:${id}`);
+  assert.equal(job(id).status, "failed");
+
+  writeFileSync(join(root, "mode"), "ok");
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_review");
+  const { args } = runs().at(-1)!;
+  assert.ok(args.includes("--resume"));
+  assert.match(args[1]!, /^Version 1 of the video[^]*<error>\n750\/2419\nCannot read x\n<\/error>/);
+  assert.equal(job(id).current_version, 1);
+  const made = store.version(id, 1)!;
+  assert.equal(made.summary, "🔧 A film about ok\n\nA film about bad-draft");
+  assert.equal(made.feedback_text, null, "an error isn't my feedback");
+  assert.notEqual(made.git_commit, before.commit);
+  assert.equal(store.fixing(id), null);
+  assert.equal(messages(id).length, 1);
+});
+
+test("Fix tells the AI what the check found in a version it hasn't finished", async (t) => {
+  t.mock.method(console, "error", () => {});
+  writeFileSync(join(root, "mode"), "bad-check");
+  const id = add("unchecked");
+  await tap(`start:${id}`);
+  await until(() => job(id).status === "awaiting_transcript");
+  await tap(`transcript-ok:${id}`);
+  await until(() => buttonsOf(/unchecked failed while building:\n\na word is missing/));
+  assert.deepEqual(buttonsOf(/unchecked failed while building/), ["Retry", "🔧 Fix"]);
+  writeFileSync(join(root, "mode"), "ok");
+  await tap(`fix:${id}`);
+  await until(() => job(id).status === "awaiting_review");
+  assert.match(runs().at(-1)!.args[1]!, /^You were stopped[^]*<error>\na word is missing\n<\/error>/);
+  assert.equal(job(id).current_version, 1);
+  assert.equal(store.fixing(id), null);
 });
 
 test("a login problem has its own message with the fix, and Retry works after it", async (t) => {
@@ -633,6 +695,27 @@ test("a final that fails its checks can be fixed with a change, and then approve
   await until(() => job(id).status === "awaiting_review" && job(id).current_version === 3);
   assert.equal(job(id).approved, null);
   await tap(`approve:${id}:3`);
+  await until(() => job(id).status === "archived");
+});
+
+test("a final that's repaired with Fix has to be approved again", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const id = await finished("mended");
+  const broken = inRepo("videos/2026-12-15_mended/broken");
+  put(broken, "");
+  git("add", broken);
+  git("commit", "-qm", "broken");
+  store.setFixed(id, 1, git("rev-parse", "HEAD"), "x"); // the approved version is the one that's broken
+  await tap(`approve:${id}:1`);
+  await until(() => buttonsOf(/mended failed while rendering the final/));
+  assert.deepEqual(buttonsOf(/mended failed while rendering the final/), ["Retry", "🔧 Fix"]);
+  rmSync(broken);
+  await tap(`fix:${id}`);
+  await until(() => job(id).status === "awaiting_review");
+  assert.equal(job(id).approved, null);
+  assert.equal(job(id).current_version, 1);
+  assert.equal(messages(id).length, 2, "a new preview");
+  await tap(`approve:${id}:1`);
   await until(() => job(id).status === "archived");
 });
 

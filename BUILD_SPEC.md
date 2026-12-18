@@ -210,6 +210,8 @@ This is about the tech channel. The sports channel has none of it: see "Channels
 - A script from `/script` is a job too: `queued → writing → script_ready`, and again for each change.
 - If the NAS can't be reached, an approved job waits in `waiting_for_nas` and is tried every 30 minutes.
 - Any step can go to `failed`: the bot sends me the step, a short error excerpt and **[Retry]**.
+- If the film itself is the cause (its check, the preview render or the final render failed), there's **[🔧 Fix]** too. The AI that made the video gets the error and
+  repairs it. The version keeps its number and gets a new preview, also if it was already approved: I approve it again. Retry only runs the step again.
 - Jobs with no activity for 7 days → `abandoned` → local media deleted (code and notes kept).
 - **One job runs at a time.** The rest wait in a queue. Rendering is heavy and AI runs count
   against my plan's usage.

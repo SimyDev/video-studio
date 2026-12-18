@@ -36,7 +36,7 @@ import { addStyles } from "./stylebot.ts";
 import { currentLooks, type LookAnswer, nextFolder, ownLook, parseLookAnswer, picksLook, pickTitle, stillOf } from "./lookpick.ts";
 import { askedStyle, listStyles, readStyle, type Style, styleInScript } from "./styles.ts";
 import { addTalk, lineOf } from "./talk.ts";
-import { scriptProgress, statsDone, STATUS_AFTER_STEPS, type Step } from "./steps.ts";
+import { FilmError, scriptProgress, statsDone, STATUS_AFTER_STEPS, type Step } from "./steps.ts";
 import { aiTime, stepTimes, timingSummary } from "./timings.ts";
 import { correctWords, readWords, transcriptText, type Word, wordsPath, writeWords } from "./transcript.ts";
 
@@ -138,14 +138,16 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     onFailed: (job, step, error) => {
       logError(config, error);
       const reason = describe(config, error).slice(0, 500);
+      const fixable = error instanceof FilmError;
+      store.setFault(job.id, fixable ? describe(config, error) : "");
+      const buttons = new InlineKeyboard().text("Retry", `start:${job.id}`);
+      if (fixable) buttons.text("🔧 Fix", `fix:${job.id}`);
       const text =
         error instanceof LoginError
           ? `🔑 ${error.who} isn't logged in, so ${job.slug} is on hold.\n\n${reason}`
-          : `❌ ${job.slug} failed while ${label(step).toLowerCase()}:\n\n${reason}`;
+          : `❌ ${job.slug} failed while ${label(step).toLowerCase()}:\n\n${reason}${fixable ? "\n\nRetry runs it again as it is. Fix has the AI repair the film first." : ""}`;
       bot.api
-        .sendMessage(chatId, text, {
-          reply_markup: new InlineKeyboard().text("Retry", `start:${job.id}`),
-        })
+        .sendMessage(chatId, text, { reply_markup: buttons })
         .catch((e) => logError(config, e));
     },
     onCrash: (error) => logError(config, error),
@@ -376,6 +378,19 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       await ctx.editMessageText(text.slice(0, -WHO.length) + describeSettings(settingsFor(store.get(id)!, undefined, builders))).catch((error) => logError(config, error));
     } else await setButtons(ctx, undefined);
     await ctx.answerCallbackQuery({ text: started ? `Added to the queue${builder ? ` for ${shortTitle(builder, builders)}` : ""}` : "Already started" });
+  });
+
+  /** Under a failure that's in the film itself: the AI gets the error and repairs it. */
+  bot.callbackQuery(/^fix:(\d+)$/, async (ctx) => {
+    const id = Number(ctx.match[1]);
+    if (await noRoom(ctx, store.get(id))) {
+      await ctx.answerCallbackQuery();
+      return;
+    }
+    const started = store.startFix(id);
+    if (started) enqueued(id);
+    await setButtons(ctx, undefined);
+    await ctx.answerCallbackQuery({ text: started ? "The AI will fix it" : "Already started" });
   });
 
   bot.callbackQuery(/^raw:(\d+)$/, async (ctx) => {

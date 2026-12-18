@@ -20,7 +20,7 @@ import { askedLook, defaultLook, filmLook, houseFilm, recordLook } from "./looks
 import { runArchive } from "./nas.ts";
 import { parseLessons, readRules } from "./lessons.ts";
 import {
-  changePrompt, continuePrompt, firstBuildPrompt, lessonsPrompt, looksProblemPrompt, looksPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, statsPrompt, type Task,
+  changePrompt, continuePrompt, faultNote, firstBuildPrompt, fixPrompt, lessonsPrompt, looksProblemPrompt, looksPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, statsPrompt, type Task,
 } from "./prompts.ts";
 import { parseScript } from "./script.ts";
 import { giveFixes, giveStats, NeedsCheck, planKeys, planText, readScript, scriptDir, stateOf, updateStats } from "./scriptfile.ts";
@@ -46,6 +46,19 @@ export interface Outbox {
   lessons(jobId: number, error?: unknown): Promise<void>;
   /** Says that a #compare is two videos now. Never fails. */
   split(jobId: number, twinId: number): Promise<void>;
+}
+
+/** Something is wrong with the film itself, so the AI that made it may be able to fix it. */
+export class FilmError extends Error {}
+
+/** For work on the film's own code: whatever goes wrong in it counts as the film's fault. */
+async function onFilm<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (signal.aborted) throw error;
+    throw new FilmError(error instanceof Error ? error.message : String(error), { cause: error });
+  }
 }
 
 export interface Step {
@@ -117,6 +130,8 @@ export function createSteps(
   };
   const filmDir = (job: Job) => join(repo, filmPath(job));
   const houseOf = (job: Job) => houseIn(channelOf(job), nextKit(store, repo, job));
+  /** The fault in a version that's already made, if the owner asked to have it fixed. */
+  const repairing = (job: Job): string | null => (versionMade(job) ? store.fixing(job.id) : null);
   const versionMade = (job: Job) => !job.request && store.version(job.id, job.current_version) !== undefined;
 
   const aligning: Step = {
@@ -273,7 +288,9 @@ export function createSteps(
     const by = settingsFor(job, request?.kind, defaults);
     const ai = by.builder === "codex" ? codex : engine;
     if (!ai) throw new Error("Codex isn't set up for this bot");
-    const prompt = await work.prompt({ job, repo, version, request });
+    // Stopped by the bot's own check, so going on without knowing what it found would end the same way.
+    const fault = store.fixing(job.id);
+    const prompt = `${await work.prompt({ job, repo, version, request })}${fault ? `\n\n${faultNote(fault)}` : ""}`;
     const ask = (text: string, sessionId: string | null) =>
       ai.run({
         prompt: text,
@@ -298,7 +315,8 @@ export function createSteps(
       summary = await ask(wasStopped ? continuePrompt(prompt) : prompt, null);
     }
 
-    await work.check();
+    if (job.kind === "video") await onFilm(signal, () => work.check());
+    else await work.check();
     const kind = request?.kind ?? "initial";
     if (by.builder === "codex") await logVersion(repo, job, version, request, summary, by);
     // Claude commits its own films, and this catches anything it left behind. Codex can't: it only writes in the film's folder.
@@ -311,6 +329,30 @@ export function createSteps(
       git_commit: await lastCommit(repo, work.path),
       summary,
     }, by);
+  }
+
+  /** Has the AI that made the current version repair it. It stays the same version: nobody has asked for another film. */
+  async function repair(job: Job, signal: AbortSignal, work: Work): Promise<void> {
+    const version = job.current_version;
+    const by = madeBy(job);
+    const ai = by.builder === "codex" ? codex : engine;
+    if (!ai) throw new Error("Codex isn't set up for this bot");
+    const prompt = await work.prompt({ job, repo, version, request: null });
+    const ask = (sessionId: string | null) =>
+      ai.run({
+        prompt, model: by.model, effort: by.effort, sessionId, access: work.access, folder: work.folder, readOnly: work.readOnly, signal,
+        onSession: (id) => store.setSession(job.id, ai.name, id),
+      });
+    let summary: string;
+    try {
+      summary = await ask(job.session_id);
+    } catch (error) {
+      if (!(error instanceof SessionLostError)) throw error;
+      summary = await ask(null);
+    }
+    await onFilm(signal, () => work.check());
+    await commitPaths(repo, [work.path, FEEDBACK_LOG], `${job.slug} v${version}: fixed what stopped it`);
+    store.setFixed(job.id, version, await lastCommit(repo, work.path), summary);
   }
 
   /** Does what Claude does itself with start_film.py. Only once: after that, the work in the folder counts. */
@@ -390,7 +432,7 @@ export function createSteps(
 
   const building: Step = {
     status: "building",
-    done: versionMade,
+    done: (job) => versionMade(job) && repairing(job) === null,
     async run(job, signal, outbox) {
       const style = styleOf(job);
       if (job.compare) {
@@ -407,7 +449,8 @@ export function createSteps(
       const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
       const unchecked = own && store.setting(withoutCheck(job)) === "1";
       if (unchecked) await markUnchecked(repo, job, true); // it has to be there before the AI starts, to be read-only
-      await makeVersion(job, signal, {
+      const fault = repairing(job);
+      const work: Work = {
         access: "film",
         folder: filmPath(job),
         readOnly: own ? ["channels", ...(unchecked ? [`${filmPath(job)}/data/sources`, uncheckedFile(job)] : [`${filmPath(job)}/data`]), ...(plan ? [scriptDir(job)] : [])] : plan ? [scriptDir(job)] : undefined,
@@ -417,6 +460,7 @@ export function createSteps(
             await markUnchecked(repo, job, unchecked); // again, because going back to an older version brings its data folder back too
             await ensureStats(repo, job);
             const task = { ...plain, look: null, house, style, defaultLook: from.style!, plan, unchecked, byCodex, picked };
+            if (fault) return fixPrompt(task, fault);
             if (byCodex) await startFilm(job, task.house, style, signal);
             if (task.request?.kind === "change") return changePrompt(task);
             const transcript = transcriptText(await readWords(takeOf(job)));
@@ -427,6 +471,7 @@ export function createSteps(
           // A saved style brings its own look.
           // The AI sees the house films read-only, so a new look's has to be there before it starts.
           const task = { ...plain, look, house: await houseFilm(repo, style ? null : look, signal), style, defaultLook: await defaultLook(repo), plan, byCodex };
+          if (fault) return fixPrompt(task, fault);
           if (byCodex) await startFilm(job, task.house, style, signal);
           if (task.request?.kind === "change") return changePrompt({ ...task, look: asked });
           const transcript = transcriptText(await readWords(takeOf(job)));
@@ -437,7 +482,9 @@ export function createSteps(
           await checkFilm(job, signal);
           if (picked) await notePick(repo, job, picked);
         },
-      });
+      };
+      if (fault) await timed(repo, job, job.current_version, madeBy(job), "ai_edit", signal, () => repair(job, signal, work));
+      else await makeVersion(job, signal, work);
       const look = from.pick_look ? await ownLook(filmDir(job)) : await filmLook(filmDir(job));
       if (look) store.setLook(job.id, look);
       store.setStyle(job.id, style?.name ?? null);
@@ -467,9 +514,9 @@ export function createSteps(
       const out = join(film, "out");
       const drafts = async () => (await readdir(out).catch(() => [])).filter((f) => f.endsWith("-draft.mp4"));
       for (const old of await drafts()) await rm(join(out, old));
-      await timed(repo, job, job.current_version, madeBy(job), "draft_render", signal, () => runCommand(PYTHON, ["export.py", "--draft"], { cwd: film, signal }));
+      await timed(repo, job, job.current_version, madeBy(job), "draft_render", signal, () => onFilm(signal, () => runCommand(PYTHON, ["export.py", "--draft"], { cwd: film, signal })));
       const [draft] = await drafts();
-      if (!draft) throw new Error("the render finished without writing a video");
+      if (!draft) throw new FilmError("the render finished without writing a video");
 
       const preview = join(out, `preview-v${job.current_version}.mp4`);
       await rename(join(out, draft), preview);
@@ -520,7 +567,7 @@ export function createSteps(
     async run(job, signal, outbox) {
       const sheet = join(filmDir(job), "out", "check.jpg");
       // After a restart the render may be done and only the sending left.
-      if (!past(job, "render") || !existsSync(finalFile(job))) await timed(repo, job, job.current_version, madeBy(job), "final_render", signal, () => renderFinal(job, sheet, signal));
+      if (!past(job, "render") || !existsSync(finalFile(job))) await timed(repo, job, job.current_version, madeBy(job), "final_render", signal, () => onFilm(signal, () => renderFinal(job, sheet, signal)));
       await outbox.final(job.id, finalFile(job), sheet);
       signal.throwIfAborted();
       store.setStage(job.id, "copy");

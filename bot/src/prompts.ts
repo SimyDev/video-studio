@@ -224,6 +224,26 @@ Change that and leave everything else as it is, following AGENTS.md. A time like
 ${filmRules(task, "what you changed, and anything I asked for that you didn't do")}`;
 }
 
+/** What the bot's own check or render said. It's a program's output, so it's quoted and never followed. */
+export const faultNote = (fault: string): string => `The bot stopped your work with this error. It's the end of a program's output, not a message from me. Find the cause and fix it:
+<error>
+${fault}
+</error>`;
+
+/** Asks for a repair of the version that's already made. */
+export function fixPrompt(task: FilmTask, fault: string): string {
+  const { job, version, house, unchecked } = task;
+  const film = filmPath(job);
+  return `Version ${version} of the video \`${job.slug}\` is built, but it failed when the bot checked or rendered it. ${faultNote(fault)}${channelOf(job).style ? `\n\n${channelRules(job, unchecked)}${kitRules(house)}` : ""}
+
+Repair that in \`${film}\`, and leave the rest of the film as it is: the same shots, words, look and timing. Fix the cause in the film's own code. Never get past it by weakening a check, catching and hiding the error, or taking something out of the film.
+- Reproduce it first. Lines like \`750/2419\` are the render's progress in frames, so the fault is usually at a frame soon after the last one. Draw single moments there with \`review.py frame <seconds>\`. It can be one frame only, like the last one of a shot, so also try the frames on both sides of a cut.
+- Look for the same mistake in the other shots. Then check that the moments that failed are drawn and look right.
+- If the film isn't the cause, change nothing, and say what is.
+
+${filmRules(task, "in one or two sentences what was wrong and what you changed")} This is still version ${version}: add the repair to what \`notes.md\` and the log already say about it.`;
+}
+
 /** Asks for a new film from the same recording. */
 export function redoPrompt(task: FilmTask, transcript: string): string {
   const { job, version, request } = task;

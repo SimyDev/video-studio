@@ -180,6 +180,11 @@ export interface Job {
   raw: 0 | 1;
 }
 
+/** What the bot found wrong with the film the last time it failed. Empty if it was something else, like a login. */
+const faultKey = (id: number): string => `fault:${id}`;
+/** The fault the AI has to repair now. It stays until that's done, so Retry goes on with it. */
+const fixKey = (id: number): string => `fix:${id}`;
+
 /** The second video of a #compare. */
 export interface Twin {
   model: string | null;
@@ -536,6 +541,45 @@ export class JobStore {
     return old !== null && kind === old.kind && ((job.status === "queued" && !old.started) || job.status === "failed");
   }
 
+  setFault(id: number, fault: string): void {
+    this.set(faultKey(id), fault);
+  }
+
+  /** What the AI was asked to repair, or null. */
+  fixing(id: number): string | null {
+    return this.setting(fixKey(id)) || null;
+  }
+
+  /**
+   * Queues a failed video so the AI repairs what the bot found wrong with the film. A version that's
+   * already made keeps its number, but gets a new preview, and has to be approved again if it was.
+   * Returns false if there's nothing to repair.
+   */
+  startFix(id: number): boolean {
+    return this.#db.transaction(() => {
+      const job = this.get(id);
+      const fault = this.setting(faultKey(id));
+      if (!job || !fault || !this.transition(id, ["failed"], "queued")) return false;
+      this.set(fixKey(id), fault);
+      this.setFault(id, "");
+      if (!job.request && job.current_version > 0) {
+        this.#db.prepare("UPDATE versions SET preview_path = NULL WHERE job_id = ? AND version = ?").run(id, job.current_version);
+        this.#db.prepare("UPDATE jobs SET approved = NULL WHERE id = ?").run(id);
+      }
+      return true;
+    })();
+  }
+
+  /** The version that failed is repaired. What the AI said about the film still holds, so that stays too. */
+  setFixed(id: number, version: number, commit: string | null, summary: string): void {
+    this.#db.transaction(() => {
+      this.#db
+        .prepare("UPDATE versions SET git_commit = ?, summary = ? || COALESCE(char(10) || char(10) || summary, '') WHERE job_id = ? AND version = ?")
+        .run(commit, `🔧 ${summary}`, id, version);
+      this.set(fixKey(id), "");
+    })();
+  }
+
   canRequest(job: Job, kind: Request["kind"]): boolean {
     if (job.current_version === 0 || job.nas_path) return false;
     // The final render can fail in a way that only a change to the film fixes.
@@ -562,6 +606,8 @@ export class JobStore {
       this.#db
         .prepare("UPDATE jobs SET request = ?, session_id = ?, expects = NULL, approved = NULL WHERE id = ?")
         .run(JSON.stringify(request), session, id);
+      // A repair that was cancelled was for the film as it was then.
+      if (!adds) this.set(fixKey(id), "");
       // Looks that were made for a redo that was cancelled aren't for this one.
       if (kind === "redo" && !adds) this.setLooks(id, null);
       return true;
@@ -762,6 +808,7 @@ export class JobStore {
         )
         .run(jobId, v.version, v.kind, v.feedback_text, v.git_commit, v.summary, now(), by?.builder ?? null, by?.model ?? null, by?.effort ?? null);
       this.#db.prepare("UPDATE jobs SET current_version = ?, request = NULL WHERE id = ?").run(v.version, jobId);
+      this.set(fixKey(jobId), "");
     })();
   }
 
