@@ -1,0 +1,67 @@
+{
+  "moments": [
+    {
+      "says": "The Minnesota Vikings gave up on jj-mccarthy for a fifth round pick.",
+      "caption": "The Minnesota Vikings",
+      "lit": "Vikings",
+      "stats": ["trade_pick_round"]
+    },
+    {
+      "says": "the real problem was the picks 11 touchdowns 12 interceptions",
+      "caption": "11 touchdowns 12 interceptions",
+      "lit": "interceptions",
+      "stats": ["min_pass_td", "min_int"]
+    },
+    {
+      "says": "Because right now the Giants are sitting at the top of the NFC East.",
+      "caption": "at the top of the NFC East.",
+      "lit": "top",
+      "stats": ["nyg_team_wins", "nyg_team_losses", "nyg_team_ties"]
+    }
+  ],
+  "not_stats": {},
+  "looks": {
+    "a": {
+      "name": "The barefoot case",
+      "idea": "Film noir: a detective follows bare footprints from a Minnesota diner to New York to find out who gave up on J.J. The viewers give the verdict.",
+      "places": [
+        "All-night diner, a BLT left behind",
+        "Empty theatre stage in one spotlight",
+        "Basement archive, drawers to the ceiling",
+        "Newspaper presses at full speed",
+        "Snowy driveway under a porch lamp",
+        "Warm, dry stadium under a glass roof",
+        "Smoky card room with a green table",
+        "Night train on a steel river bridge",
+        "Wet Manhattan rooftops, water towers",
+        "Courthouse steps in the first sun"
+      ],
+      "frames": [
+        "All-night diner, a BLT left behind",
+        "Smoky card room with a green table",
+        "Courthouse steps in the first sun"
+      ]
+    },
+    "b": {
+      "name": "Barefoot in Manhattan",
+      "idea": "One barefoot walk through New York, from dawn to the next sunrise. The avenues, piers and masts he passes carry his numbers on their signs.",
+      "places": [
+        "Fifth Avenue deli at dawn, steam rising",
+        "Rusty rail garden above Tenth Avenue",
+        "Third Avenue in pouring rain",
+        "Times Square between walls of screens",
+        "Frozen pond in Central Park, snowfall",
+        "Golden station hall under a huge clock",
+        "Subway tunnel, two trains racing",
+        "Foggy Hudson piers full of gulls",
+        "Wooden roller coaster by the ocean",
+        "Skyscraper spire above sunrise clouds"
+      ],
+      "frames": [
+        "Fifth Avenue deli at dawn, steam rising",
+        "Foggy Hudson piers full of gulls",
+        "Skyscraper spire above sunrise clouds"
+      ]
+    }
+  }
+}
