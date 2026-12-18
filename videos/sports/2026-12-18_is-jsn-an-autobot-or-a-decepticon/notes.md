@@ -56,3 +56,8 @@ A giant robot in Lions blue has stood knee-deep in a misty river since 2012, and
 
 ## Versions
 - **v1** (2026-12-18): first build from look A. 17 shots, 89.5 s, nothing cut. kit.py passed with no notes. Review sheets (stills, cuts, safe, strips of megatron, which, catch and years) checked. Fixes made during review: "NEVER DONE" moved under the 2,000 line, the pace labels right-aligned clear of the ghost climber, the Kupp shot reframed so nothing runs into the head, tide marks toned down, the red lamp given a solid core so it reads in the fog, the Dallas bracket replaced by a leader line, the visor flare made stronger, and the "14" and "32" now land before their labels.
+
+### Look picked for v1
+- **Picked:** A (Climbing Megatron). A giant robot in Lions blue has stood in the fog since 2012: its height is the record. JSN, in Seahawks green, has climbed it as high as his yards.
+- **The owner's words:** "Make sure to use the art direction claude skill"
+- **The four were:** A Climbing Megatron, B Boss level, C Redline, D Big shoes to fill. They're in `looks/v1-1/`
