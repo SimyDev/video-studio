@@ -345,9 +345,8 @@ function words(k, t, s, cam, { paint, led, cards, players, run, nac }) {
     onScreen(k, led, cam, 'GAMES LEFT VS SEATTLE', 1.5, 31.2, { font: 'label', size: 2.0, align: 'center', color: '#fff4e0', track: .08, opacity: k.out(t, c.twogames + .1, .4), inner: true });
   }
 
-  const runner = shot === 'sweep' && run?.list.find((x) => x.who === 'rams');    // gone from the list once he has faded out
-  if (runner) {                                                            // win both and jump them, or lose one and need luck
-    const r = runner, p = px(r), Z = 2.7 + (r.air ?? 0) * (1 - (r.fall ?? 0));
+  if (shot === 'sweep' && run) {                                           // win both and jump them, or lose one and need luck
+    const r = run.list.find((x) => x.who === 'rams'), p = px(r), Z = 2.7 + (r.air ?? 0) * (1 - (r.fall ?? 0));
     const a = k.out(t, c.both - .2, .4) * (1 - k.ease(t, c.lose - .45, c.lose - .15)), b = k.out(t, c.lose - .1, .4);
     if (a > 0) { tag(k, players, cam, 'WIN BOTH', r.x, r.y, Z + 62 * p, { font: 'yard', size: 84 * p, align: 'center', color: GOLD, opacity: a });
       tag(k, players, cam, 'PASS SEATTLE', r.x, r.y, Z + 14 * p, { font: 'field', size: 32 * p, align: 'center', color: CREAM, track: .06, opacity: k.out(t, c.jump - .2, .4) * a }); }
