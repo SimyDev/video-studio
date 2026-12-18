@@ -15,7 +15,7 @@ import { PYTHON, REPO } from "../src/command.ts";
 import { claudeEnv, ClaudeEngine } from "../src/engine.ts";
 import { type Job, JobStore } from "../src/jobs.ts";
 import { chooseKit, chosenKit, houseIn, nextKit } from "../src/kits.ts";
-import { parseLookAnswer, picksLook } from "../src/lookpick.ts";
+import { parseLookAnswer, picksLook, readPitches, routeOf } from "../src/lookpick.ts";
 import type { Runner } from "../src/runner.ts";
 import { fetchStats } from "../src/stats.ts";
 import { createSteps } from "../src/steps.ts";
@@ -74,6 +74,14 @@ if 'Prepare the stats' in p or 'The check found' in p:
     stats['lead'] = dict(value=930, label='The lead', source='League Office', as_of='2026-12-10', calc='ace - miles')
     (film / 'data/stats.json').write_text(json.dumps(dict(stats=stats, spoken=[dict(said='4,095', stat='ace'), dict(said='930', stat='lead')], missing=[])))
     (here / 'locked').write_text(locked(film / 'data/sources/index.json'))
+elif 'ideas for the video' in p or 'The bot read your ideas' in p:
+    found = re.search(r'Write \x60(videos/sports/\\S+)/pitches.json', p); folder = pathlib.Path(found[1] if found else (here / 'folder').read_text()); (here / 'folder').write_text(str(folder))
+    stuck = found and (here / 'stuck').exists(); (here / 'stuck').unlink(missing_ok=True)
+    (folder / 'pitches.json').write_text(json.dumps(dict(pitches=[dict(name=f'Idea {n}', idea='One story', places=[f'place {i}' for i in range(1, 4 if stuck else 9)]) for n in range(1, 7)])))
+elif 'Make two storyboards' in p:
+    folder = pathlib.Path(re.search(r'looks.py (videos/sports/\\S+/looks/\\S+?)\x60', p)[1]); places = [f'place {i}' for i in range(1, 9)]
+    for k in 'ab': (folder / k).mkdir(exist_ok=True); (folder / k / 'world.js').write_text('')
+    (folder / 'looks.json').write_text(json.dumps(dict(looks={k: dict(name=f'Story {k}', idea='One story', places=places, frames=places[:3]) for k in 'ab'})))
 elif 'Make four stills' in p or 'The bot drew the four stills' in p:
     found = re.search(r'looks.py (videos/sports/\\S+/looks/\\S+?)\x60', p); folder = pathlib.Path(found[1] if found else (here / 'folder').read_text()); (here / 'folder').write_text(str(folder))
     (here / 'locked').write_text('\\n'.join(locked(x) for x in (folder.parents[1] / 'data/stats.json', pathlib.Path('videos/sports/_house/looks.py'), pathlib.Path('hyper/stage.mjs'))))
@@ -662,6 +670,92 @@ test("four looks before a new video and a redo: pick, mix, ask for others, and n
   assert.equal(job().error, null);
   assert.match(notes(), /### Look picked for v1\n[^]*### Look picked for v3\n- \*\*Picked:\*\* D \(v3-1 d world\) with A/);
   assert.ok(existsSync(join(film, "looks/v1-2/b/still.py")));
+});
+
+test("the hyper kit asks twice: for ideas in words, and then for a storyboard", async (t) => {
+  t.mock.method(console, "error", () => {});
+  // The browser isn't here, so the house film's tool only writes the files. hyper_test.py has the real one.
+  put(join(repo, "videos/sports/_house-hyper/looks.py"), "import json, pathlib, sys\nf = pathlib.Path(sys.argv[1])\nfor k in 'ab':\n  for n in '123': (f / f'{k}-{n}-label.jpg').write_bytes(b'x')\n");
+  chooseKit(store, channel("sports"), "hyper");
+  try {
+    const { id, slug } = await record("#sports who leads the world?");
+    const job = () => store.get(id)!;
+    const looks = () => JSON.parse(job().looks!);
+    const sent = (icon: string) => calls.filter((c) => c.method === "sendMessage" && String(c.body.text).startsWith(`${icon} ${slug}`));
+    const reached = async (icon: string, count: number) => {
+      await until(() => (sent(icon).length === count && job().status === "awaiting_look") || job().status === "failed");
+      assert.equal(job().error, null);
+    };
+    put(join(repo, "videos/sports", slug, "data/leaders.csv"), "player,points,source,date\nAce Marlow,4095,League Office,2026-12-10\nMiles Okada,3165,League Office,2026-12-10\n");
+    writeFileSync(join(root, "stuck"), ""); // ideas that stay in one spot go back to the AI
+    await tap(`start:${id}`);
+    await until(() => job().status === "awaiting_transcript");
+    await tap(`transcript-ok:${id}`);
+    await reached("💡", 1);
+    assert.match(prompts().at(-1)!, /^The bot read your ideas[^]*Idea 1: it goes to 3 places, and needs 8 to 10/);
+    assert.match(sent("💡")[0]!.body.text, /A · Idea 1\nOne story\nplace 1 → place 2 → [^]*F · Idea 6/);
+    assert.equal(git("status", "--porcelain", "videos/sports/" + slug), "");
+
+    // Tick, untick, and never three.
+    for (const letter of ["A", "B", "A", "E"]) await tap(`pitch-tick:${id}:v1-1:${letter}`);
+    assert.deepEqual(looks().ticked, ["B", "E"]);
+    await tap(`pitch-tick:${id}:v1-1:C`);
+    assert.deepEqual(looks().ticked, ["B", "E"]);
+    await tap(`pitch-draw:${id}:v1-1`);
+    await reached("🎨", 1);
+    assert.match(prompts().at(-1)!, /I chose from 6 ideas:[^]*B\. \*\*Idea 2\*\*[^]*E\. \*\*Idea 5\*\*/);
+    const album = calls.findLast((c) => c.method === "sendMediaGroup")!.body.raw as string;
+    for (const frame of ["A1 ·", "A3 ·", "B1 ·", "B3 ·"]) assert.ok(album.includes(frame), frame);
+
+    // Back to the same ideas, without an AI run, and then one with words.
+    const runs = prompts().length;
+    await tap(`look-back:${id}:v1-1`);
+    assert.equal(sent("💡").length, 2);
+    assert.equal(prompts().length, runs);
+    await message({ text: "A with C's ending", reply_to_message: { message_id: sent("💡").at(-1)!.body.id, date: 0, chat } });
+    await reached("🎨", 2);
+    assert.match(prompts().at(-1)!, /<choice>\nA with C's ending\n<\/choice>/);
+    assert.equal(looks().folder, "looks/v1-2");
+
+    // New ideas, from the storyboards. The old ones don't come back.
+    await tap(`look-pick:${id}:v1-2:new`);
+    await message({ text: "funnier" });
+    await reached("💡", 3);
+    assert.match(prompts().at(-1)!, /I turned these down[^]*Idea 1 \(One story\)[^]*I said: "funnier"/);
+
+    await message({ text: "F" });
+    await reached("🎨", 3);
+    assert.match(prompts().at(-1)!, /That's one idea, so draw it in \*\*two really different arts\*\*/);
+    await tap(`look-now:${id}:v1-3:B`);
+    await until(() => prompts().at(-1)!.startsWith("Build version") || job().status === "failed");
+    assert.match(prompts().at(-1)!, /this route, which I approved:\n1\. place 1\n2\. place 2\n[^]*Nearly every line gets a new place/);
+    assert.deepEqual(routeOf(job(), repo)?.length, 8);
+    await until(() => !["building", "queued"].includes(job().status)); // the stand-in can't make a hyper film
+    if (job().status !== "failed") await command(`/cancel ${slug}`);
+    // A later change is held to the route, and a redo or a saved style isn't.
+    const later = { ...job(), current_version: 1 };
+    const request = (kind: string) => JSON.stringify({ kind, text: "x", started: false, undo: false });
+    assert.equal(routeOf({ ...later, request: request("change") }, repo)?.length, 8);
+    assert.equal(routeOf({ ...later, request: request("redo") }, repo), null);
+    assert.equal(routeOf({ ...later, style: "sports-pixel-arcade", request: request("change") }, repo), null);
+  } finally {
+    chooseKit(store, channel("sports"), "classic");
+    rmSync(join(repo, "videos/sports/_house-hyper"), { recursive: true });
+  }
+});
+
+test("ideas that stay in one spot, or can't be read, aren't sent", async () => {
+  const folder = mkdtempSync(join(root, "pitches-"));
+  const pitch = (n: number) => ({ name: `Idea ${n}`, idea: "One story", places: Array.from({ length: 8 }, (_, i) => `place ${i}`) });
+  const six = [1, 2, 3, 4, 5, 6].map(pitch);
+  const read = (pitches: unknown) => (put(join(folder, "pitches.json"), JSON.stringify({ pitches })), readPitches(folder));
+  await assert.rejects(readPitches(folder), /there is no pitches\.json/);
+  assert.deepEqual((await read(six)).map(({ letter }) => letter).join(""), "ABCDEF");
+  await assert.rejects(read(six.slice(1)), /there are 5 pitches/);
+  await assert.rejects(read([{ ...six[0], places: [...six[0]!.places.slice(1), "Place 3"] }, ...six.slice(1)]), /the same place twice/);
+  await assert.rejects(read([null, ...six.slice(1)]), /goes to 0 places/);
+  await assert.rejects(read([six[1], ...six.slice(1)]), /same name/);
+  await assert.rejects(read("x"), /needs a list/);
 });
 
 test("a film that isn't in the look that was picked isn't accepted, and a saved style skips the looks", async (t) => {

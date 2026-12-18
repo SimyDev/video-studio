@@ -18,7 +18,8 @@ The other kit, `videos/sports/_house`, is called classic. The owner chooses with
 4. `review.py stills`, look, fix. Then `review.py strip 2.0 3.5` for every movement, `cuts`, `safe`, and `kit.py`.
 
 ## What makes it look good
-- **One world, and a camera.** Think of a place and where the camera goes in it, not of slides. `world.js` here has one camera (`z`, `cx`, `roof`) for four shots. Moving from shot to shot beats cutting.
+- **One world, many places, and a camera that travels.** Think of a journey, not of slides, and not of one spot either. Nearly every line gets a new place, with its own ground, horizon, things and light. A closer view or another angle is not a new place. `world.js` here is only a demo of 19 seconds, so it stays in one city. A real film can't.
+- **Moves go into the next place.** Give every place its own function that draws into its own layers, so two places can be drawn at once during a move, and blend them in the last pass: a whip past something near, a push through an opening, a drop. `places.js` and the end of `world.js` in `videos/sports/2026-12-17_is-this-the-best-timberwolves-team-in-history` do this for 14 places. Take the way it's built, never its look.
 - **The data is in the picture.** Heights, counts and distances come from `.value`. `for (let i = 0; i < wins.value; i++)`, never a typed number.
 - **Depth:** at least three layers that move at different speeds, with `k.mist` between them, and something dark and near at the edge.
 - **One light.** Choose where it comes from. Everything has a lit edge and a side in shadow (`k.ramp`, `k.figure`).

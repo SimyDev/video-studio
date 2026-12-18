@@ -83,5 +83,29 @@ class Hyper(unittest.TestCase):
         still = folder / 'b/world.js'; right = still.read_text()
         for wrong, words in ((right.replace('k.finish', "k.text(g, '4,100 points', 300, 1300); k.finish"), 'is not from stats.json'), (right.replace('marlow_total', 'okada_total'), 'All looks show the same'), (right.replace('k.finish', "g.fillText('x', 1, 1); k.finish"), 'writes without k.text()'), ((folder / 'a/world.js').read_text(), 'a and b have')):
             still.write_text(wrong); code, said = draw(); self.assertEqual(code, 1, said); self.assertIn(words, said)
+    def test_storyboards(self):
+        shutil.copytree(HOUSE, self.film.parent / '_house-hyper', ignore=shutil.ignore_patterns('out', 'review', 'voice', '__pycache__')); folder = self.film / 'looks/v1-1'; looks = {}
+        places = [f'Place {i}' for i in range(8)]; spots = {'a': ((300, 400), (800, 900), (400, 1250)), 'b': ((800, 700), (300, 900), (800, 1250))}
+        for k, font in (('a', 'Graduate.ttf'), ('b', 'Ultra.ttf')):
+            (folder / k).mkdir(parents=True); looks[k] = dict(name=f'Story {k}', idea='One line', places=places, frames=[places[0], places[3], places[7]]); (folder / k / 'look.py').write_text(f"NAME = 'story-{k}'\nCOLORS = {{}}\nFONTS = {{'number': '{font}'}}\nCAPTION = {{}}\n")
+            (folder / k / 'world.js').write_text(f"export function draw(k, t) {{ const g = k.layer('g'), n = ['one', 'two', 'three'].indexOf(k.at(t).name), [x, y] = {json.dumps(spots[k])}[n]; g.fillStyle = '#B0B8C8'; g.beginPath(); g.arc(x, y, 300, 0, 7); g.fill(); k.text(g, n === 1 ? k.stat('marlow_total').show() : 'MARLOW', 510, y, {{ font: 'number', size: 90, color: '#000000', align: 'center' }}); k.finish([g]); }}\n")
+        moment = lambda caption, *stats: dict(caption=caption, lit=caption.split()[-1], stats=list(stats)); plan = dict(moments=[moment('Who leads?'), moment('has 4,095 points.', 'marlow_total'), moment('in the comments.')], looks=looks)
+        def draw(*a, **k): (folder / 'looks.json').write_text(json.dumps({**plan, **k})); r = subprocess.run([sys.executable, self.film.parent / '_house-hyper/looks.py', folder, *a], capture_output=True, text=True); return r.returncode, r.stdout + r.stderr
+        code, said = draw(); self.assertEqual(code, 0, said); self.assertTrue(all((folder / f).exists() for f in ('sheet.jpg', 'a-1-label.jpg', 'b-3-label.jpg', 'a-2.png')))
+        for change, words in ((dict(places=places[:5] + [places[7]]), 'has 6 places'), (dict(frames=[places[0], places[0], places[1]]), 'three different ones'), (dict(frames=[places[0], places[1], 'Elsewhere']), 'three different ones')):
+            code, said = draw(looks={**looks, 'a': {**looks['a'], **change}}); self.assertEqual(code, 1, said); self.assertIn(words, said)
+        code, said = draw(moments=plan['moments'][:2]); self.assertEqual(code, 1, said); self.assertIn('a storyboard has three', said)
+        still = folder / 'b/world.js'; right = still.read_text()
+        for wrong, words in ((right.replace('[n]; g', '[0]; g'), 'frames 1 and 2 have light and dark in the same places'), (right.replace("'MARLOW'", "'4,100 points'"), 'frame 1: "4,100" in'), (right.replace("n === 1 ? k.stat('marlow_total').show() : ", ''), 'frame 2: shows no stats')):
+            still.write_text(wrong); code, said = draw(); self.assertEqual(code, 1, said); self.assertIn(words, said)
+
+class Places(unittest.TestCase):
+    def test_places(self):
+        sys.path.insert(0, str(REPO / 'bot/python')); from check_film import travels
+        shots = [f's{i}' for i in range(15)]; said = lambda places: '\n'.join(travels(shots, places))
+        self.assertEqual(said({s: f'place {i // 1.5}' for i, s in enumerate(shots)}), '')
+        self.assertIn('15 shots are in 1 places, and need at least 9', said(dict.fromkeys(shots, 'the robot'))); self.assertIn('s0, s1 and s2 are all in "the robot"', said(dict.fromkeys(shots, 'the robot')))
+        self.assertIn('has no place for s14', said({s: s for s in shots[:14]})); self.assertIn('no such shot', said({s: s for s in [*shots, 'more']})); self.assertIn('no PLACES', said(None))
+        self.assertEqual(travels(['a', 'b', 'c'], dict(a='x', b='y', c='z')), [])
 
 if __name__ == '__main__': unittest.main()

@@ -28,12 +28,12 @@ import { parsePost, parseScript } from "./script.ts";
 import {
   compareScript, folderName, isScriptFile, isUsable, itemsOf, maxScriptBytes, noteAnswer, parseScriptFile, planKeys, readScript, saveScript, scriptDir, type ScriptFile, stateOf, unknownComponents,
 } from "./scriptfile.ts";
-import { chooseKit, chosenKit, type Kit, KITS } from "./kits.ts";
+import { chooseKit, chosenKit, type Kit, KITS, nextKit } from "./kits.ts";
 import { addAnswer, addSource, isStatsFile, statsCheckIsOn } from "./stats.ts";
 import { startMessage } from "./startup.ts";
 import { currentText, findJobs, label, queueText, statusText } from "./status.ts";
 import { addStyles } from "./stylebot.ts";
-import { currentLooks, type LookAnswer, nextFolder, ownLook, parseLookAnswer, picksLook, pickTitle, stillOf } from "./lookpick.ts";
+import { currentLooks, frameOf, type LookAnswer, nextFolder, ownLook, parseLookAnswer, picksLook, pickTitle, stillOf } from "./lookpick.ts";
 import { askedStyle, listStyles, readStyle, type Style, styleInScript } from "./styles.ts";
 import { addTalk, lineOf } from "./talk.ts";
 import { FilmError, scriptProgress, statsDone, STATUS_AFTER_STEPS, type Step } from "./steps.ts";
@@ -226,7 +226,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     "To reuse the look of an earlier video, save it with /savestyle <name>. Then name it in a caption, like: Bears playoff odds, style: pixel-arcade, in navy and orange",
     "Then choose who builds it with a button, or put #claude or #astra in the caption. Also #model-<name> and #effort-<low|medium|high|xhigh|max>.",
     "To use a recording exactly as you send it, without clean-up and enhancement, tap Skip clean-up, or put #raw in the caption. Upload new audio, while you check a transcript, uses the new one as it is too, unless you tap Clean it up.",
-    "Every new sports video, and every redo, starts with four looks to pick from: tap a letter, or write what you want, like: A with C's lettering, B but darker, 4 new ones. A saved style skips that.",
+    "Every new sports video, and every redo, starts with six ideas in words, each with the places the film would go to. Tick two, and I draw a storyboard of three frames for each. Pick one, and I build it. You can also write what you want, like: A with C's ending, B but darker, new ideas. With the classic kit it's four stills instead. A saved style skips all of it.",
     "With #compare, both build the same recording, one after the other, and you get two previews. Changes always go to the one that made the video.",
     "",
     "Or just write what you want, like: what was that video about restaurants? Send me yesterday's video. Do the DoorDash one over with more color.",
@@ -467,7 +467,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     const confirmed = store.confirmTranscript(id);
     if (confirmed) enqueued(id);
     await setButtons(ctx, undefined);
-    if (!plan?.stale) await ctx.answerCallbackQuery({ text: confirmed ? (picksLook(store.get(id)!, config.repoDir) ? "Making four looks next" : "Building it next") : "Already confirmed" });
+    if (!plan?.stale) await ctx.answerCallbackQuery({ text: confirmed ? (picksLook(store.get(id)!, config.repoDir) ? "Making looks to pick from next" : "Building it next") : "Already confirmed" });
     if (confirmed && job?.take_path && !cleanupIsDefault()) {
       await ctx.reply("Should every recording be cleaned up like this from now on? You'd still see every cut, and could still use your original each time.", {
         reply_markup: new InlineKeyboard().text("Yes, always", "cleanup:on").text("Keep comparing", "cleanup:ask"),
@@ -973,9 +973,125 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     await ctx.reply(`Got it. Corrected: "${item.text.slice(0, 200)}" → ${text.slice(0, 500)}\n\n${left > 0 ? `${left} more to confirm.` : `That's all of them, so ${job.slug} goes on.`}`);
   }
 
+  /** The ideas in words, with a button for each. Two of them get drawn. */
+  async function sendPitches(job: Job): Promise<void> {
+    const state = currentLooks(job)!;
+    const heading = `${job.slug}${state.version > 1 ? ` v${state.version}` : ""}`;
+    const ideas = state.pitches!.map(({ letter, name, idea, places }) => `${letter} · ${name}\n${idea}\n${places.join(" → ")}`);
+    const text = `💡 ${heading}: which ideas should I draw?\n\n${ideas.join("\n\n")}\n\nTick two and tap Draw, or reply, like: "B and E", "A with C's ending", "new ones, funnier".`;
+    const sent = await bot.api.sendMessage(chatId, text.slice(0, MAX_EDIT), { reply_markup: pitchButtons(job.id, state) });
+    store.addMessage(job.id, sent.message_id);
+  }
+
+  function pitchButtons(id: number, { folder, pitches, ticked = [] }: LooksState): InlineKeyboard {
+    const set = `${id}:${folder.slice(6)}`;
+    const buttons = new InlineKeyboard();
+    pitches!.forEach(({ letter }, i) => (i === 3 ? buttons.row() : buttons).text(`${ticked.includes(letter) ? "✅ " : ""}${letter}`, `pitch-tick:${set}:${letter}`));
+    buttons.row();
+    if (ticked.length > 0) buttons.text(`Draw ${ticked.join(" and ")}${ticked.length === 1 ? " in two styles" : ""}`, `pitch-draw:${set}`);
+    return buttons.text("New ideas", `pitch-new:${set}`);
+  }
+
+  /** The ideas that a button belongs to, if they're still waiting for a choice. */
+  function openPitches(id: number, set: string) {
+    const open = openLooks(id, set);
+    return open && open.state.pitches?.length && !open.state.chosen ? open : null;
+  }
+
+  bot.callbackQuery(/^pitch-tick:(\d+):(v\d+-\d+):([A-F])$/, async (ctx) => {
+    const [, id, set, letter] = ctx.match as unknown as [string, string, string, string];
+    const open = openPitches(Number(id), set);
+    if (!open) {
+      await setButtons(ctx, undefined);
+      await ctx.answerCallbackQuery({ text: "You already answered these" });
+      return;
+    }
+    const { ticked = [] } = open.state;
+    const now = ticked.includes(letter) ? ticked.filter((one) => one !== letter) : [...ticked, letter];
+    if (now.length > 2) {
+      await ctx.answerCallbackQuery({ text: "I draw two at a time. Tap one of them again to untick it" });
+      return;
+    }
+    const state = { ...open.state, ticked: now };
+    store.setLooks(open.job.id, state);
+    await setButtons(ctx, pitchButtons(open.job.id, state));
+    await ctx.answerCallbackQuery();
+  });
+
+  bot.callbackQuery(/^pitch-(draw|new):(\d+):(v\d+-\d+)$/, async (ctx) => {
+    const [, what, id, set] = ctx.match as unknown as [string, string, string, string];
+    const open = openPitches(Number(id), set);
+    const letters = what === "draw" ? (open?.state.ticked ?? []) : [];
+    if (open && what === "draw" && letters.length === 0) {
+      await ctx.answerCallbackQuery({ text: "Tick one or two first" });
+      return;
+    }
+    await setButtons(ctx, undefined);
+    if (open) await settlePitches(ctx, open.job, letters, "");
+    await ctx.answerCallbackQuery(open ? undefined : { text: "You already answered these" });
+  });
+
+  /** Goes on with the ideas the owner chose, or with other ones if there are no letters. */
+  async function settlePitches(ctx: Context, job: Job, letters: string[], said: string): Promise<void> {
+    const { ticked: _, choosing: __, ...state } = currentLooks(job)!;
+    const text = said.trim();
+    const next: LooksState = letters.length > 0 ? { ...state, chosen: { letters, text } } : newPitches(job, state, text);
+    if (!store.transition(job.id, ["awaiting_look"], "queued")) {
+      await ctx.reply(`${job.slug} isn't waiting for a choice any more.`);
+      return;
+    }
+    store.setLooks(job.id, next);
+    if (store.get(job.id)!.expects) store.expectNothing();
+    enqueued(job.id);
+    const names = letters.map((letter) => `${letter} (${state.pitches!.find((pitch) => pitch.letter === letter)!.name})`).join(" and ");
+    await ctx.reply(
+      letters.length > 0
+        ? `Got it: ${names}.${text ? " I'm passing on what you wrote, word for word." : ""} I'm drawing two storyboards of three frames each now. The video isn't built before you pick one.`
+        : `OK, new ideas for ${job.slug}${text ? ", with what you said" : ""}. I'll send them when they're ready.`,
+    );
+  }
+
+  /** Starts the ideas over, and remembers the ones that were turned down. */
+  const newPitches = (job: Job, { chosen: _, ...state }: LooksState, text: string): LooksState =>
+    ({ ...state, folder: nextFolder(config.repoDir, job), looks: [], pitches: [], pitchesBefore: [...(state.pitchesBefore ?? []), { pitches: state.pitches!, text }] });
+
+  bot.callbackQuery(/^look-back:(\d+):(v\d+-\d+)$/, async (ctx) => {
+    const open = openLooks(Number(ctx.match[1]), ctx.match[2]);
+    await setButtons(ctx, undefined);
+    if (!open?.state.pitches?.length || open.state.looks.length === 0) {
+      await ctx.answerCallbackQuery({ text: "You already answered these" });
+      return;
+    }
+    const { chosen: _, choosing: __, ...state } = open.state;
+    store.setLooks(open.job.id, { ...state, folder: nextFolder(config.repoDir, open.job), looks: [], before: [...state.before, { folder: state.folder, looks: state.looks, text: "" }] });
+    if (open.job.expects) store.expectNothing();
+    await sendPitches(store.get(open.job.id)!);
+    await ctx.answerCallbackQuery();
+  });
+
+  /** The two storyboards: three frames each, in one album, so they can be swiped through. */
+  async function sendBoards(job: Job, state: LooksState): Promise<void> {
+    const heading = `${job.slug}${state.version > 1 ? ` v${state.version}` : ""}`;
+    try {
+      const album = await bot.api.sendMediaGroup(chatId, state.looks.flatMap(({ letter, name, idea, frames }) =>
+        frames!.map((place, i) => InputMediaBuilder.photo(new InputFile(frameOf(config.repoDir, job, state, letter, i + 1)), { caption: `${letter}${i + 1} · ${name}\n${i === 0 ? `${idea}\n` : ""}${place}`.slice(0, MAX_CAPTION) }))));
+      for (const { message_id } of album) store.addMessage(job.id, message_id);
+    } catch (error) {
+      logError(config, error);
+      await bot.api.sendMessage(chatId, `I couldn't send the pictures of ${heading}: ${describe(config, error).slice(0, 300)}\n\n/go ${job.slug} sends them again.`);
+    }
+    const set = `${job.id}:${state.folder.slice(6)}`;
+    const text = `🎨 ${heading}: which storyboard?\n\n${state.looks.map(({ letter, name, idea, places }) => `${letter} · ${name}\n${idea}\n${places!.join(" → ")}`).join("\n\n")}\n\nThe frames show the art. The film goes to all of these places. Tap one, or reply with what you want, like: "A with B's colours", "B, but start in the rain". I build nothing before you pick.`;
+    const buttons = state.looks.reduce((keyboard, { letter }) => keyboard.text(letter, `look-pick:${set}:${letter}`), new InlineKeyboard());
+    const sent = await bot.api.sendMessage(chatId, text.slice(0, MAX_EDIT), { reply_markup: buttons.row().text("Back to the ideas", `look-back:${set}`).text("New ideas", `look-pick:${set}:new`) });
+    store.addMessage(job.id, sent.message_id);
+  }
+
   /** The four stills as one album, and under it what they are, with a button for each. */
   async function sendLooks(job: Job): Promise<void> {
     const state = currentLooks(job);
+    if (state?.pitches?.length && !state.chosen) return sendPitches(job);
+    if (state?.looks[0]?.frames) return sendBoards(job, state);
     if (!state || state.looks.length === 0) throw new Error(`${job.slug} has no looks to pick from`);
     const heading = `${job.slug}${state.version > 1 ? ` v${state.version}` : ""}`;
     try {
@@ -1013,8 +1129,8 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     const sent = await ctx.reply(
       look
         ? `${look.letter} · ${look.name}\n\nWhat do you like about it, or what should be different? For example: "the calm colours, but with C's lettering". I keep that with the video. Or build it as it is.`
-        : "What should the new ones be like, or what didn't you like about these? Or I just make four others.",
-      { reply_markup: new InlineKeyboard().text(look ? `Build ${look.letter} as it is` : "Just make 4 new ones", `look-now:${id}:${set}:${choosing}`).text("Back", "never-mind") },
+        : `What should the new ones be like, or what didn't you like about these? Or I just ${open.state.pitches ? "think of other ideas" : "make four others"}.`,
+      { reply_markup: new InlineKeyboard().text(look ? `Build ${look.letter} as it is` : open.state.pitches ? "Just new ideas" : "Just make 4 new ones", `look-now:${id}:${set}:${choosing}`).text("Back", "never-mind") },
     );
     store.addMessage(open.job.id, sent.message_id);
     await ctx.answerCallbackQuery();
@@ -1032,8 +1148,9 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
   async function settleLook(ctx: Context, job: Job, { letters, fresh }: LookAnswer, said: string): Promise<void> {
     const { choosing: _, ...state } = currentLooks(job)!;
     const text = said.trim();
+    const before = [...state.before, { folder: state.folder, looks: state.looks, text }];
     const next: LooksState = fresh
-      ? { ...state, folder: nextFolder(config.repoDir, job), looks: [], before: [...state.before, { folder: state.folder, looks: state.looks, text }] }
+      ? state.pitches ? newPitches(job, { ...state, before }, "") : { ...state, folder: nextFolder(config.repoDir, job), looks: [], before }
       : { ...state, pick: { letters, text } };
     if (!store.transition(job.id, ["awaiting_look"], "queued")) {
       await ctx.reply(`${job.slug} isn't waiting for a look any more.`);
@@ -1044,7 +1161,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     enqueued(job.id);
     await ctx.reply(
       fresh
-        ? `OK, four other looks for ${job.slug}${text ? ", with what you said" : ""}. I'll send them when they're ready.`
+        ? `OK, ${state.pitches ? "new ideas" : "four other looks"} for ${job.slug}${text ? ", with what you said" : ""}. I'll send them when they're ready.`
         : `Got it: ${pickTitle(next)}.${text ? ` I'm passing on what you wrote, word for word, and keep it in the video's notes.` : ""} I'm building the full video to match it now.`,
     );
   }
@@ -1065,6 +1182,12 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       await ctx.reply(`OK, ${job.slug} gets the saved style ${asked.style.name} instead.`);
       return;
     }
+    if (state.pitches?.length && !state.chosen) {
+      const answer = parseLookAnswer(text, state.pitches.map(({ letter }) => letter));
+      if (answer) return settlePitches(ctx, job, answer.letters, text);
+      await ctx.reply(`Which ideas is that about? Name their letters, like: "B and E", or say "new ones". The ideas for ${job.slug} are:\n${state.pitches.map(({ letter, name }) => `${letter} · ${name}`).join("\n")}`);
+      return;
+    }
     const { choosing } = job.expects === "look" ? state : {};
     const answer = parseLookAnswer(text, state.looks.map(({ letter }) => letter));
     if (answer?.fresh) return settleLook(ctx, job, answer, text);
@@ -1072,7 +1195,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     // After a tap on A, "with C's lettering" is about A, and "no, B" isn't.
     if (choosing && !answer?.leads) return settleLook(ctx, job, { letters: [...new Set([choosing, ...(answer?.letters ?? [])])], fresh: false, leads: true }, text);
     if (answer) return settleLook(ctx, job, answer, text);
-    await ctx.reply(`Which look is that about? Start with its letter, like: "A, ${text.slice(0, 80)}". Or say "4 new ones". The four for ${job.slug} are:\n${state.looks.map(({ letter, name }) => `${letter} · ${name}`).join("\n")}`);
+    await ctx.reply(`Which look is that about? Start with its letter, like: "A, ${text.slice(0, 80)}". Or say "${state.pitches ? "new ideas" : "4 new ones"}". The ${state.pitches ? "storyboards" : "four"} for ${job.slug} are:\n${state.looks.map(({ letter, name }) => `${letter} · ${name}`).join("\n")}`);
   }
 
   bot.callbackQuery(/^(change|redo):(\d+)$/, async (ctx) => {
@@ -1408,7 +1531,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
     const job = (repliedTo && store.byMessage(repliedTo.message_id)) ?? expecting ?? (checking.length === 1 ? checking[0] : undefined);
     if (!job) {
       // "A with C's lettering" can only be about the stills.
-      const picking = checking.length === 0 && parseLookAnswer(text, ["A", "B", "C", "D"]) ? store.withStatus("awaiting_look") : [];
+      const picking = checking.length === 0 && parseLookAnswer(text, ["A", "B", "C", "D", "E", "F"]) ? store.withStatus("awaiting_look") : [];
       if (picking.length === 1) return answerLook(ctx, picking[0]!, text);
       if (picking.length > 1) return ctx.reply(`Which video is that about? Reply to its pictures:\n${picking.map(({ slug }) => slug).join("\n")}`);
       if (checking.length > 1 && (parseCut(text) || tellsOfRepeat(text))) return ctx.reply(`Which video is that about? Reply to its transcript:\n${checking.map(({ slug }) => slug).join("\n")}`);
@@ -1475,7 +1598,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
       const { look, unknown } = job.kind === "video" && !from.style ? askedLook(text) : { look: null, unknown: null };
       const about = look ? ` In the ${look} look.` : unknown ? ` I don't know a look called "${unknown}", so it's passed on just as you wrote it. The looks are ${LOOKS.join(", ")}.` : "";
       const inStyle = asked.style && kind === "redo" ? ` I'll start it over in the saved style ${asked.style.name}.` : "";
-      const looksFirst = picksLook(store.get(job.id)!, config.repoDir) ? " First I'll make four looks for you to pick from." : "";
+      const looksFirst = picksLook(store.get(job.id)!, config.repoDir) ? nextKit(store, config.repoDir, store.get(job.id)!) === "hyper" ? " First I'll send you a few ideas to pick from." : " First I'll make four looks for you to pick from." : "";
       await ctx.reply(`Got it. That's for v${job.current_version + 1} of ${job.slug}.${about}${inStyle}${looksFirst}${making}`);
       return;
     }
@@ -1510,7 +1633,7 @@ export function createBot(config: Config, store: JobStore, steps: Step[], nameSc
         : job.status === "abandoned"
         ? `${job.slug} was quiet for a week, so its recording is deleted. Send the recording again to start over.`
         : job.status === "awaiting_look"
-        ? `${job.slug} is waiting for you to pick a look, so I haven't passed this on. /go ${job.slug} shows the four again.`
+        ? `${job.slug} is waiting for you to pick a look, so I haven't passed this on. /go ${job.slug} shows them again.`
         : job.status === "failed"
         ? `${job.slug} failed before it was finished, so I haven't passed this on. Tap Retry first, or /cancel it and send this again.`
         : `${job.slug} is being worked on, so I haven't passed this on. Send it again when that's done, or /cancel it first.`;

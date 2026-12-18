@@ -1,6 +1,6 @@
 import { type Channel, channelOf, filmPath } from "./channels.ts";
 import { type Job, type LooksState, type Request, type ScriptState, takeOf } from "./jobs.ts";
-import { pickTitle } from "./lookpick.ts";
+import { PITCHES, PLACES, pickTitle } from "./lookpick.ts";
 import { LOOKS } from "./looks.ts";
 import { type Style, STYLES } from "./styles.ts";
 
@@ -117,10 +117,11 @@ const isHyper = (house: string) => house.endsWith("-hyper");
 /** The sports channel's two kits. The classic one is what AGENTS.md and the rest of the prompt describe. */
 const kitRules = (house: string) => (isHyper(house) ? `
 
-**The kit is \`hyper\`, and its house film is \`${house}\`.** Where AGENTS.md describes \`_house\`, \`Canvas\`, \`draw.py\`, \`texture.py\`, \`charts.py\` or \`still.py\`, this is the one that counts instead. Read its \`README.md\` first, then \`world.js\` and the top of \`kit.js\`. The film is drawn in \`world.js\`, in JavaScript and GLSL, as one world that the camera moves through. \`film.py\` has the words, the shots, the sounds and \`CUES\`: every moment the picture moves on, hung on a word.` : "");
+**The kit is \`hyper\`, and its house film is \`${house}\`.** Where AGENTS.md describes \`_house\`, \`Canvas\`, \`draw.py\`, \`texture.py\`, \`charts.py\` or \`still.py\`, this is the one that counts instead. Read its \`README.md\` first, then \`world.js\` and the top of \`kit.js\`. The film is drawn in \`world.js\`, in JavaScript and GLSL, as one world with many places in it, that the camera travels between. \`film.py\` has the words, the shots, the sounds and \`CUES\`: every moment the picture moves on, hung on a word.` : "");
 
 /** For a film in the look I picked from four stills. */
-function pickedRules({ job, picked, house }: FilmTask): string {
+function pickedRules(task: FilmTask): string {
+  const { job, picked, house } = task;
   const hyper = isHyper(house);
   const { folder, looks, pick } = picked!;
   const path = `${filmPath(job)}/${folder}`;
@@ -128,6 +129,7 @@ function pickedRules({ job, picked, house }: FilmTask): string {
   const about = (letter: string) => looks.find((look) => look.letter === letter)!;
   const at = (letter: string) => `\`${path}/${letter.toLowerCase()}\``;
   const changed = others.length > 0 || pick!.text !== "";
+  if (about(first!).places) return boardRules(task, first!, others);
   return `I picked its look from four stills: **${pickTitle(picked!)}**. The idea of ${first}: ${about(first!).idea}${pick!.text ? `
 
 What I said with it:
@@ -140,6 +142,40 @@ ${changed ? `- My words may change the still. If they do, make the changed still
 - The shot where the still's moment is said has to look like the still. Put your frame (\`review.py frame <seconds>\`) next to it, and fix what's weaker.
 - Carry the idea through the whole film, and let it develop: every shot is another place, view or stage of the same world, with a layout of its own. Don't repeat the still's layout in every shot, and don't fall back on cards, panels and plain charts where the still had a picture.
 - The bot writes my choice and my reasons into \`notes.md\`.`;
+}
+
+/** The film that had the most places in it, and that I liked best. For how it's built, never for what it looks like. */
+const REFERENCE = "videos/sports/2026-12-17_is-this-the-best-timberwolves-team-in-history";
+
+/** For a film whose story and art I picked from storyboards. The frames decide how it's drawn, and the route where it goes. */
+function boardRules({ job, picked }: FilmTask, first: string, others: string[]): string {
+  const { folder, looks, pick } = picked!;
+  const path = `${filmPath(job)}/${folder}`;
+  const letter = first.toLowerCase();
+  const look = looks.find((one) => one.letter === first)!;
+  const mixed = looks.filter((one) => others.includes(one.letter));
+  return `I picked its story and its art from storyboards: **${pickTitle(picked!)}**. The idea of ${first}: ${look.idea}${pick!.text ? `
+
+What I said with it:
+<pick>
+${pick!.text}
+</pick>` : ""}
+
+The three frames are \`${path}/${letter}-1.png\`, \`${letter}-2.png\` and \`${letter}-3.png\`. Open all three first. Their code is in \`${path}/${letter}\`: \`look.py\` has the colours and fonts, \`world.js\` draws them, and \`${path}/looks.json\` says which moments they show.${mixed.length > 0 ? ` I'm mixing it: take from ${mixed.map((one) => `${one.letter} (\`${path}/${one.letter.toLowerCase()}\`)`).join(" and ")} only what I named.` : ""}
+
+**The frames decide how it's drawn, not where it stays.** The film matches them in colours, lettering, texture, light and finish. Where it goes is this route, which I approved:
+${look.places!.map((place, i) => `${i + 1}. ${place}`).join("\n")}
+
+- **Nearly every line gets a new place.** My earlier videos were boring because they stayed in one spot: one jacket, one stadium, one robot from closer and further away. A place is somewhere else, with its own ground, horizon, things and light. A closer view, another angle, or the same set with other words on it is **not** a new place.
+- Go through the whole route. With more lines than places, add places of the same journey rather than staying. If a place can't work for a line, put another one there and tell me. The first place may come back at the very end, and no other one comes back without a reason in the story.
+- Write \`PLACES\` in \`film.py\`: a plain dict with the place of every shot, like \`PLACES = {'hook': 'the docks in the rain', 'record': 'the tunnel'}\`. No place for more than two shots in a row. \`.venv/bin/python bot/python/check_film.py ${filmPath(job)} --sponsor ${job.sponsor ?? "none"} --places\` counts them, and the bot runs it too. It only reads the names, so it trusts you: never give one place two names.
+- Give each place its own drawing function, and its own layout: where the number is, what's near and what's far, how high the horizon is, how light it is. The things in the place are the data, as in the frames.
+- The camera travels: at least three layers at different speeds, something dark and near at the edge, and moves that go **into the next place**, like a whip past something near, a push through an opening, or a drop. \`${REFERENCE}/\` does this well: read \`places.js\` and the end of \`world.js\` for how a film of 14 places is built and how two places are drawn during a move. Take that way of building only. Nothing of its look, wolves, moon or words may come back.
+- The motion-art-direction skill keeps the film in one hand: the same easing, lettering, light and moves. That's never a reason for fewer places.
+- The shots of the three moments have to look like the frames. Put yours (\`review.py frame <seconds>\`) next to them, and fix what's weaker.
+- **Before you finish, look at \`review.py stills\` with the words covered.** Any two neighbours that a stranger would call the same place: redraw one, and look again. Don't fall back on cards, panels and plain charts either.
+- In your closing message, say how many places there are, and what you changed in the route.
+- The bot writes my choice, the route and my reasons into \`notes.md\`.`;
 }
 
 const givenLook = (task: FilmTask) =>
@@ -207,7 +243,7 @@ const undone = (request: Request | null) =>
 /** Asks for the next version, with everything else left alone. */
 export function changePrompt(task: FilmTask): string {
   const { job, version, request, look, house, unchecked } = task;
-  const ownLook = channelOf(job).pick_look && !task.style ? `\n\nThe film keeps the look it has: ${'`look.py`'} and its own drawings. If \`notes.md\` says which still I picked, that's still what it has to match.` : "";
+  const ownLook = channelOf(job).pick_look && !task.style ? `\n\nThe film keeps the look it has: ${'`look.py`'} and its own drawings. If \`notes.md\` says which still or storyboard I picked, that's still what it has to match. If \`film.py\` has \`PLACES\`, the film keeps travelling like that: keep the dict right, and never bring shots back to one spot.` : "";
   const keepStyle = task.style ? `\n\nThis film is in my saved style \`${task.style.name}\`. Keep to \`${STYLES}/${task.style.name}/STYLE.md\`, except where I ask for something else here. That folder is read-only.` : "";
   const newLook = channelOf(job).style
     ? `\n\n${channelRules(job, unchecked)}${kitRules(task.house)}${ownLook}`
@@ -350,6 +386,8 @@ export interface LooksTask extends Task {
   plan?: string;
   /** Sets that I turned down. */
   before: LooksState["before"];
+  /** The ideas, and what I chose from them, if this is a storyboard. */
+  state: LooksState;
   byCodex: boolean;
   unchecked: boolean;
 }
@@ -394,8 +432,104 @@ ${ALONE} ${byCodex ? `You're in \`${film}\`, and can read the rest of the repo, 
 }
 
 /** The tool still found something in stills that the AI said were finished. */
-export const looksProblemPrompt = (problem: string): string =>
-  `The bot drew the four stills, and the tool says this:\n\n${problem}\n\nFix that, without making the pictures weaker, and look at every still you changed. Never get around the check.`;
+export const looksProblemPrompt = (problem: string, boards = false): string =>
+  `The bot drew the ${boards ? "storyboards" : "four stills"}, and the tool says this:\n\n${problem}\n\nFix that, without making the pictures weaker, and look at every ${boards ? "frame" : "still"} you changed. Never get around the check.`;
+
+/** What every run for the looks starts with. */
+const aboutLooks = ({ job, transcript, plan, house, unchecked }: LooksTask) => `${words(job, transcript, plan)}
+
+${unchecked ? channelRules(job).replace(", checked against their sources", ". I switched the stats check off, so nobody checked them") : channelRules(job)}${kitRules(house)}`;
+
+const redoOf = ({ job, request }: LooksTask, none: string) => (request?.kind === "redo" ? ` I've seen version ${job.current_version} and want it made all over again:
+<feedback>
+${request.text || "(I didn't say why.)"}
+</feedback>
+Read \`${filmPath(job)}/notes.md\` first. It says what each version looked like and what I didn't like. ${none}` : "");
+
+const LOOKS_RUN = `${ALONE} Only these commands are allowed: \`.venv/bin/python …\` from the repo root, and read-only ones like \`ls\`, \`cat\`, \`head\`, \`grep\` and \`find\`. No redirects, environment variables or loops. Change files only with the Edit and Write tools. ${REFUSED} Don't commit anything: the bot does that, and sends me the result. Reply with one short sentence when you're done.`;
+
+/** Asks for ideas in words, before anything is drawn. Quick to make, and quick to read on a phone. */
+export function pitchesPrompt(task: LooksTask): string {
+  const { job, folder, before, state } = task;
+  const path = `${filmPath(job)}/${folder}`;
+  const drawn = before.flatMap(({ looks }) => looks.map(({ name, idea }) => `${name} (${idea})`));
+  return `Think of ${PITCHES} ideas for the video \`${job.slug}\`, in words only, so I can choose which ones get drawn. Draw nothing and build nothing.${redoOf(task, "None of the ideas may be like one of those.")}
+
+${aboutLooks(task)}
+
+**What an idea is.** A journey: a world that belongs to this subject, and ${PLACES.min} to ${PLACES.max} really different places that the film travels through, in the order of my words. My best video was one night with a wolf pack under a basketball moon. It went over a ridge, a lake, a clearing, a canyon, a cave, snow from above, a deep forest, a mountain and a dawn, and each place showed its number in a way of its own. The ones after it were boring: a whole video on one jacket, in one stadium, or on one robot. A good picture isn't enough. It has to have somewhere to go.
+- First find the worlds: the subject's cities, landscapes, weather, work, streets, history, words and jokes, and what a fan knows about it. Throw out every world that's really one object or one room, and every one that would fit another team or player as well.
+- **Every place is somewhere else**, with its own ground, horizon, things and light. A closer view, another angle, another part of the same object, or the same room with other words is not another place. Read each route back and ask: would a stranger who sees these as ${PLACES.min} pictures without words call them ${PLACES.min} different places? If not, change it.
+- The places follow what I say: the first is where I open, the last is where I close, and each one can show the number said there as something in it. Go up, down, inside, outside, near and far. Change the light and the weather on the way.
+- One thing ties them together, like a character, a vehicle, a thread or the weather, so it's one film and not a slideshow.
+- The ${PITCHES} are really different **worlds and stories**. Not all at night, and not all landscapes.
+- Only what can be drawn really well out of paths, light and fog. No logos, no real photos and no likenesses: a player is a silhouette or initials.
+
+Write \`${path}/pitches.json\`, and nothing else:
+{"pitches": [{"name": "Storm chaser", "idea": "One line.", "places": ["Seattle docks in the rain", "…"]}, …]}
+- \`name\`: 2 to 28 characters.
+- \`idea\`: one line for me in plain words, at most 160 characters: the story, and what ties the places together.
+- \`places\`: ${PLACES.min} to ${PLACES.max}, in order, each at most 40 characters. Say what I'd see, not what it means.
+- No stats in it. This is only about where the film goes.
+${before.length + (state.pitchesBefore ?? []).length > 0 ? `
+I turned these down, so none of them may come back, also not under another name:
+${[...(state.pitchesBefore ?? []).map(({ pitches, text }) => `- ${pitches.map(({ name, idea }) => `${name} (${idea})`).join("; ")}. ${text ? `I said: "${text}"` : "I didn't say why."}`), ...(drawn.length > 0 ? [`- Drawn, and not chosen: ${drawn.join("; ")}. ${before.map(({ text }) => text).filter(Boolean).map((text) => `I said: "${text}"`).join(" ")}`.trimEnd()] : [])].join("\n")}
+` : ""}
+This should be quick: read what you need to know the subject, think hard about the places, and write the file. ${LOOKS_RUN}`;
+}
+
+export const pitchesProblemPrompt = (problem: string): string => `The bot read your ideas, and this is wrong with them:\n\n${problem}\n\nFix that in \`pitches.json\`. A place that's missing has to be a real one, not another view of one that's there.`;
+
+/** Asks for two storyboards of three frames, for the ideas I chose. */
+export function boardsPrompt(task: LooksTask): string {
+  const { job, house, folder, before, state } = task;
+  const film = filmPath(job);
+  const path = `${film}/${folder}`;
+  const { letters, text } = state.chosen!;
+  const tell = (letter: string) => {
+    const { name, idea, places } = state.pitches!.find((pitch) => pitch.letter === letter)!;
+    return `${letter}. **${name}**: ${idea}\n   Places: ${places.join(" → ")}`;
+  };
+  const rest = state.pitches!.filter(({ letter }) => !letters.includes(letter));
+  const shown = before.filter(({ looks }) => looks.length > 0);
+  return `Make two storyboards for the video \`${job.slug}\`, of three frames each, so I can pick the art before the film is made. Don't build the film.${redoOf(task, "The storyboards may not look like one of those.")}
+
+${aboutLooks(task)}
+
+**I chose from ${state.pitches!.length} ideas:**
+${letters.map(tell).join("\n")}${text ? `
+
+What I said with it:
+<choice>
+${text}
+</choice>
+If I name parts of other ideas, these are the rest:
+${rest.map(({ letter, name, places }) => `${letter}. ${name}: ${places.join(" → ")}`).join("\n")}` : ""}
+
+${letters.length === 1 ? "That's one idea, so draw it in **two really different arts**: storyboard a and b have the same story, and another way of drawing, light, palette and lettering." : "Storyboard a is the first one, b the second."} My words decide where they say something else: a mix like "A with C's ending" is one story, so draw that in two arts.
+
+**What they're for.** My best video had a new, rich place for nearly every line. The ones after it took one good picture and stayed in it. So the three frames have to show that the film **goes somewhere**: three different places of the route, that a stranger would never take for the same spot.
+- Frame 1 is the opening, from the first words, and the thumbnail: the team's or player's name big and the topic in a few words. Frame 2 is a moment with a number in the middle. Frame 3 is a moment much later, in the place that's furthest from the other two in shape, height and light.
+- Both storyboards show **the same three moments with the same stats**, so I can compare them fairly.
+- In each frame, **the data is a part of the picture**: 20 wins are 20 of something you can count, a margin is a distance you can see. Not a chart on a background.
+- Within a storyboard, the colours, lettering, texture and way of drawing are the same. The place, layout, horizon and light are not. Between a and b, everything differs.
+- They're finished pictures, not sketches: light from one side, at least three layers of depth, something dark and near at the edge, texture, and one thing the eye goes to first. A plain shape with a label isn't an illustration. Spend the time on drawing things really well.
+- Colours that belong to the subject or the idea. No logos, no real photos, no likenesses of real people. A silhouette is fine.
+- Read the part about looks in "The ${job.channel} channel" in AGENTS.md, and \`.claude/skills/motion-art-direction/SKILL.md\`, for art direction only.
+
+**How.** Work only in \`${path}/\`. The top of \`${house}/looks.py\` says which files a storyboard needs. Each one is a world of its own in \`world.js\`, with a function for every place: painted layers with fog between them, light that falls on things, a sky or a surface in GLSL, and \`k.finish\` for glow, grain and print. The chosen one becomes the start of the film. \`README.md\` and \`world.js\` in \`${house}\` show how, and \`${REFERENCE}/places.js\` shows places with depth. Take nothing of that film's look. \`fonts/README.md\` has the typefaces. Draw them with
+\`.venv/bin/python ${house}/looks.py ${path}\`
+and one of them, while you work on it, with its letter behind that.
+- Numbers only come from \`k.stat('…')\`, like in a film. How many of something you draw comes from its \`.value\` too.
+- The tool adds the caption and the source line, and checks the stats, the safe area and overlaps. It has to pass.
+- **Open every frame as an image and judge it** the way a picky art director would, then make it better, at least twice for each one. Would it stop you? Then look at \`sheet.jpg\` with the words covered: are those three places, or one place three times? Redraw what fails.
+- \`places\` in \`looks.json\` is the route of the whole film, ${PLACES.min} to ${PLACES.max} places: the one I chose, with my words worked into it. The film will be held to it. \`frames\` are the three you drew, as they're called in \`places\`.
+${shown.length > 0 ? `
+I turned these drawings down, so don't draw like that again:
+${shown.map((set) => `- ${set.looks.map(({ name, idea }) => `${name} (${idea})`).join("; ")}. ${set.text ? `I said: "${set.text}"` : "I didn't say why."}`).join("\n")}
+` : ""}
+${LOOKS_RUN}`;
+}
 
 export interface StatsTask extends Task {
   channel: Channel;

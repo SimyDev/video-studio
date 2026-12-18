@@ -86,10 +86,10 @@ Sports explained with data, for a separate account. Its settings are in `channel
 
 **Two kits: `hyper` and `classic`**
 - The owner chooses with `/kit` in the bot, for new videos and redos. Your prompt names the house film. Without the bot, `"kit"` in `channels/sports.json` is the one to use.
-- **hyper** (`videos/sports/_house-hyper`): films drawn in a browser by `world.js`, as one world with light, texture and a moving camera. Its `README.md` has every call. Where this file names `_house`, `Canvas`, `draw.py`, `texture.py`, `charts.py` or `still.py`, hyper has its own: `k.text`, `k.layer`, `k.canvas`, `k.pass`, `k.finish`, and `world.js` in a look's folder too.
+- **hyper** (`videos/sports/_house-hyper`): films drawn in a browser by `world.js`, as one world of many places, with light, texture and a camera that travels between them. Its `README.md` has every call. Where this file names `_house`, `Canvas`, `draw.py`, `texture.py`, `charts.py` or `still.py`, hyper has its own: `k.text`, `k.layer`, `k.canvas`, `k.pass`, `k.finish`, and `world.js` in a look's folder too.
 - **classic** (`videos/sports/_house`): films drawn by Python, as the rest of this part describes.
 - Codex can't start a browser in its sandbox, so its videos and both videos of a `#compare` are classic.
-- **Every time the hyper kit is used, use the `motion-art-direction` skill too** (`.claude/skills/motion-art-direction/SKILL.md`): for the four looks, a new film, a redo and a change. Before the first frame of a new film or redo, set its motion direction with it (easing, timing scale, transitions, what moves first and what stays still) and write that in `notes.md`. A change keeps that direction: read it back in `notes.md` and work within it. Look at the review sheets with the skill's eyes too. The rules in this file still win where they differ.
+- **Every time the hyper kit is used, use the `motion-art-direction` skill too** (`.claude/skills/motion-art-direction/SKILL.md`): for the storyboards, a new film, a redo and a change. Before the first frame of a new film or redo, set its motion direction with it (easing, timing scale, transitions, what moves first and what stays still) and write that in `notes.md`. A change keeps that direction: read it back in `notes.md` and work within it. Look at the review sheets with the skill's eyes too. The rules in this file still win where they differ.
 - **A film stays in the kit it was made with.** One with a `world.js` is hyper. Never move a film to the other kit for a change, only for a redo.
 - Every rule below counts for both: stats, the owner's words, the safe area, the sponsor, looks, and the checks of `kit.py`.
 
@@ -104,7 +104,8 @@ Sports explained with data, for a separate account. Its settings are in `channel
 - Every video may have its own background, colours, lettering, texture, illustration and layout. Nothing here asks for a dark background, a certain font, one accent colour or one chart per shot.
 - **One clear visual idea that comes from the subject**, carried through the whole film. Say it in one sentence in `notes.md`. If it would fit another team or topic just as well, it isn't one yet.
 - **The data is part of the picture** where it can be: 20 wins are 20 of something you can count, a margin is a distance you can see. A plain chart is fine when the story needs one, drawn in the film's own world.
-- **Don't repeat a layout from shot to shot.** Each shot is another place, view or stage of the idea.
+- **Don't repeat a layout from shot to shot.** Each shot is another place or stage of the idea.
+- **Hyper films travel.** Nearly every line gets a new place, with its own ground, horizon, things and light. A closer view, another angle, or the same set with other words is not a new place. One jacket, one stadium or one robot for a whole film is boring, however well it's drawn. `PLACES` in `film.py` names the place of every shot, never the same one for more than two shots in a row. The idea ties the places together.
 - What always holds: numbers from `stats.json` with their source on screen, the sponsor's disclosure, the safe area, captions you can read, and movement on the owner's words. No logos, no real photos and no likenesses: a player is initials or a silhouette.
 - Captions keep their font, size and place. Their colours come from the look, and their outline has to stand out from them. The kit checks that.
 - Every movement hangs on a word, numbers count up to their value, and nothing stands still for more than 2 seconds.
@@ -115,10 +116,11 @@ Sports explained with data, for a separate account. Its settings are in `channel
 - Draw in files of your own in the film folder, and say in the summary what the house film could take over. Files that came from the house film stay as they are, apart from `film.py`, `look.py`, `README.md` and `notes.md`. The bot checks that.
 
 **Picking the look**
-- Before every new video and every redo, the bot has four stills made, in four looks, and the owner picks one in Telegram. Nothing of the film is built before that. A change keeps its look, and a saved style (`style: <name>`) skips this.
-- The four differ in **idea, layout, lettering and illustration**, not only in colour. They show the same moment with the same stats. They're in `looks/v<version>-<round>/`: `looks.json`, and a folder for each with `look.py` and `still.py`. `_house/looks.py` draws and checks them, and the top of that file says how it works.
-- The owner can pick one, pick one with changes, mix them ("A with C's lettering") or ask for four new ones. Looks that were turned down don't come back.
-- **The film has to match the still that was picked**, with the owner's changes. Put its `look.py` in the film's folder, and compare your own frame of that moment with it.
+- Before every new video and every redo, the owner picks the look in Telegram. Nothing of the film is built before that. A change keeps its look, and a saved style (`style: <name>`) skips this.
+- **hyper: first the story, then the art.** The bot sends six ideas in words, each with the 8 to 10 places it goes to (`pitches.json`). The owner ticks one or two, and each gets a storyboard of three frames, in three different places. The owner picks one. Its frames decide the colours, lettering, texture and drawing. Its `places` in `looks.json` are the route that the film has to travel.
+- **classic: four stills**, in four looks. The four differ in **idea, layout, lettering and illustration**, not only in colour. They show the same moment with the same stats. They're in `looks/v<version>-<round>/`: `looks.json`, and a folder for each with `look.py` and `still.py`. `_house/looks.py` draws and checks them, and the top of that file says how it works.
+- The owner can pick one, pick one with changes, mix them ("A with C's lettering") or ask for new ones. Ideas and looks that were turned down don't come back.
+- **The film has to match the still or the frames that were picked**, with the owner's changes. Put its `look.py` in the film's folder, and compare your own frame of that moment with it.
 - The choice and the owner's reasons go into `notes.md`. The bot writes them there. Without the bot, do all of this yourself, and wait for the owner's answer.
 
 **Sponsor**

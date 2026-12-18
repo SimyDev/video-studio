@@ -96,11 +96,22 @@ export interface ScriptState {
   asking?: string;
 }
 
-/** One of the four stills to pick a look from. */
+/** An idea for a whole film, in words: what it's about, and the places it goes to. */
+export interface Pitch {
+  letter: string;
+  name: string;
+  idea: string;
+  places: string[];
+}
+
+/** One of the looks to pick from: a still, or a storyboard of three frames. */
 export interface Look {
   letter: string;
   name: string;
   idea: string;
+  /** Only a storyboard has these: every place the film goes to, and the one in each frame. */
+  places?: string[];
+  frames?: string[];
 }
 
 /** The looks a version can be made in, and what the owner said about them. */
@@ -113,6 +124,14 @@ export interface LooksState {
   looks: Look[];
   /** The AI's session, to make other ones in. */
   session: string | null;
+  /** For storyboards: the ideas to choose from first. Empty until they're written and checked. A set of four stills has none. */
+  pitches?: Pitch[];
+  /** The ideas that are drawn, and what the owner said with them, word for word. */
+  chosen?: { letters: string[]; text: string };
+  /** The ideas that are ticked so far, before the owner taps Draw. */
+  ticked?: string[];
+  /** Ideas that were turned down, with what the owner said about them. */
+  pitchesBefore?: { pitches: Pitch[]; text: string }[];
   /** The button that was tapped, while the owner is asked to say more: a letter, or "new". */
   choosing?: string;
   /** Sets that were turned down, with what the owner said about them. */

@@ -1,7 +1,7 @@
 import { BUILDER_TITLES, builderOf } from "./builders.ts";
 import { channelOf } from "./channels.ts";
 import { type Job, type JobStatus, type JobStore, RUNNING, WAITING } from "./jobs.ts";
-import { picksLook } from "./lookpick.ts";
+import { currentLooks, picksLook } from "./lookpick.ts";
 import { slugify } from "./media.ts";
 import { formatDuration } from "./report.ts";
 
@@ -9,7 +9,7 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   aligning: "Cleaning up and transcribing",
   checking_script: "Checking the script file",
   checking_stats: "Checking the stats",
-  making_looks: "Making four looks to pick from",
+  making_looks: "Making ideas and looks to pick from",
   building: "Building",
   rendering_preview: "Rendering preview",
   writing: "Writing the script",
@@ -20,7 +20,7 @@ const LABELS: Partial<Record<JobStatus, string>> = {
   awaiting_transcript: "check the transcript",
   awaiting_check: "confirm what the script wasn't sure about",
   awaiting_stats: "answer a question about the stats",
-  awaiting_look: "pick a look",
+  awaiting_look: "pick an idea or a look",
   awaiting_review: "watch the preview",
   script_ready: "read the script",
 };
@@ -64,7 +64,7 @@ export function statusText(job: Job, statsCheck = true): string {
     case "awaiting_stats":
       return `${job.slug}\n\n📊 Waiting for you to answer a question about the stats`;
     case "awaiting_look":
-      return `${heading}\n\n🎨 Waiting for you to pick a look`;
+      return `${heading}\n\n🎨 Waiting for you to pick ${currentLooks(job)?.pitches?.length && !currentLooks(job)!.chosen ? "the ideas to draw" : "a look"}`;
     case "awaiting_review":
       return `${job.slug}\n\n👀 Preview v${job.current_version} is ready`;
     case "waiting_for_nas":

@@ -70,7 +70,17 @@ One bot and one flow, with a file per channel in `channels/`. **tech** is the de
     makes the requests. The AI never sees the key.
   - The check runs again before each render, with the house film's version of the code. The film's data is read-only while the AI builds.
   - Each preview comes with a list of its stats, their sources and dates.
-- **Picking the look (sports):** after the transcript and stats checks there's a step `making_looks`, for every new video and every redo. The AI that
+- **Picking the look (sports, hyper kit):** after the transcript and stats checks there's a step `making_looks`, for every new video and every redo. It runs twice, and waits in
+  `awaiting_look` both times. Nothing is built before I pick. Why: one good still doesn't show whether an idea has anywhere to go, and films that came from one stayed in one spot.
+  - **Ideas:** the AI writes six in words (`pitches.json`), each with a route of 8 to 10 different places. The bot checks the counts and sends them as one message. I tick one or two and tap Draw,
+    or write it: "B and E", "A with C's ending", "new ones, funnier".
+  - **Storyboards:** two, of three frames each: the opening, a middle and a late moment, in three different places. One idea gets drawn in two styles. Sent as one album, A1 to B3. I pick one, with
+    changes or a mix, go back to the same ideas, or ask for new ones. What I turned down doesn't come back.
+  - **The film:** the frames decide the art and the route decides the places. `PLACES` in `film.py` has the place of every shot. `check_film.py --places` counts them: at least 60% as many places as
+    shots (8 or more), and no more than two shots in a row in one. It can't see whether two places look different, so the AI checks that on the review sheets.
+  - Saved styles skip it, and films from before this keep working. State: `pitches`, `chosen` and `pitchesBefore` in `jobs.looks`. Code: `readPitches` and `routeOf` in `lookpick.ts`, `pitchesPrompt`,
+    `boardsPrompt` and `boardRules` in `prompts.ts`, `sendPitches` and `sendBoards` in `bot.ts`, and `_house-hyper/looks.py`.
+- **Picking the look (sports, classic kit):** the same step, once. The AI that
   will build the video makes 4 stills in 4 really different looks (idea, layout, lettering and illustration), of the same moment with the same stats.
   The bot sends them as one album, labelled A to D, each with a name and one line about the idea, and the job waits in `awaiting_look`. Nothing is built before I pick.
   - **My answer:** a button, or a message: one look, one with changes, a mix ("A with C's lettering") or "4 new ones", with what they should be like. Looks I
@@ -206,7 +216,7 @@ This is about the tech channel. The sports channel has none of it: see "Channels
 
 - A video with a script file has the step `checking_script` after the transcript check. It waits in `awaiting_stats` or `awaiting_check`.
 - Sports videos have two steps more before building: `checking_stats`, which waits in `awaiting_stats` when it has a question, and for a new video or a redo
-  `making_looks`, which always waits in `awaiting_look`.
+  `making_looks`, which always waits in `awaiting_look`. With the hyper kit it comes twice: for the ideas and for the storyboards.
 - A script from `/script` is a job too: `queued → writing → script_ready`, and again for each change.
 - If the NAS can't be reached, an approved job waits in `waiting_for_nas` and is tried every 30 minutes.
 - Any step can go to `failed`: the bot sends me the step, a short error excerpt and **[Retry]**.

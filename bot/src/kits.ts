@@ -40,6 +40,7 @@ export function nextKit(store: JobStore, repo: string, job: Job): Kit | null {
   if (request?.kind === "change" || (!request && existsSync(join(film, "film.py")))) return kitIn(film);
   // A pick is code for one of the two, also if the setting was changed while it waited.
   const looks = picksLook(job, repo) ? currentLooks(job) : null;
+  if (looks?.pitches && looks.pitches.length > 0) return "hyper"; // only hyper films get a storyboard
   if (looks && looks.looks.length > 0) return kitIn(join(film, looks.folder, "a"));
   const style = request ? askedStyle(repo, request.text).style?.name : job.style;
   return style ? kitIn(join(repo, STYLES, style, "files")) : usual;

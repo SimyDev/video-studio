@@ -15,12 +15,12 @@ import { commitPaths, lastCommit, putBack } from "./git.ts";
 import { nameHint, readGlossary } from "./glossary.ts";
 import { APPROVED_STAGES, type ApprovedStage, type Job, type JobStatus, type JobStore, type LooksState, requestOf, takeOf } from "./jobs.ts";
 import { houseIn, nextKit } from "./kits.ts";
-import { currentLooks, drawLooks, nextFolder, notePick, ownLook, picksLook, stillOf } from "./lookpick.ts";
+import { currentLooks, drawLooks, nextFolder, notePick, ownLook, picksLook, picturesOf, readPitches, routeOf } from "./lookpick.ts";
 import { askedLook, defaultLook, filmLook, houseFilm, recordLook } from "./looks.ts";
 import { runArchive } from "./nas.ts";
 import { parseLessons, readRules } from "./lessons.ts";
 import {
-  changePrompt, continuePrompt, faultNote, firstBuildPrompt, fixPrompt, lessonsPrompt, looksProblemPrompt, looksPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, statsPrompt, type Task,
+  changePrompt, continuePrompt, boardsPrompt, faultNote, firstBuildPrompt, fixPrompt, lessonsPrompt, looksProblemPrompt, looksPrompt, pitchesProblemPrompt, pitchesPrompt, postPrompt, redoPrompt, scriptChangePrompt, scriptPath, scriptPrompt, statsPrompt, type Task,
 } from "./prompts.ts";
 import { parseScript } from "./script.ts";
 import { giveFixes, giveStats, NeedsCheck, planKeys, planText, readScript, scriptDir, stateOf, updateStats } from "./scriptfile.ts";
@@ -374,12 +374,15 @@ export function createSteps(
     return style;
   }
 
-  /** For channels where every video gets its own look: four stills, and nothing is built before the owner picked one. */
+  /**
+   * For channels where every video gets its own look, and nothing is built before the owner picked one. A hyper film comes here twice:
+   * first for ideas in words, then for storyboards of the ones the owner chose. A classic film has four stills.
+   */
   const makingLooks: Step = {
     status: "making_looks",
     waitAs: "awaiting_look",
     done: (job) => versionMade(job) || !picksLook(job, repo) || Boolean(currentLooks(job)?.pick),
-    run: (job, signal) => timed(repo, job, job.current_version + 1, settingsFor(job, undefined, defaults), "ai_looks", signal, () => makeLooks(job, signal)),
+    run: (job, signal) => timed(repo, job, job.current_version + 1, settingsFor(job, undefined, defaults), currentLooks(job)?.pitches?.length || nextKit(store, repo, job) !== "hyper" ? "ai_looks" : "ai_pitches", signal, () => makeLooks(job, signal)),
   };
 
   async function makeLooks(job: Job, signal: AbortSignal): Promise<void> {
@@ -388,11 +391,15 @@ export function createSteps(
     const save = (changes: Partial<LooksState>) => store.setLooks(job.id, (state = { ...state, ...changes }));
     if (state.looks.length > 0) {
       // Made before, and cancelled while they waited for an answer. The pictures aren't in git, so they may be gone.
-      if (!state.looks.every(({ letter }) => existsSync(stillOf(repo, job, state, letter, true)))) await drawLooks(repo, job, houseOf(job), state.folder, signal);
+      if (!picturesOf(repo, job, state).every((path) => existsSync(path))) await drawLooks(repo, job, houseOf(job), state.folder, signal);
       return;
     }
+    const pitched = state.pitches !== undefined && state.pitches.length > 0;
+    if (pitched && !state.chosen) return; // the ideas are still waiting for an answer
+    const pitching = !pitched && nextKit(store, repo, job) === "hyper";
     const folder = join(repo, film, state.folder);
-    const wasStopped = existsSync(folder);
+    // The ideas are in the same folder as their storyboards, so that folder alone doesn't say that this part was started.
+    const wasStopped = pitched ? (await readdir(folder).catch(() => [])).some((name) => name !== "pitches.json") : existsSync(folder);
     await mkdir(folder, { recursive: true });
     save({});
     const by = settingsFor(job, undefined, defaults);
@@ -401,8 +408,8 @@ export function createSteps(
     await ensureStats(repo, job);
     const house = houseOf(job);
     const plan = job.script ? planText(job, await readScript(repo, job)) : undefined;
-    const whole = looksPrompt({
-      job, repo, version: state.version, request: requestOf(job), house, folder: state.folder, transcript: transcriptText(await readWords(takeOf(job))), plan, before: state.before, byCodex: by.builder === "codex", unchecked: store.setting(withoutCheck(job)) === "1",
+    const whole = (pitching ? pitchesPrompt : pitched ? boardsPrompt : looksPrompt)({
+      job, repo, version: state.version, request: requestOf(job), house, folder: state.folder, transcript: transcriptText(await readWords(takeOf(job))), plan, before: state.before, state, byCodex: by.builder === "codex", unchecked: store.setting(withoutCheck(job)) === "1",
     });
     // Only the stills are made now, so the rest of the film's folder stays as it is.
     const readOnly = ["channels", ...(plan ? [scriptDir(job)] : []), ...(await readdir(join(repo, film))).filter((name) => !["looks", "out", "review"].includes(name)).map((name) => `${film}/${name}`)];
@@ -417,15 +424,21 @@ export function createSteps(
         await ask(continuePrompt(whole));
       }
       try {
+        if (pitching) {
+          const pitches = await readPitches(folder);
+          await commitPaths(repo, [`${film}/${state.folder}`], `${job.slug}: ideas for v${state.version} to pick from`);
+          save({ pitches });
+          return;
+        }
         const looks = await drawLooks(repo, job, house, state.folder, signal);
-        await commitPaths(repo, [`${film}/${state.folder}`], `${job.slug}: four looks for v${state.version} to pick from`);
+        await commitPaths(repo, [`${film}/${state.folder}`], `${job.slug}: ${pitched ? "storyboards" : "four looks"} for v${state.version} to pick from`);
         save({ looks });
         return;
       } catch (error) {
         signal.throwIfAborted();
         const problem = error instanceof Error ? error.message : String(error);
-        if (round === LOOKS_ROUNDS) throw new Error(`the AI couldn't get the four stills right. ${problem}`);
-        prompt = looksProblemPrompt(problem);
+        if (round === LOOKS_ROUNDS) throw new Error(`the AI couldn't get the ${pitching ? "ideas" : pitched ? "storyboards" : "four stills"} right. ${problem}`);
+        prompt = pitching ? pitchesProblemPrompt(problem) : looksProblemPrompt(problem, pitched);
       }
     }
   }
@@ -502,7 +515,7 @@ export function createSteps(
     if ((await size(take)) !== (await size(takeOf(job))) || (await size(join(film, "voice", "take.words.json"))) === undefined) {
       throw new Error("the film isn't using your recording and its word times");
     }
-    if (channelOf(job).stats) await runCommand(PYTHON, [join(repo, "bot/python/check_film.py"), filmPath(job), "--sponsor", job.sponsor ?? "none"], { signal });
+    if (channelOf(job).stats) await runCommand(PYTHON, [join(repo, "bot/python/check_film.py"), filmPath(job), "--sponsor", job.sponsor ?? "none", ...(routeOf(job, repo) ? ["--places"] : [])], { signal });
     else await runCommand(PYTHON, ["kit.py"], { cwd: film, signal });
   }
 
