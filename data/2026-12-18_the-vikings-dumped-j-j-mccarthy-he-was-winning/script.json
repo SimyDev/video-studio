@@ -1,0 +1,164 @@
+{
+ "videoId": "",
+ "title": "The Vikings dumped J.J. McCarthy. He was winning.",
+ "lines": [
+  "The Vikings gave up on JJ McCarthy for a fifth-round pick.",
+  "I mean, damn.",
+  "They practically traded him away for a BLT sandwich.",
+  "But here's the crazy part.",
+  "Now he's winning.",
+  "He was the number 10 pick in 2024.",
+  "And in his third season, JJ McCarthy was a third stringer.",
+  "ESPN even covered the Vikings talking about how surprised the Vikes were about how immature J.J.",
+  "McCarthy was.",
+  "And now we've got a frostbite story?",
+  "Back in his rookie year while rehabbing from his torn meniscus, J.J.",
+  "McCarthy walked outside barefoot so he can toughen himself up. apparently to get used to playing in the Minnesota climate.",
+  "My guy.",
+  "US Bank Stadium is an indoor stadium.",
+  "JJ gave himself frostbite and he was late to a quarterback meeting the next morning",
+  "And I'm not making this up.",
+  "He told the athletic himself.",
+  "But look at the record.",
+  "As a Vikings starter, he went 6-4.",
+  "That's a winning record.",
+  "The real problem was the picks: 11 touchdowns, 12 interceptions.",
+  "Who's playing like Jameis Winston if Jameis Winston was less cool.",
+  "But now in New York, he's four and three as a starter.",
+  "Seven touchdowns, six picks.",
+  "And his quarterback passer rating went from a 73 to an 82.",
+  "Now, he's still not an elite quarterback by any means, but he's getting the New York Giants over the hump.",
+  "Because right now the Giants are sitting at the top of the NFC East",
+  "So was it really immaturity or did Minnesota give up on him too early?",
+  "Or are the Giants just a better ecosystem for him?",
+  "Tell me in the comments",
+  "Scene list and stats.json below still match the first draft.",
+  "Update when Mitch is ready."
+ ],
+ "scenes": [
+  {
+   "line": "\"The Vikings gave up on J.J. McCarthy for a fifth-round pick.\"",
+   "component": "StatCard (\"5th-round pick\", label: \"Vikings' return in trade\", context: \"Sept 28, 2026\")",
+   "keys": [
+    "trade_pick_round"
+   ],
+   "other": {
+    "#": "1"
+   }
+  },
+  {
+   "line": "\"But here's the weird part. He was winning.\"",
+   "component": "StatCard (\"6-4\", label: \"Record as Vikings starter\")",
+   "keys": [
+    "min_wins",
+    "min_losses"
+   ],
+   "other": {
+    "#": "2"
+   }
+  },
+  {
+   "line": "\"He was the number ten pick in 2024… third on the depth chart.\"",
+   "component": "PlayerCard (McCarthy, MIN, QB; \"Pick: No. 10\", \"Draft: 2024\", \"2026 depth: QB3\")",
+   "keys": [
+    "draft_pick",
+    "draft_year",
+    "min_depth_2026"
+   ],
+   "other": {
+    "#": "3"
+   }
+  },
+  {
+   "line": "\"ESPN reported the Vikings were surprised by how immature he was.\"",
+   "component": "StatCard (\"Surprised by his immaturity\", context: \"Multiple sources, via ESPN\")",
+   "keys": [],
+   "other": {
+    "#": "4"
+   }
+  },
+  {
+   "line": "\"…the frostbite story… late to a quarterbacks meeting…\"",
+   "component": "StatCard (\"Barefoot in the snow\", context: \"2024 rookie rehab · late to QB meeting next day · per The Athletic\")",
+   "keys": [],
+   "other": {
+    "#": "5"
+   }
+  },
+  {
+   "line": "\"As a Vikings starter, he went six and four.\"",
+   "component": "StatCard (\"6-4\", label: \"Vikings starter record\")",
+   "keys": [
+    "min_wins",
+    "min_losses"
+   ],
+   "other": {
+    "#": "6"
+   }
+  },
+  {
+   "line": "\"Eleven touchdowns, twelve interceptions.\"",
+   "component": "StatCard (\"11 TD / 12 INT\", label: \"With Minnesota, 2025\")",
+   "keys": [
+    "min_pass_td",
+    "min_int"
+   ],
+   "other": {
+    "#": "7"
+   }
+  },
+  {
+   "line": "\"…four and three as a starter. Seven touchdowns, six picks.\"",
+   "component": "ComparisonBars (MIN vs NYG: Record, TD, INT)",
+   "keys": [
+    "min_wins",
+    "min_losses",
+    "nyg_wins",
+    "nyg_losses",
+    "min_pass_td",
+    "min_int",
+    "nyg_pass_td",
+    "nyg_int"
+   ],
+   "other": {
+    "#": "8"
+   }
+  },
+  {
+   "line": "\"…passer rating… went from about seventy-three to eighty-two.\"",
+   "component": "ComparisonBars (Passer rating: MIN 73, NYG 82; label \"Passer rating = all-in-one QB grade\")",
+   "keys": [
+    "min_rating",
+    "nyg_rating"
+   ],
+   "other": {
+    "#": "9"
+   }
+  },
+  {
+   "line": "\"And the Giants are sitting on top of the NFC East.\"",
+   "component": "RankingTable (NFC East: 1. Giants 7-5-1 highlighted, 2. Commanders 6-6-1)",
+   "keys": [
+    "nyg_team_wins",
+    "nyg_team_losses",
+    "nyg_team_ties",
+    "div_lead_games"
+   ],
+   "other": {
+    "#": "10"
+   }
+  },
+  {
+   "line": "Closer",
+   "component": "StatCard (\"Immature or quit on?\", context: \"Tell me in the comments\")",
+   "keys": [],
+   "other": {
+    "#": "11"
+   }
+  }
+ ],
+ "problems": [],
+ "statProblems": [],
+ "unsure": [],
+ "hasCheckList": true
+}
