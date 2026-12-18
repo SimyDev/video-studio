@@ -1,6 +1,6 @@
-"""The flyover: an LA freeway at dusk, seen from above and behind the traffic, jammed with 100 cars in royal blue. Only the 17
-in sol gold get away, up the flyover ramp that crosses the sky toward the last light: the playoff odds. Highway lettering."""
-NAME = 'freeway-flyover'
-COLORS = {'background': '#07123d', 'panel': '#0d1f5c', 'line': '#2a4096', 'quiet': '#4a5ea8', 'muted': '#b8c4ea', 'ink': '#fff6e2', 'accent': '#ffa300', 'second': '#003594'}
-FONTS = {'number': 'Bebas Neue:bold', 'label': 'Barlow:semibold'}
-CAPTION = {'ink': '#ffffff', 'lit': '#ffc21a', 'edge': '#07123d'}
+"""Curtain call: an old downtown LA movie palace whose stage is football turf. The royal blue velvet curtains have nearly closed on
+the show, and the gap of gold light still left between them is as wide as the playoff odds, out of the whole stage. Playbill wood type."""
+NAME = 'curtain-call'
+COLORS = {'background': '#04071a', 'panel': '#0c1640', 'line': '#2a3a7a', 'quiet': '#465474', 'muted': '#b9c1e0', 'ink': '#fff3d8', 'accent': '#ffb22a', 'second': '#2a5ad0'}
+FONTS = {'number': 'Ultra.ttf', 'label': 'Libre Bodoni:bold'}
+CAPTION = {'ink': '#ffffff', 'lit': '#ffc23a', 'edge': '#04071a'}

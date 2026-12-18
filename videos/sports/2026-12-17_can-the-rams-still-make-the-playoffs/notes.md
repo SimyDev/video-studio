@@ -1,9 +1,10 @@
 # Notes: 2026-12-17_can-the-rams-still-make-the-playoffs
 
 **House film:** `videos/sports/_house-hyper` (hyper kit)
-**Look:** A, The flyover (`looks/v1-2/a`). Its `look.py` is copied in unchanged, and `world.js` started from the still's.
+**Look (v2, current):** B, Curtain call (`looks/v2-1/b`). See v2 below.
+**Look (v1):** A, The flyover (`looks/v1-2/a`). Its `look.py` was copied in unchanged, and `world.js` started from the still's.
 
-**The idea:** one LA freeway at dusk. The jam is the season, the gold cars that get away up the flyover ramp are the playoff odds (17 of 100), and the signs over the road carry the numbers.
+**The idea (v1):** one LA freeway at dusk. The jam is the season, the gold cars that get away up the flyover ramp are the playoff odds (17 of 100), and the signs over the road carry the numbers.
 
 ## Versions
 
@@ -49,6 +50,56 @@ Built from the 12-row scene list, row by row. 80.7 s, 12 shots, nothing cut from
 - Team colours only, no logos: Seattle is navy with a green roof, Green Bay dark green with a gold roof.
 
 **What the house film could take over:** `street.js` is a small perspective kit: `rig`/`proj` cameras, `backdrop()` that zooms a baked background with the lens, `sign()`, which returns a sign's place and scale so `k.text` can write on it in metres, and the LED dot pass in `world.js` (`LED`).
+
+### v2 (2026-12-17): redo in look B, Curtain call
+**House film:** `videos/sports/_house-hyper` (hyper kit), restarted with `--redo`. **Look:** B, Curtain call (`looks/v2-1/b`). Its `look.py` is copied in unchanged, and `world.js` starts from the still's: the stage shader is the still's, with a camera, a light level and a ghost light added.
+
+**The idea:** one old LA movie palace with a turf stage. Its blue velvet curtains have nearly closed, and the gap of gold light left is 17% of the stage, the odds. Every other number is something in the same building: bulbs, followspots, tickets, posters.
+
+Why redo: the owner didn't like v1 enough to fix it and gave no reason. Nothing of v1's freeway was kept. Same words, 12 shots, 80.65 s, nothing cut from the recording. The stats check was off.
+
+| # | Shot | Place in the palace, and what it shows |
+|---|---|---|
+| 1 | hook | The stage from the stalls, curtains wide open on a painted LA skyline backdrop. RAMS / Last act for the playoffs? on the valance from frame one (the thumbnail). PRESEASON, then SUPER BOWL FAVORITES on "Super", painted on the turf. |
+| 2 | odds | On "Now" the curtains close until the gap is 17% of the stage, and 17% counts up on the turf with CHANCE TO MAKE THE PLAYOFFS. This is the still: my frame at 4.6 s matches `b.png`. |
+| 3 | record | Outside on Broadway, the marquee: NOW PLAYING / LOS ANGELES RAMS / 7-6. A band of 13 bulbs, one per game: 7 light on "LA" (WINS), 6 are dead (LOSSES). |
+| 3b | streak | Up the vertical blade sign: 5 big bulbs light one by one (5 WINS IN A ROW), then 2 flash and blow with sparks on "lost" and "two" (2 LOSSES IN A ROW). |
+| 4 | sf | Straight down from the fly loft onto the turf stage. Two followspots, each with an area as big as its score: SF 27 and LAR 12, SUNDAY / FINAL. The SF spot flares on "whooped" and looms over the Rams' spot during the joke. Then the spots die, and one thin beam reads NO ROOM FOR ERROR, narrowing to a line on "gone". |
+| 5 | race | The lobby, at the doors to the house. Tickets stand in line: No. 7 SEAHAWKS 8-5 inside a velvet rope (the WILD CARD LINE), No. 8 RAMS 1 GAME BACK just outside it, and No. 9 PACKERS 7-6 sliding up behind, lunging on "fat kid" and bumping the Rams on "cake". |
+| 5b | tiebreak | The box office: RAMS OWN THE TIEBREAKER lights over the window. One ticket stub per point stacks up on the counter: LAR to 26, GB to 13. FINAL · THANKSGIVING WEEK. |
+| 6 | nacua | The star's dressing room: BEST RECEIVER / PUKA NACUA / WR · LA RAMS on the mirror, then CATCHES 70, GAMES 7, YARDS 715, TOUCHDOWNS 4. There's one mirror bulb per game played (7), and they chase on "7 games". On "hurts his knee" they blow out one by one, and an OUT FOR THE SEASON sign drops in and swings. |
+| 6b | sweeney | The same room, pushing in on the swinging sign in the dark. One bulb flickers back on and pops on "tweeted". No words or pictures for the joke. |
+| 7 | seattle | The lobby's poster cases. VS DALLAS · THIS SUNDAY lights first. On "twice" the camera pans to a DOUBLE FEATURE: @ SEATTLE · CHRISTMAS NIGHT and VS SEATTLE · FINAL WEEK · HOME, with 2 GAMES LEFT VS SEATTLE under them. The chasers race on "script". |
+| 8 | sweep | Back on stage, closer. THE WHOLE SEASON, then WIN BOTH / JUMP SEATTLE as the curtains fly open. Then LOSE EITHER / NEED LUCK as they slam shut and only the ghost light is left on. |
+| 9 | close | The gap reopens to 17% and the camera pulls back to the balcony to show the whole house. 17% counts up on the balcony rail, and the label turns from CHANCE AT THE PLAYOFFS to SWEEP OR DONE? on "sweeping". The house dims after "over". |
+
+**Where I left the plan**
+- Row 3b: no "Last 7 games" label (7 isn't a stat here). The bulbs count it: 5 lit, 2 blown.
+- Row 4: "Week 14 Final" is SUNDAY / FINAL, as the voice says "on Sunday". The score is shown as followspots, not a scoreboard.
+- Row 5: the Rams' ticket shows 1 GAME BACK instead of 7-6. With three sources the one-line source list ran out of the safe zone (as in v1), so the shot uses Bleacher Report and AP/NBC LA. The 7-6 is on the marquee in shot 3.
+- Row 5b: "Nov 25" isn't shown. It says THANKSGIVING WEEK, as the voice does.
+- Row 6b: a hold on the same room, pushed in close, not the same picture.
+- Row 7: no dates. The posters use the voice's words (THIS SUNDAY, CHRISTMAS NIGHT, FINAL WEEK · HOME).
+- Row 8: "Sweep = jump Seattle / Split = need luck" is shown as WIN BOTH / JUMP SEATTLE and LOSE EITHER / NEED LUCK.
+- Row 9: the label is SWEEP OR DONE? after "sweeping", with CHANCE AT THE PLAYOFFS before it.
+
+**Stats added:** none. **NOT_STATS:** "DOUBLE FEATURE" (the parser reads "double" as a number). The count is the stat beside it.
+
+**Voice vs screen**
+- "70-something catches": the screen shows 70. "Over 700 yards": the screen shows 715.
+- All other numbers agree: 17%, 7-6, 5 and 2, 27-12, 8-5, one game, 7-6, 26-13, 7 games, 2 games vs Seattle.
+- Captions follow the transcript ("Nakua", "Sidney Sweeney", "hard of them", "during and Thanksgiving break"). The mirror spells NACUA.
+- Not checked: the Nov 25, 2026 date of the Packers game (a Wednesday) is in the stats' labels only and isn't on screen.
+
+**Other**
+- Team colours only, no logos. The tickets are Seattle navy and green, Rams blue and gold, and Green Bay green and gold. The Seattle poster has a needle tower on its skyline, and the Dallas poster has a tower with a ball on top: landmark silhouettes, not team marks.
+- The odds gap in the lobby (race) is also painted at 17% of that tiny stage, from the stat.
+
+**What the house film could take over:** `palace.js`'s `bulb()` (a socket and glass whose glow goes on an added light layer, lit, dim or blown) and `view()` (a camera on 2D layers, with zoom and turn). Also the `ROOM` pass (haze and dust around one light, an added light layer, and a near layer), and the idea of a shader that takes `cam` and returns transparent outside its world, so the camera can pull back to a painted surround.
+
+### Look picked for v2
+- **Picked:** B (Curtain call). An old LA movie palace with a turf stage. The blue velvet curtains have nearly closed, and the gap of gold light left is 17% of the stage: the odds.
+- The four were in `looks/v2-1/` (A Counting rams, B Curtain call, C The forecast, D House of cards).
 
 ### Look picked for v1
 - **Picked:** A (The flyover). An LA freeway at dusk, jammed with 100 cars. Only 17 of them, in gold, get away on the flyover ramp into the sunset: the playoff odds.
