@@ -64,3 +64,9 @@ Built from the 12-row scene list, row by row. 80.6 s, 12 shots, nothing cut from
 - Files of this film: `stadium.js` (the place: camera, turf, screen, players, the bowl shader) and `world.js` (the shots).
 
 **What the house film could take over:** `stadium.js` as a small 3D kit for hyper: a yaw/pitch/roll camera with near-plane clipping, `onTurf`/`onWall`/`onScreen` to write `k.text` onto any plane in the world (with the safe-area fade), the long LED screen ring with its dot pass, and the GLSL bowl tracer (sloped tiers, ribbon boards, crowd with level of detail, card stunts sampled from a layer).
+
+### Look picked for v1
+- **Picked:** A (Pinned deep). Inside SoFi Stadium, under the long screen: the Rams line up on their own 17 of 100 yards. The gold PLAYOFFS end zone is the whole field away.
+- **The owner's words:** "Make sure to use the art direction skill and build a visually appealing video with appropriate transitions"
+- **The four were:** A Pinned deep, B A sliver of moon, C Melted, D No room for error. They're in `looks/v1-2/`
+- **Turned down before:** A Running on fumes, B Test your strength, C Catch the wave, D Spin for it (`looks/v1-1/`). The owner said: "Make four new ones, but Can you make one of them have the Ram's stadium, SoFi Stadium?"
