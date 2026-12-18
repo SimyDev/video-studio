@@ -1,0 +1,110 @@
+{
+ "trade_pick_round": {
+  "value": 5,
+  "label": "Round of 2027 pick Vikings got for McCarthy (Sept 28, 2026)",
+  "source": "NFL.com",
+  "as_of": "2026-09-28"
+ },
+ "draft_pick": {
+  "value": 10,
+  "label": "Overall pick, 2024 NFL Draft",
+  "source": "NFL.com",
+  "as_of": "2026-09-28"
+ },
+ "draft_year": {
+  "value": 2024,
+  "label": "Draft year",
+  "source": "NFL.com",
+  "as_of": "2026-09-28"
+ },
+ "min_depth_2026": {
+  "value": 3,
+  "label": "Vikings depth chart spot before trade (behind Murray, Wentz)",
+  "source": "NBC Sports (AP/ESPN reporting)",
+  "as_of": "2026-09-28"
+ },
+ "min_wins": {
+  "value": 6,
+  "label": "Wins as Vikings starter, 2025 regular season",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "min_losses": {
+  "value": 4,
+  "label": "Losses as Vikings starter, 2025 regular season",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "min_pass_td": {
+  "value": 11,
+  "label": "Passing TDs with Vikings, 2025 regular season",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "min_int": {
+  "value": 12,
+  "label": "Interceptions with Vikings, 2025 regular season",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "min_rating": {
+  "value": 73,
+  "label": "Passer rating with Vikings, 2025 (72.6, rounded)",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "nyg_wins": {
+  "value": 4,
+  "label": "Wins as Giants starter, 2026 regular season",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "nyg_losses": {
+  "value": 3,
+  "label": "Losses as Giants starter, 2026 regular season",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "nyg_pass_td": {
+  "value": 7,
+  "label": "Passing TDs with Giants, 2026 regular season (9 games, 7 starts)",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "nyg_int": {
+  "value": 6,
+  "label": "Interceptions with Giants, 2026 regular season (9 games, 7 starts)",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "nyg_rating": {
+  "value": 82,
+  "label": "Passer rating with Giants, 2026 (82.1, rounded)",
+  "source": "Pro Football Reference",
+  "as_of": "2026-12-17"
+ },
+ "nyg_team_wins": {
+  "value": 7,
+  "label": "Giants wins, 2026",
+  "source": "Giants.com schedule",
+  "as_of": "2026-12-18"
+ },
+ "nyg_team_losses": {
+  "value": 5,
+  "label": "Giants losses, 2026",
+  "source": "Giants.com schedule",
+  "as_of": "2026-12-18"
+ },
+ "nyg_team_ties": {
+  "value": 1,
+  "label": "Giants ties, 2026 (Wk 5 at WSH)",
+  "source": "Giants.com schedule",
+  "as_of": "2026-12-18"
+ },
+ "div_lead_games": {
+  "value": 1,
+  "label": "Giants' NFC East lead over Washington (6-6-1)",
+  "source": "AP via ABC7 New York",
+  "as_of": "2026-12-14"
+ }
+}
