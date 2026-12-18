@@ -1,0 +1,206 @@
+{
+ "stats": {
+  "jsn_yards": {
+   "value": 1548,
+   "label": "JSN receiving yards, 2026 regular season",
+   "source": "NFL.com game log",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_yards/value"
+   }
+  },
+  "jsn_games": {
+   "value": 13,
+   "label": "JSN games played, 2026",
+   "source": "NFL.com game log",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_games/value"
+   }
+  },
+  "jsn_games_left": {
+   "value": 4,
+   "label": "Seahawks games left (PHI, LAR, CAR, LAR)",
+   "source": "Seahawks.com schedule",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_games_left/value"
+   }
+  },
+  "jsn_season_games": {
+   "value": 17,
+   "label": "Games in JSN's season",
+   "source": "Seahawks.com schedule",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_season_games/value"
+   }
+  },
+  "jsn_td": {
+   "value": 14,
+   "label": "JSN receiving TDs, 2026",
+   "source": "NFL.com game log",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_td/value"
+   }
+  },
+  "jsn_yds_per_game": {
+   "value": 119,
+   "label": "JSN yards per game (1,548 / 13 = 119.1)",
+   "source": "Calculated from NFL.com game log",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_yds_per_game/value"
+   }
+  },
+  "jsn_yds_vs_nyg": {
+   "value": 171,
+   "label": "JSN yards vs Giants, Dec 13",
+   "source": "NFL.com game log",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_yds_vs_nyg/value"
+   }
+  },
+  "jsn_td_vs_nyg": {
+   "value": 3,
+   "label": "JSN TDs vs Giants, Dec 13",
+   "source": "NFL.com game log",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_td_vs_nyg/value"
+   }
+  },
+  "jsn_yds_vs_dal": {
+   "value": 32,
+   "label": "JSN yards vs Cowboys, Dec 7",
+   "source": "NFL.com game log",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_yds_vs_dal/value"
+   }
+  },
+  "jsn_projected_yards": {
+   "value": 2024,
+   "label": "Pace: 1,548 + 4 x 119.1 = 2,024",
+   "source": "Calculated from NFL.com game log",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_projected_yards/value"
+   }
+  },
+  "jsn_needed_per_game_2000": {
+   "value": 113,
+   "label": "Yds/game needed for 2,000 (452 / 4)",
+   "source": "Footballguys; matches NFL.com math",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_needed_per_game_2000/value"
+   }
+  },
+  "jsn_yards_to_record": {
+   "value": 417,
+   "label": "Yds needed to pass 1,964 (1,965 - 1,548)",
+   "source": "Calculated from NFL.com + PFR",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_yards_to_record/value"
+   }
+  },
+  "jsn_needed_per_game_record": {
+   "value": 105,
+   "label": "Yds/game to break record (417 / 4 = 104.25, rounded up)",
+   "source": "Calculated",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/jsn_needed_per_game_record/value"
+   }
+  },
+  "record_yards": {
+   "value": 1964,
+   "label": "Single-season receiving record, Calvin Johnson 2012",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/record_yards/value"
+   }
+  },
+  "years_since_record": {
+   "value": 14,
+   "label": "Years since the record (2012 to 2026)",
+   "source": "Calculated from PFR",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/years_since_record/value"
+   }
+  },
+  "johnson_games": {
+   "value": 16,
+   "label": "Calvin Johnson games, 2012",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/johnson_games/value"
+   }
+  },
+  "johnson_yds_per_game": {
+   "value": 123,
+   "label": "Calvin Johnson yds/game, 2012 (122.8)",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/johnson_yds_per_game/value"
+   }
+  },
+  "kupp_yards": {
+   "value": 1947,
+   "label": "Cooper Kupp receiving yards, 2021 (2nd all-time)",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/kupp_yards/value"
+   }
+  },
+  "kupp_games": {
+   "value": 17,
+   "label": "Cooper Kupp games, 2021",
+   "source": "Pro Football Reference",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/kupp_games/value"
+   }
+  },
+  "kupp_short_by": {
+   "value": 17,
+   "label": "Kupp yards short of record (1,964 - 1,947)",
+   "source": "Calculated from PFR",
+   "as_of": "2026-12-18",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/kupp_short_by/value"
+   }
+  }
+ },
+ "spoken": [],
+ "missing": []
+}
