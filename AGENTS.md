@@ -89,6 +89,7 @@ Sports explained with data, for a separate account. Its settings are in `channel
 - **hyper** (`videos/sports/_house-hyper`): films drawn in a browser by `world.js`, as one world with light, texture and a moving camera. Its `README.md` has every call. Where this file names `_house`, `Canvas`, `draw.py`, `texture.py`, `charts.py` or `still.py`, hyper has its own: `k.text`, `k.layer`, `k.canvas`, `k.pass`, `k.finish`, and `world.js` in a look's folder too.
 - **classic** (`videos/sports/_house`): films drawn by Python, as the rest of this part describes.
 - Codex can't start a browser in its sandbox, so its videos and both videos of a `#compare` are classic.
+- **Every time the hyper kit is used, use the `motion-art-direction` skill too** (`.claude/skills/motion-art-direction/SKILL.md`): for the four looks, a new film, a redo and a change. Before the first frame of a new film or redo, set its motion direction with it (easing, timing scale, transitions, what moves first and what stays still) and write that in `notes.md`. A change keeps that direction: read it back in `notes.md` and work within it. Look at the review sheets with the skill's eyes too. The rules in this file still win where they differ.
 - **A film stays in the kit it was made with.** One with a `world.js` is hyper. Never move a film to the other kit for a change, only for a redo.
 - Every rule below counts for both: stats, the owner's words, the safe area, the sponsor, looks, and the checks of `kit.py`.
 
