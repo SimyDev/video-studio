@@ -19,3 +19,6 @@ videos/*/*/out/
 videos/*/*/review/
 videos/*/*/looks/**/*.png
 videos/*/*/looks/**/*.jpg
+
+# Rendered logos. The code that draws them is in git.
+brand/*/out/
