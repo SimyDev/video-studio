@@ -47,7 +47,7 @@ A giant robot in Lions blue has stood knee-deep in a misty river since 2012, and
 - "a little higher than 2,000 yards": the screen shows a pace of 2,024.
 - "about 105 per game" and "123 a game": shown as 105 and 123, as in `stats.json`.
 - "over 3 defenders" isn't shown (no stat).
-- The captions keep the transcript as said: "Jackson Smith and Jigma", "Gundam style", "Megatron John", "Cooper Cup", "Jackson Smith the jig butt", "2 ,000". My own labels spell JAXON SMITH-NJIGBA and COOPER KUPP.
+- Since v2 the captions follow the owner's corrected script: "Jaxon Smith-Njigba" (twice), "Gangnam Style", "Megatron did it", "Cooper Kupp". "2 ,000" (twice) is kept as the owner wrote it. In v1 they had the transcript's "Jackson Smith and Jigma", "Gundam style", "Megatron John", "Cooper Cup" and "Jackson Smith the jig butt".
 - Nothing was cut from the recording.
 
 ## Files
@@ -56,6 +56,7 @@ A giant robot in Lions blue has stood knee-deep in a misty river since 2012, and
 
 ## Versions
 - **v1** (2026-12-18): first build from look A. 17 shots, 89.5 s, nothing cut. kit.py passed with no notes. Review sheets (stills, cuts, safe, strips of megatron, which, catch and years) checked. Fixes made during review: "NEVER DONE" moved under the 2,000 line, the pace labels right-aligned clear of the ghost climber, the Kupp shot reframed so nothing runs into the head, tide marks toned down, the red lamp given a solid core so it reads in the fog, the Dallas bracket replaced by a leader line, the visor flare made stronger, and the "14" and "32" now land before their labels.
+- **v2** (2026-12-18): the owner corrected the script ("some misspelled words I missed") and sent it whole. Only the words changed. `film.py` now has "Jaxon Smith-Njigba" in jsn and need, "Gangnam Style" in gangnam, "Megatron did it" in catch (no "John") and "Cooper Kupp" in kupp. The rest of the script was already word for word the same, "2 ,000" included. The cues on "Jackson" and "Gundam" now hang on "Jaxon" and "Gangnam". In `voice/take.words.json` (git-ignored) the misheard words were renamed to the owner's spelling, keeping the recorded times: "Jackson" became "Jaxon", the words after it up to "has"/"needs" became one "Smith-Njigba" spanning their times, "Gundam style" became "Gangnam Style", "Cup" became "Kupp", and the 0.08 s "John" entry was removed (the sound stays in the take, nothing cut). voice.py matches every word, shot starts are the same as v1 (89.5 s), picture, look and sounds unchanged. kit.py passed with no notes. Stills and cuts sheets and frames at 24.6, 50.2 and 56.3 checked.
 
 ### Look picked for v1
 - **Picked:** A (Climbing Megatron). A giant robot in Lions blue has stood in the fog since 2012: its height is the record. JSN, in Seahawks green, has climbed it as high as his yards.
