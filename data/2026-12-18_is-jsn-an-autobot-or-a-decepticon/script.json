@@ -1,0 +1,228 @@
+{
+ "videoId": "",
+ "title": "Is JSN an Autobot or a Decepticon?",
+ "lines": [
+  "Hook",
+  "This NFL receiver needs 113 yards a game to hit 2,000.",
+  "Nobody in the NFL has ever done it.",
+  "Setup",
+  "Jaxon Smith-Njigba has 1,548 yards through thirteen games and with four games left, he's got the freaking potential to beat Calvin Johnson.",
+  "We're talking about Megatron.",
+  "The Detroit Decepticon got 1,964 yards back in 2012.",
+  "Y'all remember 2012?",
+  "That was fourteen years ago.",
+  "Back then, while we were doing the Gangnam Style dance, Calvin Johnson was catching over three defenders.",
+  "So, which one is JSN?",
+  "An Autobot coming to take Megatron down, or the next Decepticon about to steal the title?",
+  "Proof",
+  "I mean look at this line.",
+  "He's averaging 119 yards per game.",
+  "Last week against the Giants, 171 yards and three touchdowns.",
+  "If he keeps that pace up, he'll finish a little higher than 2,000 yards.",
+  "And to break the record, Jaxon Smith-Njigba needs just 417 yards.",
+  "That's about 105 per game.",
+  "Twist",
+  "But here's the catch: Megatron did it in sixteen games.",
+  "JSN gets seventeen.",
+  "Calvin Johnson averaged 123 a game, and JSN is at 119.",
+  "Cooper Kupp had seventeen games in 2021 too, and he still came up seventeen yards short.",
+  "Payoff",
+  "And this is a lot closer than it looks.",
+  "Earlier this month against Dallas, he had just 32 yards.",
+  "One more game like that and the 2,000-yard dream is in trouble.",
+  "And it starts Saturday in Philadelphia.",
+  "Conclusion",
+  "If he breaks the record with an extra game, does it still count?",
+  "Is he an Autobot or a Decepticon?",
+  "Tell me in the comments."
+ ],
+ "scenes": [
+  {
+   "line": "\"This NFL receiver needs 113 yards a game to hit 2,000.\"",
+   "component": "StatCard (\"113\", label: \"Yds/game needed\", context: \"to reach 2,000\")",
+   "keys": [
+    "jsn_needed_per_game_2000"
+   ],
+   "other": {
+    "#": "1"
+   }
+  },
+  {
+   "line": "\"Nobody in the NFL has ever done it.\"",
+   "component": "StatCard (\"2,000\", label: \"Receiving yards in a season\", context: \"Never done. Record: 1,964\")",
+   "keys": [
+    "record_yards"
+   ],
+   "other": {
+    "#": "2"
+   }
+  },
+  {
+   "line": "\"Jaxon Smith-Njigba has 1,548 yards through thirteen games… four games left…\"",
+   "component": "PlayerCard (Smith-Njigba, SEA, WR; \"Yds: 1,548\", \"Games: 13\", \"Left: 4\", \"TD: 14\")",
+   "keys": [
+    "jsn_yards",
+    "jsn_games",
+    "jsn_games_left",
+    "jsn_td"
+   ],
+   "other": {
+    "#": "3"
+   }
+  },
+  {
+   "line": "\"…potential to beat Calvin Johnson. We're talking about Megatron.\"",
+   "component": "ComparisonBars (JSN 1,548 vs Johnson 1,964, \"Receiving yards\")",
+   "keys": [
+    "jsn_yards",
+    "record_yards"
+   ],
+   "other": {
+    "#": "4"
+   }
+  },
+  {
+   "line": "\"The Detroit Decepticon got 1,964 yards back in 2012.\"",
+   "component": "StatCard (\"1,964\", label: \"Single-season record\", context: \"Calvin Johnson, DET, 2012\")",
+   "keys": [
+    "record_yards"
+   ],
+   "other": {
+    "#": "5"
+   }
+  },
+  {
+   "line": "\"Y'all remember 2012? That was fourteen years ago.\"",
+   "component": "StatCard (\"14 years\", label: \"Since the record\", context: \"2012 → 2026\")",
+   "keys": [
+    "years_since_record"
+   ],
+   "other": {
+    "#": "6"
+   }
+  },
+  {
+   "line": "\"Back then, while we were doing the Gangnam Style dance…\"",
+   "component": "Hold scene 6 (no new stats)",
+   "keys": [],
+   "other": {
+    "#": "7"
+   }
+  },
+  {
+   "line": "\"So, which one is JSN? An Autobot… or the next Decepticon…\"",
+   "component": "Hold scene 4 ComparisonBars",
+   "keys": [
+    "jsn_yards",
+    "record_yards"
+   ],
+   "other": {
+    "#": "8"
+   }
+  },
+  {
+   "line": "\"I mean look at this line. He's averaging 119 yards per game.\"",
+   "component": "LineChart (JSN cumulative yards by game, ref lines at 1,964 and 2,000, highlight game 13 at 1,548, label \"119/game\")",
+   "keys": [
+    "jsn_cumulative_by_game",
+    "record_yards",
+    "jsn_yds_per_game"
+   ],
+   "other": {
+    "#": "9"
+   }
+  },
+  {
+   "line": "\"Last week against the Giants, 171 yards and three touchdowns.\"",
+   "component": "Same LineChart, highlight last point, label \"171 yds · 3 TD vs NYG\"",
+   "keys": [
+    "jsn_yds_vs_nyg",
+    "jsn_td_vs_nyg"
+   ],
+   "other": {
+    "#": "10"
+   }
+  },
+  {
+   "line": "\"…he'll finish a little higher than 2,000 yards.\"",
+   "component": "Same LineChart, dashed pace line, label \"Pace: 2,024\"",
+   "keys": [
+    "jsn_projected_yards"
+   ],
+   "other": {
+    "#": "11"
+   }
+  },
+  {
+   "line": "\"…needs just 417 yards. That's about 105 per game.\"",
+   "component": "StatCard (\"417\", label: \"Yds to break record\", context: \"≈105 per game\")",
+   "keys": [
+    "jsn_yards_to_record",
+    "jsn_needed_per_game_record"
+   ],
+   "other": {
+    "#": "12"
+   }
+  },
+  {
+   "line": "\"Megatron did it in sixteen games. JSN gets seventeen… 123… 119.\"",
+   "component": "ComparisonBars (Johnson vs JSN: \"Games: 16 / 17\", \"Yds/game: 123 / 119\")",
+   "keys": [
+    "johnson_games",
+    "jsn_season_games",
+    "johnson_yds_per_game",
+    "jsn_yds_per_game"
+   ],
+   "other": {
+    "#": "13"
+   }
+  },
+  {
+   "line": "\"Cooper Kupp had seventeen games in 2021 too… seventeen yards short.\"",
+   "component": "RankingTable (top 2 all-time: Johnson 1,964 · Kupp 1,947, \"17 short\")",
+   "keys": [
+    "record_yards",
+    "kupp_yards",
+    "kupp_games",
+    "kupp_short_by"
+   ],
+   "other": {
+    "#": "14"
+   }
+  },
+  {
+   "line": "\"Earlier this month against Dallas, he had just 32 yards.\"",
+   "component": "StatCard (\"32\", label: \"Yds vs DAL\", context: \"Dec 7\")",
+   "keys": [
+    "jsn_yds_vs_dal"
+   ],
+   "other": {
+    "#": "15"
+   }
+  },
+  {
+   "line": "\"And it starts Saturday in Philadelphia.\"",
+   "component": "StatCard (\"Next: @ PHI\", context: \"Sat, Dec 19\")",
+   "keys": [],
+   "other": {
+    "#": "16"
+   }
+  },
+  {
+   "line": "Closer",
+   "component": "StatCard (\"Autobot or Decepticon?\")",
+   "keys": [],
+   "other": {
+    "#": "17"
+   }
+  }
+ ],
+ "problems": [
+  "jsn_cumulative_by_game: I can't read its list of values. Use {\"2024\": 12, \"2025\": 15}, or a list of numbers with an x for each one."
+ ],
+ "statProblems": [
+  "jsn_cumulative_by_game: I can't read its list of values. Use {\"2024\": 12, \"2025\": 15}, or a list of numbers with an x for each one."
+ ],
+ "unsure": [],
+ "hasCheckList": true
+}
