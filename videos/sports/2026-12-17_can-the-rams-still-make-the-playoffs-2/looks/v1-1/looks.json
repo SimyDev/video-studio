@@ -1,0 +1,15 @@
+{
+ "moment": {
+  "says": "Now they've only got a 17% chance at reaching the playoffs.",
+  "caption": "only got a 17% chance",
+  "lit": "17%",
+  "stats": ["rams_playoff_odds"]
+ },
+ "not_stats": {},
+ "looks": {
+  "a": {"name": "Running on fumes", "idea": "The dash of a Rams-blue convertible on an LA boulevard at sunset. The fuel needle has dropped to 17% of the way from E to F: the playoff odds."},
+  "b": {"name": "Test your strength", "idea": "A high striker on the Santa Monica Pier at night. The Rams swung, and the puck stopped 17% of the way up to the PLAYOFFS bell: the odds."},
+  "c": {"name": "Catch the wave", "idea": "Malibu from above: 100 surfers wait in the lineup in Rams blue. Only 17 of them catch the gold wave in to the beach: the playoff odds."},
+  "d": {"name": "Spin for it", "idea": "An old LA board game on a sunny table. The spinner's gold PLAYOFFS wedge is 17% of the dial, the odds; the rest of the dial is blue."}
+ }
+}
