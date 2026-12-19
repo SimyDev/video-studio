@@ -1,0 +1,67 @@
+{
+  "moments": [
+    {
+      "says": "The most famous player in his draft class went 144th overall.",
+      "caption": "The most famous player",
+      "lit": "famous",
+      "stats": ["shedeur_draft_pick"]
+    },
+    {
+      "says": "Against Atlanta he completed his first 16 passes. That's a Brown's record.",
+      "caption": "he completed his first 16 passes.",
+      "lit": "16",
+      "stats": ["shedeur_record_streak"]
+    },
+    {
+      "says": "The Browns are 8 and 5, holding down the last AFC spot by one game. Four games left,",
+      "caption": "The Browns are 8 and 5,",
+      "lit": "8",
+      "stats": ["browns_wins", "browns_losses", "browns_games_left"]
+    }
+  ],
+  "not_stats": {},
+  "looks": {
+    "a": {
+      "name": "Left at the pound",
+      "idea": "The most famous dog in the show ends up in the pound, and Cleveland's fans are the Dawg Pound. We follow one brown dog as it fights its way back.",
+      "places": [
+        "Dog show ring, gold curtains, spotlights",
+        "Ohio cornfield at sunrise, a dog running",
+        "Endless marble stairs, trophies tumbling",
+        "Rainy pound at night, rows of cages",
+        "Snowy hill farm, a goat on a stone wall",
+        "Steep foggy street, last pup in a box",
+        "Steel mill yard, orange sparks flying",
+        "Sunny peach orchard, prints in red clay",
+        "Neon boulevard, dog posters everywhere",
+        "Cracking lake ice, a lighthouse ahead"
+      ],
+      "frames": [
+        "Dog show ring, gold curtains, spotlights",
+        "Sunny peach orchard, prints in red clay",
+        "Cracking lake ice, a lighthouse ahead"
+      ]
+    },
+    "b": {
+      "name": "Waiting for the call",
+      "idea": "Draft night, and his phone stays quiet. We ride a spark along the wire from his party in Texas to Cleveland, past Brady and Purdy, who waited longer.",
+      "places": [
+        "Texas ranch party, balloons, quiet phone",
+        "Wires over yellow plains, a spark racing",
+        "Radio mast above the clouds, at noon",
+        "Snapped poles in a purple thunderstorm",
+        "New England porch in snow, phone ringing",
+        "Payphone by a desert road, giant cacti",
+        "Giant switchboard, a tangle of cables",
+        "Birds in a row on a wire, peach sunset",
+        "Newsroom with every phone ringing",
+        "Steel bridge with stone giants, sunrise"
+      ],
+      "frames": [
+        "Texas ranch party, balloons, quiet phone",
+        "Birds in a row on a wire, peach sunset",
+        "Steel bridge with stone giants, sunrise"
+      ]
+    }
+  }
+}
