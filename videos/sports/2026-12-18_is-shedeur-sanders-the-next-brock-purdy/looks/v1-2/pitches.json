@@ -1,0 +1,100 @@
+{
+  "pitches": [
+    {
+      "name": "Fool's gold",
+      "idea": "A prospector hauls a famous nugget from Colorado to Cleveland to find out if it's real, past Brady's Boston and the gold rush country of Purdy's 49ers.",
+      "places": [
+        "Boomtown parade, a nugget on a wagon",
+        "Snowy pass, the wagon sliding downhill",
+        "Flooded prairie, hail, a broken wheel",
+        "Gold dome above snowy brick rooftops",
+        "Misty redwood river, one man panning",
+        "Steel mill, white-hot metal pouring",
+        "Red clay gorge, waterfall, peach trees",
+        "Desert ghost town at noon, empty saloon",
+        "Rope bridge over a deep blue canyon",
+        "Frozen lakeshore, a giant scale, sunrise"
+      ]
+    },
+    {
+      "name": "Prime time",
+      "idea": "His dad was Prime Time, so everybody tuned in. One small hero gets zapped from film to film, past the late shows where Brady and Purdy had no viewers.",
+      "places": [
+        "Red carpet, searchlights, flashing bulbs",
+        "Disaster film, a skyscraper tipping over",
+        "Haunted mansion on a hill, lightning",
+        "Silent film, redcoats marching in snow",
+        "Prison island in fog, a lone swimmer",
+        "Kung fu film, sunlit bamboo forest",
+        "Road movie, red dirt road, peach stands",
+        "Safari film, jeeps all around one lion",
+        "Cliffhanger, a bus half over the edge",
+        "Snowy street, a TV glowing in each house"
+      ]
+    },
+    {
+      "name": "Wind-up toy",
+      "idea": "Christmas in Cleveland: the toy on every wish list landed in the bargain bin. Now he's wound up and running, but how long before the spring runs down?",
+      "places": [
+        "Toy shop window in snow, noses on glass",
+        "Shelves like cliffs, a toy tumbling down",
+        "Flooded bathroom, a storm in the tub",
+        "Dusty attic, a forgotten tin soldier",
+        "Beach at sunset, a toy buried in sand",
+        "Sunny chessboard, the king knocked over",
+        "Fruit market, hills made of peaches",
+        "Street parade, giant balloons overhead",
+        "Icy rooftop, a sleigh with one seat left",
+        "Christmas tree at dawn, a key turning"
+      ]
+    },
+    {
+      "name": "The big drop",
+      "idea": "Ohio is roller coaster country. One orange track runs through his whole story: the highest start, the longest fall, and a climb nobody knows the end of.",
+      "places": [
+        "Fairground at sunset, the highest peak",
+        "Straight down through a thundercloud",
+        "Ghost tunnel, skeletons, snapped rails",
+        "Red cranberry bog between autumn maples",
+        "Pacific cliffs in fog, the very last car",
+        "City river at noon, drawbridges rising",
+        "Glass tunnel under water, whale sharks",
+        "Neon avenue, crowds on every balcony",
+        "Snowy summit, a car rocking on the edge",
+        "Track ending in mid-air over a grey lake"
+      ]
+    },
+    {
+      "name": "The last planet",
+      "idea": "Ohio is where astronauts come from. His rocket misses the bright planets and drifts out past Brady's world to Purdy's, the one nobody put on the map.",
+      "places": [
+        "Launch pad at dusk, a sea of cameras",
+        "Giant golden rings, a rocket flying past",
+        "Green storm planet, lightning, wreckage",
+        "Ice world, frozen forest, pale blue sun",
+        "Tiny gold moon at the edge of the dark",
+        "Red volcano world, engines firing up",
+        "Pink planet, peach orchards in mid-air",
+        "Mountain top, telescopes all aimed at us",
+        "Rim of a black hole, a ship holding on",
+        "Parachute over a snowy city, morning sun"
+      ]
+    },
+    {
+      "name": "Cape in public",
+      "idea": "Superman was invented in Cleveland. In this comic book Brady and Purdy kept their capes hidden. He wore his in public, and fell out of the sky.",
+      "places": [
+        "Skyscraper roofs at noon, ticker tape",
+        "Pink clouds, a fall with a burning cape",
+        "Crater in a cornfield, smoke, crows",
+        "Sewer lair, a giant octopus, green slime",
+        "Old brick alley, lanterns, a hidden mask",
+        "Steep street of painted houses, sea fog",
+        "Broken steel bridge, held up by one hand",
+        "Southern town swallowed by giant vines",
+        "Printing hall, front pages flying past",
+        "Cracking ice dam above a city, sunrise"
+      ]
+    }
+  ]
+}
