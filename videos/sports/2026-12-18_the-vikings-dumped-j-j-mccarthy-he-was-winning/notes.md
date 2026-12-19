@@ -50,3 +50,10 @@ Calm and sharp, like a detective film: nothing bounces, and the light does the t
 **Names.** The captions keep "jj-mccarthy" and "jamis winston", as in the confirmed transcript. The lettering in the picture says J.J. McCARTHY and JAMEIS WINSTON.
 
 **For the house film.** The way `world.js` travels could be taken over: a route with a kind of move per shot, two places drawn at once during a move, and places that are only painted when the camera gets there. So could the `lamp` flicker in `brush.js`.
+
+### Look picked for v1
+- **Picked:** A (The barefoot case). Film noir: a detective follows bare footprints from a Minnesota diner to New York to find out who gave up on J.J. The viewers give the verdict.
+- **The owner's words:** none, only the letter
+- **The places:** All-night diner, a BLT left behind → Empty theatre stage in one spotlight → Basement archive, drawers to the ceiling → Newspaper presses at full speed → Snowy driveway under a porch lamp → Warm, dry stadium under a glass roof → Smoky card room with a green table → Night train on a steel river bridge → Wet Manhattan rooftops, water towers → Courthouse steps in the first sun
+- **The storyboards were:** A The barefoot case, B Barefoot in Manhattan. They're in `looks/v1-1/`
+- **Picked from these ideas:** A Exiled to the giants, B Barefoot in Manhattan, C The barefoot case, D How to build a BLT, E The loon that got away, F Thumb out for New York. The owner chose C and B
