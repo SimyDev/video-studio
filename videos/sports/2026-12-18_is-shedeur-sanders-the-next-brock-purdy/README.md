@@ -1,13 +1,13 @@
 # Is Shedeur Sanders the next Brock Purdy?
 
-Sports channel, hyper kit, started from `videos/sports/_house-hyper`. Look A, "Prime time in oils": one small hero in an orange helmet gets zapped from film to film, and every film is a cinema poster in thick oil paint. 20 shots, 68.3 s, 20 places.
+Sports channel, hyper kit, started from `videos/sports/_house-hyper`. Look A, "Prime time", since v2 without the oil paint: one small hero in an orange helmet gets zapped from film to film, and every film is an illustrated cinema poster with clean, sharp shapes. 20 shots, 68.3 s, 20 places.
 
 | File | What is in it |
 |---|---|
 | `film.py` | the words, the shots, the place of every shot, the cues and the sounds |
 | `look.py` | the colours and the fonts of the look that was picked |
-| `world.js` | the camera: which place is drawn when (`ROUTE`), what it brushes past (`NEAR`), the move between two places (`MOVE`), and how the letters are painted |
-| `oil.js` | the oil paint over every frame, the big painted letters, and the shapes, light and sprites that every place is drawn with |
+| `world.js` | the camera: which place is drawn when (`ROUTE`), what it brushes past (`NEAR`), the move between two places (`MOVE`), and how the letters arrive |
+| `oil.js` | the shapes, light, smoke, grass and sprites that every place is drawn with, the big gold letters (`epic`), and the last pass that keeps every edge crisp (`clean`). It has its name from v1, which painted every frame in oils here |
 | `hero.js` | the people: helmets, the football, and `man()`, which draws anybody from a pose and a costume |
 | `carpet.js`, `bamboo.js`, `cliff.js` | the three places of the frames that were picked |
 | `umbrellas.js`, `tower.js`, `mansion.js`, `tomb.js`, `redcoats.js`, `fleet.js`, `prison.js`, `hill.js`, `ring.js`, `road.js`, `moon.js`, `safari.js`, `arena.js`, `lab.js`, `western.js`, `volcano.js`, `village.js` | the other places, one file each |

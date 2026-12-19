@@ -1,6 +1,6 @@
 /* 8. The prison film. An island in the fog, with a cell for every player that was picked in his draft. One light is on: the very last one. He's the
    one who got out, and nobody is in the water with him. */
-import { beam, fill, glow, grad, line, oval, poly, put, sprite } from './oil.js';
+import { beam, chip, fill, glow, grad, inside, line, oval, poly, put, sprite } from './oil.js';
 import { GOLD, helmet, limb } from './hero.js';
 const COLS = 44, X0 = 154, Y0 = 424, STEP = 17.4, ROW = 37;
 /** The last cell of the last pick, and the way to the next film. */
@@ -11,7 +11,7 @@ export function prepare(k) {
   const s = { pick: k.stat('purdy_draft_pick') }, r = k.rng(262);
   s.island = k.canvas(1240, 1000, (g) => { g.translate(80, 0);
     /* the rock */
-    let d = 'M-20 800'; for (let x = -20; x <= 1100; x += 30) d += `L${x} ${690 + 40 * Math.abs((x - 540) / 560) ** 3 * 2.2 + (r() - .5) * 20}`; fill(g, `${d}L1100 800Z`, grad(g, 0, 660, 0, 790, '#5a7a84', '#2c4450', '#122430')); for (let i = 0; i < 90; i++) { const x = r() * 1060, y = 690 + r() * 90, w = 16 + r() * 50; fill(g, poly(x, y, x + w, y + 6, x + w * .7, y + 40, x - 8, y + 34), ['#3a5660', '#16303c', '#6a8e94', '#0e222e'][i % 4]); }
+    let d = 'M-20 800'; for (let x = -20; x <= 1100; x += 30) d += `L${x} ${690 + 40 * Math.abs((x - 540) / 560) ** 3 * 2.2 + (r() - .5) * 20}`; fill(g, `${d}L1100 800Z`, grad(g, 0, 660, 0, 790, '#5a7a84', '#2c4450', '#122430')); for (let i = 0; i < 90; i++) { const x = r() * 1060, y = 690 + r() * 90, w = 16 + r() * 50; chip(g, r, x + w / 2, y + 20, w * .75, 24, ['#3a5660', '#16303c', '#6a8e94', '#0e222e'][i % 4]); }
     /* the block */
     fill(g, poly(112, 384, 948, 384, 948, 690, 112, 690), grad(g, 112, 0, 948, 0, '#8aa6a8', [.04, '#64828a'], [.5, '#4a6672'], [1, '#2c4452'])); fill(g, poly(96, 366, 964, 366, 964, 390, 96, 390), '#9ab4b4'); fill(g, poly(96, 388, 964, 388, 964, 396, 96, 396), '#22363f'); for (let j = 1; j < 6; j++) line(g, `M112 ${Y0 + j * ROW - ROW / 2}L948 ${Y0 + j * ROW - ROW / 2}`, 4, 'rgba(16,34,44,.55)');
     for (const [x, w, h] of [[300, 90, 46], [470, 150, 70], [720, 80, 40]]) { fill(g, poly(x, 368, x, 368 - h, x + w, 368 - h, x + w, 368), grad(g, x, 0, x + w, 0, '#7a969a', '#3a545e')); fill(g, poly(x - 6, 368 - h, x + w + 6, 368 - h, x + w + 6, 356 - h, x - 6, 356 - h), '#9ab4b4'); }
@@ -22,7 +22,7 @@ export function prepare(k) {
     for (let x = -10; x < 1100; x += 44) line(g, `M${x} 706L${x} 664`, 5, '#1c323c'); line(g, 'M-10 672L1100 672M-10 688L1100 688', 4, '#1c323c');
     /* the last cell: the bars are bent, the light is on, and a rope of sheets hangs out */
     const [x, y] = cell(s.pick.value - 1); fill(g, poly(x - 10, y - 19, x + 10, y - 19, x + 10, y + 18, x - 10, y + 18), grad(g, 0, y - 18, 0, y + 18, '#fffbd0', '#ffb838', '#ff7a1c')); line(g, `M${x - 4} ${y - 18}Q${x - 9} ${y} ${x - 4} ${y + 18}M${x + 4} ${y - 18}Q${x + 9} ${y} ${x + 4} ${y + 18}`, 2.6, '#2a1410'); line(g, `M${x} ${y + 18}C${x + 12} ${y + 50} ${x - 8} ${y + 76} ${x + 8} ${y + 116}`, 7, '#f2ead0'); for (const q of [38, 62, 88]) fill(g, oval(x + 3, y + q, 6, 5), '#f2ead0'); }, 1.4);
-  s.near = k.canvas(1320, 700, (g) => { g.translate(120, 0); fill(g, 'M-120 250C-40 210 60 260 130 330C200 400 240 520 260 700L-120 700Z', grad(g, 0, 220, 140, 700, '#3a5a66', '#0c1c28', '#050e16')); fill(g, 'M1200 180C1120 200 1010 290 960 400C920 500 900 600 896 700L1200 700Z', grad(g, 960, 200, 1200, 700, '#4a6c76', '#0c1c28', '#050e16')); for (let i = 0; i < 40; i++) { const a = i % 2, x = a ? -100 + r() * 280 : 960 + r() * 220, y = 320 + r() * 360; fill(g, poly(x, y, x + 60, y + 10, x + 40, y + 60, x - 10, y + 44), a ? 'rgba(90,130,140,.28)' : 'rgba(4,10,16,.5)'); } });
+  s.near = k.canvas(1320, 700, (g) => { g.translate(120, 0); for (const [d, c, x0] of [['M-120 250L-60 224L-8 238L38 246L78 290L130 322L162 378L206 420L216 486L246 560L260 700L-120 700Z', grad(g, 0, 220, 140, 700, '#3a5a66', '#0c1c28', '#050e16'), -100], ['M1200 180L1150 190L1096 232L1040 262L1014 320L966 372L948 440L916 508L912 590L896 700L1200 700Z', grad(g, 960, 200, 1200, 700, '#4a6c76', '#0c1c28', '#050e16'), 920]]) { fill(g, d, c); inside(g, d, () => { for (let i = 0; i < 26; i++) { const x = x0 + r() * 300, y = 240 + r() * 420; chip(g, r, x, y, 34 + r() * 40, 26 + r() * 34, i % 2 ? 'rgba(110,150,158,.16)' : 'rgba(4,10,16,.36)'); } }); } });
   s.head = sprite(k, 120, 120, (g) => helmet(g, 0, 0, 36, -.12, '#e0a884', GOLD), { size: 2.4, ox: 60, oy: 60, rims: [[-4, -5, '#fff8d8', .9, 1.4]] });
   return s;
 }

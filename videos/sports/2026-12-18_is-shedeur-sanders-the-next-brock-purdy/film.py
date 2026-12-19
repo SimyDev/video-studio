@@ -1,5 +1,5 @@
-"""Is Shedeur Sanders the next Brock Purdy? v1, "Prime time in oils": one small hero in an orange helmet gets zapped from film to film.
-Words, shots, cues and sounds live here. The picture is in world.js (the paint and the camera) and in a file for every place."""
+"""Is Shedeur Sanders the next Brock Purdy? v2, "Prime time": one small hero in an orange helmet gets zapped from film to film.
+Words, shots, cues and sounds live here. The picture is in world.js (the letters and the camera) and in a file for every place."""
 from kit import Shot, run
 from voice import Voice
 

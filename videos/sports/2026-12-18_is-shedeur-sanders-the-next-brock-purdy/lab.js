@@ -1,5 +1,5 @@
 /* 16. The mad scientist. Two games in two test tubes, and he is the sample: he shrinks in the flask. */
-import { fill, glow, grad, line, oval, poly, put, round, sprite } from './oil.js';
+import { fill, glow, grad, line, oval, poly, puff, put, round, sprite } from './oil.js';
 import { ball, man } from './hero.js';
 const F = [704, 884, 250], BENCH = 1176;                    // the flask, and the top of the bench
 
@@ -21,7 +21,7 @@ export function prepare(k) {
   return s;
 }
 
-const GOO = `vec4 pixel(vec2 p){ vec2 q=p-f.xy; float d=length(q)/f.z; if(d>.95) return vec4(0.); float top=-40.+sin(q.x*.03+t*6.)*7.+sin(q.x*.011-t*4.)*9.; if(q.y<top) return vec4(vec3(.55,.95,.62)*.10,.10); float w=fb(vec2(q.x*.010+sin(q.y*.012+t)*.6,q.y*.010+t*.5)); vec3 c=mix(vec3(.10,.46,.30),vec3(.62,1.,.36),smoothstep(.3,.7,w)); c=mix(c,vec3(.95,1.,.70),smoothstep(26.,0.,q.y-top)); c*=1.15-.65*d*d; vec2 g=vec2(q.x/46.,(q.y+t*210.)/62.); vec2 id=floor(g); float a=h(id+2.); float b=length((fract(g)-.5-vec2(a-.5,0.)*.4)*vec2(1.,1.35)); c=mix(c,vec3(.97,1.,.84),smoothstep(.20,.15,abs(b-.16)+.09)*step(.55,a)); return vec4(c*.88,.88); }`;
+const GOO = `vec4 pixel(vec2 p){ vec2 q=p-f.xy; float d=length(q)/f.z; if(d>.95) return vec4(0.); float top=-40.+sin(q.x*.03+t*6.)*7.+sin(q.x*.011-t*4.)*9.; if(q.y<top) return vec4(vec3(.55,.95,.62)*.10,.10); float w=fb(vec2(q.x*.010+sin(q.y*.012+t)*.6,q.y*.010+t*.5)); vec3 c=mix(vec3(.10,.46,.30),vec3(.62,1.,.36),smoothstep(.3,.7,w)); c=mix(c,vec3(.95,1.,.70),smoothstep(26.,0.,q.y-top)); c*=1.15-.65*d*d; float col=floor(q.x/46.); vec2 g=vec2(q.x/46.,(q.y+t*(150.+130.*h(vec2(col,3.))))/62.+h(vec2(col,8.))), id=floor(g); float a=h(id+2.), e=h(id+11.), b=length((fract(g)-.5-vec2(e-.5,0.)*.3)*vec2(1.,1.35))/(.5+.65*e); c=mix(c,vec3(.97,1.,.84),(smoothstep(.07,.03,abs(b-.20))*.75+smoothstep(.22,.0,b)*.30)*step(.55,a)); return vec4(c*.88,.88); }`;
 const SPARK = `float bolt(vec2 p, vec2 a, vec2 b, float s){ vec2 d=b-a; float l=length(d), x=dot(p-a,d)/l/l, y=dot(p-a,vec2(-d.y,d.x))/l; float j=floor(t*18.)+s, o=(n(vec2(x*7.,j*3.7))-.5)*150.+(n(vec2(x*26.,j*9.1))-.5)*54.; o*=sin(clamp(x,0.,1.)*3.1416); return exp(-abs(y-o)/6.)*step(0.,x)*step(x,1.)+exp(-abs(y-o)/44.)*.34*step(0.,x)*step(x,1.); }
 vec4 pixel(vec2 p){ float on=step(.28,h(vec2(floor(t*9.),3.))); float b=bolt(p,vec2(70.,396.),vec2(f.x,f.y-452.),1.)+bolt(p,vec2(1036.,396.),vec2(f.x,f.y-452.),5.); vec3 c=vec3(.72,.84,1.)*b*on+vec3(.6,.4,1.)*b*b*on*.4; return vec4(c,0.); }`;
 
@@ -32,7 +32,7 @@ export function draw(c, s) {
     fill(g, poly(96, BENCH + 6, 420, BENCH + 6, 420, BENCH - 22, 96, BENCH - 22), '#5a3028'); line(g, `M112 ${BENCH}L112 ${BENCH - 190}M404 ${BENCH}L404 ${BENCH - 190}M100 ${BENCH - 186}L416 ${BENCH - 186}`, 17, '#8a5238'); line(g, `M104 ${BENCH - 194}L414 ${BENCH - 194}`, 5, '#ffd8a0'); for (let i = 0; i < s.n.value; i++) { const X = 190 + i * 136, pop = 1 + .08 * k.hit(t, cue.games2 + .12 + i * .14, 7); glow(g, X, BENCH - 100, 130, '255,170,70', .6); put(g, s.tube, X, BENCH - 10 - 5 * Math.abs(Math.sin(u * 7 + i)), .92 * pop); } });
   const z = k.mix(1.36, .46, small), fx = x + 6 * Math.sin(u * 3), fy = k.mix(y + 190, y + 112, small) + 7 * Math.sin(u * 4.2); c.view(inn, 1, (g) => glow(g, fx, fy - 130 * z, 190, '255,255,210', .7 * small)); for (const g of [inn, fine]) c.view(g, 1, () => put(g, s.him, fx, fy, z, false, .08 * Math.sin(u * 3.4) * (1 + small)));
   if (small > 0) c.view(inn, 1, (g) => glow(g, fx, fy - 130 * z, 220, '255,255,220', .9 * k.hit(t, cue.tiny, 5)));
-  c.view(mid, 1, (g) => { put(g, s.flask, x, y); const r = k.rng(5); for (let i = 0; i < 14; i++) { const a = (r() + u * .55) % 1, X = x + (r() - .5) * 130 + Math.sin(a * 9 + i) * 24; fill(g, oval(X, y - 430 - a * 260, 18 + 46 * a, 15 + 34 * a), `rgba(190,255,200,${.34 * (1 - a)})`); } });
+  c.view(mid, 1, (g) => { put(g, s.flask, x, y); const r = k.rng(5); for (let i = 0; i < 14; i++) { const a = (r() + u * .55) % 1, X = x + (r() - .5) * 130 + Math.sin(a * 9 + i) * 24; puff(g, X, y - 430 - a * 260, 30 + 74 * a, 25 + 56 * a, '190,255,200', .42 * (1 - a)); } });
   c.view(near, 2.2, (g) => g.drawImage(s.near, -120, 1180, 1320, 1000)); const Z = 1 + (cam.z - 1), gx = 700 + (x - 700) * Z, gy = 900 + (y - 900) * Z;
   c.title(c.say('{}', s.n), 262, 700, { at: cue.games2 - .06, size: 560, sy: 1, hit: cue.games2 + .16 }); c.title('GAMES', 262, 866, { at: cue.games2 + .16, fit: 330, size: 190 }); c.note('TINY SAMPLE', 514, 1338, { at: cue.tiny - .04, size: 190, fit: 720, face: 'gold' });
   return { layers: ['back', c.P('spark', SPARK, { f: [gx, gy, F[2] * Z] }), c.P('goo', GOO, { f: [gx, gy, F[2] * Z] }), 'inn', 'mid', 'near'], fine: 'fine', lean: 2.2, epic: { to: [600, 900], deep: .06, near: '#7a1c4a', far: '#1c0a2e' }, finish: { glow: .30, from: .80, vignette: .34 } };

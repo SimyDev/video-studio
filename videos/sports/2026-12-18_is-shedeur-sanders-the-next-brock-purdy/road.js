@@ -1,5 +1,5 @@
 /* 12. The road movie. A red dirt road through Georgia on a hot afternoon, with a peach stand for every pass in a row that arrived. */
-import { fill, glow, grad, line, oval, poly, put, round, sprite } from './oil.js';
+import { blade, fill, glow, grad, line, oval, poly, puff, put, round, sprite, streak, tuft } from './oil.js';
 import { back as helmetBack, ball, limb } from './hero.js';
 const HZ = 640;
 /** The road: a from 0 (near) to 1 (far). x, y and how large things are. */
@@ -22,8 +22,8 @@ export function prepare(k) {
     for (let j = 0; j < 9; j++) { const a = .98 - j * .105, z = 1 / (1 + 7.2 * a), y = HZ + 780 * z, [cx] = at(a); for (let i = -9; i <= 9; i++) { const x = cx + i * 330 * z; if (Math.abs(i) < 2) continue; fill(g, oval(x + 20 * z, y + 3, 110 * z, 20 * z), 'rgba(20,50,30,.45)'); line(g, `M${x} ${y}L${x} ${y - 70 * z}`, 17 * z, '#5a3420'); for (let q = 0; q < 12; q++) { const u = r() * 6.28, d = r() * 70 * z; fill(g, oval(x + Math.cos(u) * d, y - 124 * z + Math.sin(u) * d * .7, 40 * z, 32 * z), ['#2c6a34', '#4c9040', '#86b84a', '#1c4c30'][q % 4]); } for (let q = 0; q < 6; q++) fill(g, oval(x + (r() - .5) * 130 * z, y - 124 * z + (r() - .5) * 90 * z, 10 * z, 10 * z), '#ff8a4a'); } }
     const strip = (w, color, off = 0) => { for (let i = 299; i >= 0; i--) { const [x0, y0, z0] = at(i / 300), [x1, y1, z1] = at((i + 1) / 300); g.fillStyle = color(i / 300); g.beginPath(); g.moveTo(x0 + (off - w) * z0, y0 + 1.5); g.lineTo(x0 + (off + w) * z0, y0 + 1.5); g.lineTo(x1 + (off + w) * z1, y1); g.lineTo(x1 + (off - w) * z1, y1); g.fill(); } const [x, y] = at(0); g.fillStyle = color(0); g.beginPath(); g.moveTo(x + off - w, y); g.lineTo(x + off + w, y); g.lineTo(x + (off + w) * 1.7, 1960); g.lineTo(x + (off - w) * 1.7, 1960); g.fill(); };
     strip(WIDE + 44, (a) => k.blend('#8a3018', '#c87a4a', a)); strip(WIDE, (a) => k.blend('#d8502a', '#f0a070', a)); strip(54, (a) => k.blend('#b83a1c', '#e08a58', a), -110); strip(54, (a) => k.blend('#b83a1c', '#e08a58', a), 110); strip(34, (a) => k.blend('#f08048', '#f8bc8a', a), 8);
-    for (let i = 0; i < 260; i++) { const a = r() ** 1.5, [x, y, z] = at(a), o = (r() * 2 - 1) * WIDE; line(g, `M${x + o * z} ${y}l${40 * z} 0`, 5 * z + 1, i % 2 ? 'rgba(255,190,130,.6)' : 'rgba(110,30,16,.45)'); }
-    for (let i = 0; i < 420; i++) { const y = 900 + r() ** .8 * 1000, x = r() * 1240 - 80, z = (y - HZ) / 780, [cx] = at(Math.max(0, (1 / z - 1) / 7.2)); if (Math.abs(x - cx) < (WIDE + 50) * z) continue; line(g, `M${x} ${y}l${(r() - .5) * 24} ${-24 - r() * 40 * z}`, 4 + 3 * z, ['#b8cc5a', '#2c5c2c', '#7ca43c', '#e8d070'][i % 4]); } });
+    for (let i = 0; i < 260; i++) { const a = r() ** 1.5, [x, y, z] = at(a), o = (r() * 2 - 1) * WIDE; streak(g, x + o * z, y, 54 * z, 5 * z + 1, i % 2 ? 'rgba(255,190,130,.6)' : 'rgba(110,30,16,.45)'); }
+    for (let i = 0; i < 420; i++) { const y = 900 + r() ** .8 * 1000, x = r() * 1240 - 80, z = (y - HZ) / 780, [cx] = at(Math.max(0, (1 / z - 1) / 7.2)); if (Math.abs(x - cx) < (WIDE + 50) * z) continue; tuft(g, x, y, (r() - .5) * 24, 24 + r() * 40 * z, 4 + 3 * z, ['#a4c04c', '#2c5c2c', '#7ca43c', '#bccc58'][i % 4]); } });
   s.stands = [0, 1, 2].map((i) => sprite(k, 270, 260, (g) => stand(g, i, r), { size: 1.6, ox: 135, oy: 245, rims: [[-5, -6, '#fff6cc', .85, 1.6]] }));
   /* his convertible, from behind */
   s.car = sprite(k, 460, 340, (g) => { fill(g, oval(0, 0, 200, 20), 'rgba(70,14,10,.6)'); for (const x of [-140, 140]) fill(g, 'M' + (x - 30) + ' -60L' + (x + 30) + ' -60L' + (x + 26) + ' 4L' + (x - 26) + ' 4Z', '#140a10'); fill(g, 'M-120 -150C-110 -206 110 -206 120 -150Z', '#8ab4c8'); line(g, 'M-120 -150C-110 -206 110 -206 120 -150', 8, '#f6ecd8');
@@ -32,7 +32,7 @@ export function prepare(k) {
   s.ball = sprite(k, 120, 80, (g) => ball(g, 30), { size: 1.6, ox: 60, oy: 40, rims: [[-3, -5, '#fff2b8', .9, 1]] });
   s.near = k.canvas(1320, 1920, (g) => { g.translate(120, 0); const q = k.rng(77), leaf = (x, y, l, a, c) => { g.save(); g.translate(x, y); g.rotate(a); fill(g, `M0 0Q${l * .5} ${-l * .2} ${l} 0Q${l * .5} ${l * .16} 0 0Z`, c); g.restore(); }; line(g, 'M1210 -40C1120 70 1000 120 860 110M1210 160C1160 190 1100 200 1030 250M-130 60C-60 130 10 150 70 140', 24, '#2a1410');
     for (let i = 0; i < 190; i++) { const b = i % 3, a = q(), x = b === 0 ? 1200 - 340 * a : b === 1 ? 1200 - 190 * a : -120 + 200 * a, y = (b === 0 ? -20 + 130 * a : b === 1 ? 160 + 90 * a : 60 + 86 * a) + (q() - .5) * 70; leaf(x, y, 64 + q() * 60, .6 + q() * 2.2, ['#16382a', '#1f5030', '#3a7a3a', '#0e2a24'][i % 4]); } for (const [x, y, R] of [[1010, 170, 36], [1090, 250, 40], [900, 168, 32], [1120, 90, 34], [30, 196, 36]]) fill(g, oval(x, y, R, R), round(g, x - R * .3, y - R * .4, R * 1.4, '#ffd88a', '#f88a4a', '#a82c2c'));
-    for (let i = 0; i < 90; i++) { const x = i % 2 ? -110 + q() * 330 : 840 + q() * 350, l = 160 + q() * 240; line(g, `M${x} 1940Q${x + 10} ${1920 - l * .6} ${x + (q() - .5) * 120} ${1930 - l}`, 10, ['#16382a', '#0e2a24', '#2c5c2c'][i % 3]); } });
+    for (let i = 0; i < 90; i++) { const x = i % 2 ? -110 + q() * 330 : 840 + q() * 350, l = 160 + q() * 240; blade(g, x, 1940, (q() - .5) * 120, l + 10, 20, ['#16382a', '#0e2a24', '#2c5c2c'][i % 3]); } });
   return s;
 }
 
@@ -46,7 +46,7 @@ export function draw(c, s) {
   c.view(mid, 1, (g) => { for (let i = n - 1; i >= 0; i--) { const [x, y, z, side] = spot(i), q = k.pop(t, hit(i), .32); g.save(); g.globalAlpha = q > 0 ? 1 : .0; if (q > 0) put(g, s.stands[i % 3], x, y, z * .86 * (.3 + .7 * q), side > 0); g.restore(); if (q > 0) glow(g, x, y - 120 * z, 230 * z, '255,226,140', .9 * k.hit(t, hit(i), 5)); }
     for (let i = 0; i < n; i++) { const [x, y, z] = spot(i), e = (t - hit(i) + .30) / .30; if (e > 0 && e < 1) { const X = k.mix(car[0] - 50, x, e), Yb = k.mix(car[1] - 190, y - 90 * z, e) - Math.sin(e * Math.PI) * 150 * (1 - z * .5); put(g, s.ball, X, Yb, k.mix(.8, z * .7, e), false, e * 8); } }
     /* dust */
-    const q = k.rng(8); for (let i = 0; i < 16; i++) { const a = (q() + u * .9) % 1, side = i % 2 ? 1 : -1; fill(g, oval(car[0] + side * (120 + 150 * a), car[1] - 6 - 46 * a, 30 + 70 * a, 20 + 40 * a), `rgba(248,176,120,${.42 * (1 - a)})`); } });
+    const q = k.rng(8); for (let i = 0; i < 16; i++) { const a = (q() + u * .9) % 1, side = i % 2 ? 1 : -1; puff(g, car[0] + side * (120 + 150 * a), car[1] - 6 - 46 * a, 40 + 92 * a, 27 + 54 * a, '248,176,120', .5 * (1 - a)); } });
   for (const g of [mid, fine]) c.view(g, 1, () => put(g, s.car, car[0], car[1] + Math.sin(u * 16) * 2, .92, false, Math.sin(u * 2) * .012));
   c.view(near, 2.3, (g) => g.drawImage(s.near, -120, 0, 1320, 1920));
   c.title(c.say('{} STRAIGHT', s.run), 470, 388, { at: cue.p16 - .06, fit: 720, size: 340, hit: cue.p16 + .05 }); c.note('COMPLETIONS VS ATLANTA', 470, 474, { at: cue.p16 + .22, size: 110, fit: 640 }); c.title('BROWNS RECORD', 470, 590, { at: cue.record, fit: 560, size: 200 });

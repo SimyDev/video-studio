@@ -1,5 +1,5 @@
 /* 4. The horror film. A mansion on a hill in a storm. A light goes on for every touchdown, and a bat carries off a football for every interception. */
-import { fill, fork, glow, grad, line, oval, poly, put, sprite } from './oil.js';
+import { blade, fill, fork, glow, grad, line, oval, poly, put, sprite } from './oil.js';
 import { ball, man } from './hero.js';
 /** The front door, which is the way to the next film. */
 export const DOOR = [548, 730, 64, 98];
@@ -22,7 +22,7 @@ export function prepare(k) {
     let d = 'M-80 1920'; for (let x = -80; x <= 1160; x += 10) d += `L${x} ${top(x)}`; fill(g, `${d}L1160 1920Z`, grad(g, 0, 830, 0, 1500, '#5a5a9a', [.07, '#2c2a62'], [.3, '#171440'], [1, '#080618'])); let e = `M-80 ${top(-80)}`; for (let x = -80; x <= 1160; x += 10) e += `L${x} ${top(x)}`; line(g, e, 8, '#8a8ad0');
     /* the path, from where he stands to the door */
     const P = [[581, 856], [640, 910], [760, 950], [800, 1010], [700, 1080], [720, 1160], [880, 1230], [1010, 1330]]; for (let i = 0; i < 120; i++) { const q = i / 119 * (P.length - 1), a = Math.min(P.length - 2, Math.floor(q)), f = q - a, g0 = f * f * (3 - 2 * f), x = P[a][0] + (P[a + 1][0] - P[a][0]) * g0, y = P[a][1] + (P[a + 1][1] - P[a][1]) * f, w = 12 + 62 * (y - 856) / 474; fill(g, oval(x, y, w, w * .34), k.blend('#8a7ab8', '#4a4080', i / 119)); if (i % 5 === 2) fill(g, oval(x - w * .3, y - 2, w * .4, w * .12), '#c9b8e0'); }
-    for (let i = 0; i < 300; i++) { const x = r() * 1240 - 80, y = top(x) + 10 + r() ** 1.4 * 900, z = (y - 800) / 500; line(g, `M${x} ${y}l${(r() - .5) * 20 * z} ${-16 * z - r() * 26 * z}`, 3 + 2 * z, r() < .25 ? '#6a6ab4' : '#0a0820'); }
+    for (let i = 0; i < 300; i++) { const x = r() * 1240 - 80, y = top(x) + 10 + r() ** 1.4 * 900, z = (y - 800) / 500; blade(g, x, y, (r() - .5) * 20 * z, 16 * z + r() * 26 * z, 5 + 5 * z, r() < .25 ? '#6a6ab4' : '#0a0820'); }
     /* a few stones */
     for (const [x, y, z, a] of [[150, 1010, .9, -.1], [262, 968, .7, .08], [60, 1060, 1.1, .12], [960, 1010, .8, .1]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(z, z); fill(g, 'M-30 0L-30 -62C-30 -92 30 -92 30 -62L30 0Z', grad(g, -30, 0, 30, 0, '#8a8ac0', '#3a3670', '#14102e')); line(g, 'M0 -72L0 -34M-12 -58L12 -58', 5, '#14102e'); g.restore(); } });
   s.house = k.canvas(1240, 1000, (g) => { g.translate(80, 0); house(k, g, r); }, 1.5);

@@ -2,19 +2,19 @@
 
 **House film:** `videos/sports/_house-hyper`
 
-**Look:** A, "Prime time in oils", from `looks/v1-2`. Frames a-1 (carpet), a-2 (bamboo) and a-3 (cliff) decide how everything is drawn.
+**Look:** A, "Prime time in oils", from `looks/v1-2`. Frames a-1 (carpet), a-2 (bamboo) and a-3 (cliff) decide how everything is drawn. Since v2 it's the same look without the oil paint: clean shapes, sharp edges, smooth light and smooth gold.
 
 **The idea in one sentence:** the most famous player of his draft is the star of every film on TV, so one small hero in an orange helmet gets zapped from poster to poster, and the light is always on him.
 
 ## Motion direction
-Kinetic and sharp, the sports cell. Everything is paint, also the moves.
+Kinetic and sharp, the sports cell. v1 had paint over everything, also over the moves. In v2 the moves are the same, with clean motion blur.
 
 | | |
 |---|---|
 | Easing | quartic in and out for the camera, a fast start with a soft landing (`k.out`) for what arrives. No third curve |
 | Base unit | .36 s. Letters take 1, a camera move takes 2 (.72 to .88 s), the last pull-out takes 3 (1.1 s) |
 | Transitions | the camera always travels: past something near (a column, a sail, a cable car, a stalk), down or up through something (a wave, leaves, a cloud), or into an opening (the theatre door, the mansion's door, the last cell, the earth, the gate). No cuts and no fades |
-| Letters | always painted from left to right with one ragged stroke, in gold or cream. Silver only in the silent film. Once they are there, they stay still |
+| Letters | always arrive from left to right, behind one straight, slanted edge (in v1 one ragged brush stroke), in gold or cream. Silver only in the silent film. Once they are there, they stay still |
 | What moves first | the thing that is the number (umbrellas, bats, cable cars, peach stands), then the letters on the word |
 | What stays still | the ground, the horizon and the big shapes. Only weather, light and a slow push keep them alive |
 | The one surprise | the volcano film turns out to be on a TV in a snowy street, and every house is watching him |
@@ -66,6 +66,24 @@ Kinetic and sharp, the sports cell. Everything is paint, also the moves.
 **Fixed after the review sheets:** his head was behind the letters on the tower, a branch covered him at the mansion, 11-3 had the same layout as 199TH, the flag with PICK 262 stood outside the safe area, the lion's mane looked like a scarf, he couldn't be seen in the flask, REAL? came too late to read, and wide brush strokes left bits of gold around the letters.
 
 **For the house film:** `ROUTE` and `MOVE` in `world.js` (a camera that travels from any place to the next), and painting a place only when the camera gets there.
+
+### v2, 2026-12-18
+**Asked for:** "Can we do that same exact video, but not in "oil"?"
+
+**The same:** the words, the timing, the 20 shots and places and their order, every camera move, the layouts, the colours, the numbers and their sources, the captions and the sounds. `film.py` only has another description at the top.
+
+**Changed**
+- The oil paint over every frame is gone. `oil()` in `oil.js` became `clean()`, which only makes the edges a little crisper. It isn't an ink look, because "Prime time in ink" was turned down.
+- The gold letters are smooth, with a thin bevel of light and a soft shadow, instead of brushed. They arrive in the same .36 s, behind a straight edge instead of a ragged stroke.
+- The camera moves have twice as many samples, because the paint used to hide the grain in them.
+
+**Drawings that only worked with a brush over them, redrawn in the same spot**
+- carpet: the photographers have real arms and a camera with a lit screen
+- prison and volcano: facets of rock instead of square patches
+- volcano: a dark peak behind his head instead of a smudge of smoke, and an eruption of several flames instead of one cone
+- fleet, lab, road and safari: soft smoke, steam and dust instead of see-through circles. The bubbles in the flask no longer stand in rows
+- road, safari and mansion: grass in blades instead of blunt strokes. Sand, snow and street marks run out thin
+- western: he holds the ball now, his shadow starts at his feet, the rail that stuck into the frame is gone, and the porch post is whole
 
 ### Look picked for v1
 - **Picked:** A (Prime time in oils). One small hero in an orange helmet gets zapped from film to film, each one a hand-painted cinema poster in thick oil paint, with the light always on him.

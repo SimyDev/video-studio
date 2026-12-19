@@ -1,5 +1,5 @@
 /* 15. The Roman film. Everybody looks at him, so he isn't overlooked. And then all the thumbs go down. */
-import { fill, glow, grad, line, oval, poly, put, round, sprite } from './oil.js';
+import { fill, glow, grad, line, oval, poly, put, round, sprite, streak } from './oil.js';
 import { limb, man } from './hero.js';
 /** The gate in the wall, which is the way to the next film. */
 export const GATE = [474, 742, 132, 196];
@@ -26,7 +26,7 @@ export function prepare(k) {
     band((x) => ROW(x, 0) + 30, FOOT, grad(g, 0, 720, 0, 1060, '#f2cc94', '#c88e5c', '#8a5440')); band((x) => ROW(x, 0) + 24, (x) => ROW(x, 0) + 46, '#fff0c8'); for (const x of [-10, 150, 320, 760, 930, 1090]) { const y = ROW(x, 0) + 44, e = FOOT(x) - 34, w = 46 * (1 + q2(x) * .7); fill(g, `M${x - w} ${y}L${x + w} ${y}L${x + w} ${e - 30}L${x} ${e}L${x - w} ${e - 30}Z`, grad(g, x - w, 0, x + w, 0, '#e03a34', '#a81c28', '#6a0e20')); line(g, `M${x - w} ${e - 32}L${x} ${e - 2}L${x + w} ${e - 32}`, 8, '#ffd264'); fill(g, oval(x, (y + e) / 2 - 16, 18, 22), '#ffd264'); }
     const [x, y, w, h] = GATE; fill(g, `M${x - 26} ${y + h + 8}L${x - 26} ${y + 50}C${x - 26} ${y - 50} ${x + w + 26} ${y - 50} ${x + w + 26} ${y + 50}L${x + w + 26} ${y + h + 8}Z`, '#ffe6b4'); fill(g, `M${x} ${y + h + 4}L${x} ${y + 56}C${x} ${y - 18} ${x + w} ${y - 18} ${x + w} ${y + 56}L${x + w} ${y + h + 4}Z`, grad(g, 0, y, 0, y + h, '#12081e', '#3a1630')); for (let i = 1; i < 5; i++) line(g, `M${x + i * w / 5} ${y + 4}L${x + i * w / 5} ${y + 74}`, 8, '#7a5a6a'); line(g, `M${x + 4} ${y + 44}L${x + w - 4} ${y + 44}`, 7, '#7a5a6a');
     /* the sand */
-    band(FOOT, () => 1920, grad(g, 0, 950, 0, 1900, '#ffe2a4', [.25, '#f2bc70'], [.7, '#c47a44'], [1, '#6a3430'])); for (let i = 0; i < 420; i++) { const Y = 970 + r() ** 1.4 * 940, z = (Y - 800) / 500, X = r() * 1240 - 80; line(g, `M${X} ${Y}q${30 * z} ${(r() - .5) * 10} ${70 * z} 0`, 2 + 4 * z, i % 2 ? 'rgba(255,240,196,.6)' : 'rgba(130,66,44,.42)'); }
+    band(FOOT, () => 1920, grad(g, 0, 950, 0, 1900, '#ffe2a4', [.25, '#f2bc70'], [.7, '#c47a44'], [1, '#6a3430'])); for (let i = 0; i < 420; i++) { const Y = 970 + r() ** 1.4 * 940, z = (Y - 800) / 500, X = r() * 1240 - 80; streak(g, X, Y, 92 * z, 2 + 4 * z, i % 2 ? 'rgba(255,240,196,.5)' : 'rgba(130,66,44,.42)', (r() - .5) * 6); }
     for (const [X, Y, a, l] of [[800, 1130, .2, 90], [160, 1180, -.3, 110], [930, 1400, .5, 130]]) { g.save(); g.translate(X, Y); g.rotate(a); line(g, `M${-l} 0L${l} 0`, 9, '#5a2c20'); fill(g, poly(l, -14, l + 44, 0, l, 14), '#d8dbe6'); g.restore(); }
     /* the shade: the sun only gets to one side */
     g.save(); g.globalCompositeOperation = 'multiply'; fill(g, 'M-80 -10L760 -10L640 560L610 960L420 1130L-80 1330Z', 'rgba(104,74,168,.86)'); fill(g, 'M-80 1330L420 1130L460 1150L-80 1390Z', 'rgba(170,120,170,.6)'); g.restore(); });

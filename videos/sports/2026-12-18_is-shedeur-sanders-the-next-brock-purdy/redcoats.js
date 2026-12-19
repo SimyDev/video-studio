@@ -1,6 +1,6 @@
 /* 6. The silent film, with the coats coloured in by hand. Everyone who was picked before Brady marches through the snow: one redcoat for every
    pick, and he comes last, in blue. */
-import { fill, fork, grad, line, oval, poly, put, sprite } from './oil.js';
+import { fill, fork, grad, line, oval, poly, put, sprite, streak } from './oil.js';
 import { SILVER, ball, limb, man } from './hero.js';
 const COLS = 18;
 
@@ -22,7 +22,7 @@ export function prepare(k) {
     for (const [x, w, h] of [[40, 110, 60], [170, 80, 46], [690, 120, 60], [840, 90, 50], [960, 130, 66]]) { const y = 640; fill(g, poly(x, y, x, y - h, x + w, y - h, x + w, y), '#8e8c90'); fill(g, poly(x - 10, y - h, x + w * .5, y - h - 46, x + w + 10, y - h), '#e6e6ea'); for (let i = 0; i < 3; i++) fill(g, poly(x + 14 + i * 30, y - h + 18, x + 28 + i * 30, y - h + 18, x + 28 + i * 30, y - 12, x + 14 + i * 30, y - 12), i === 1 ? '#e8d8b0' : '#5a585e'); }
     fill(g, poly(560, 640, 560, 520, 630, 520, 630, 640), '#9a989c'); fill(g, poly(552, 520, 595, 400, 638, 520), '#6a686e'); line(g, 'M595 400L595 372', 5, '#4a484e');
     for (const [x, y, l] of [[-20, 650, 80], [330, 646, 70], [480, 642, 52], [1090, 650, 84]]) fork(g, r, x, y, l, -1.57, 10, '#6e6c72', 5, .5);
-    fill(g, 'M-80 660C200 612 420 640 620 632C860 620 1000 650 1160 630L1160 1920L-80 1920Z', grad(g, 0, 620, 0, 1500, '#f4f4f6', [.3, '#dadbe2'], [.7, '#b4b6c2'], [1, '#74768a'])); for (let i = 0; i < 240; i++) { const y = 650 + r() ** 1.6 * 1200, z = (y - 600) / 700, x = r() * 1240 - 80, w = (20 + r() * 120) * (.3 + z); line(g, `M${x} ${y}q${w * .5} ${-6 * z - 3} ${w} 0`, 2 + 5 * z, i % 2 ? 'rgba(255,255,255,.7)' : 'rgba(112,116,138,.35)'); }
+    fill(g, 'M-80 660C200 612 420 640 620 632C860 620 1000 650 1160 630L1160 1920L-80 1920Z', grad(g, 0, 620, 0, 1500, '#f4f4f6', [.3, '#dadbe2'], [.7, '#b4b6c2'], [1, '#74768a'])); for (let i = 0; i < 240; i++) { const y = 650 + r() ** 1.6 * 1200, z = (y - 600) / 700, x = r() * 1240 - 80, w = (20 + r() * 120) * (.3 + z); streak(g, x, y, w * 1.25, 2 + 5 * z, i % 2 ? 'rgba(255,255,255,.6)' : 'rgba(112,116,138,.35)', 3 * z + 1.5); }
     /* the trail behind him */
     for (let i = 0; i < 12; i++) fill(g, oval(120 - i * 40, 1340 + (i % 2) * 18, 17, 7), 'rgba(84,88,112,.6)'); });
   s.near = k.canvas(1320, 1920, (g) => { g.translate(120, 0); const q = k.rng(3); fork(g, q, 1130, 1640, 420, -1.9, 70, '#1c1a20', 6, .42); fill(g, 'M-120 1660C200 1580 500 1660 760 1620C960 1590 1100 1640 1200 1610L1200 1920L-120 1920Z', grad(g, 0, 1600, 0, 1920, '#c9cbd6', '#5a5c70', '#1c1c26')); for (const [x, h] of [[40, 190], [140, 150], [250, 176], [880, 160], [980, 190]]) { line(g, `M${x} 1800L${x + 8} ${1700 - h * .3}`, 22, '#1c1a20'); fill(g, oval(x + 8, 1700 - h * .3 - 4, 18, 8), '#eceef4'); } line(g, 'M20 1716L300 1700M840 1712L1040 1700', 12, '#1c1a20'); });

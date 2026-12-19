@@ -1,6 +1,6 @@
 /* 9. The car chase film, with cable cars. A steep street by the bay on a bright morning. There's a car on the hill for every win, and Purdy hangs on
    the first one. */
-import { fill, glow, grad, line, oval, poly, put, round, sprite } from './oil.js';
+import { fill, glow, grad, line, oval, poly, put, round, sprite, streak } from './oil.js';
 import { GOLD, ball, man } from './hero.js';
 /** The street: z is how near it is, 1 is at our feet. */
 const Y = (z) => 404 + 900 * z ** .92, X = (x, z) => 540 + x * z, ROAD = 420;
@@ -29,7 +29,7 @@ export function prepare(k) {
     fill(g, poly(-80, 470, 1160, 470, 1160, 620, -80, 620), grad(g, 0, 470, 0, 600, '#a8d4e0', '#4a90b0')); line(g, 'M150 560L150 330M196 560L196 330M140 372L206 372M140 430L206 430M140 500L206 500', 13, '#e0603c'); line(g, 'M-80 400Q60 500 172 334Q330 560 620 506', 6, '#e0603c'); line(g, 'M-80 512L620 520', 9, '#c84c30');
     const road = (w, c) => { const L = [], R = []; for (let i = 0; i <= 60; i++) { const z = .115 * (2.2 / .115) ** (i / 60); L.push(X(-w, z), Y(z)); R.unshift(X(w, z), Y(z)); } const P = new Path2D(); for (let i = 0; i < L.length; i += 2) P[i ? 'lineTo' : 'moveTo'](L[i], L[i + 1]); for (let i = R.length - 2; i >= 0; i -= 2) P.lineTo(R[R.length - 2 - i], R[R.length - 1 - i]); P.closePath(); fill(g, P, c); };
     road(ROAD + 120, grad(g, 0, 500, 0, 1900, '#e8d8c0', '#c0a8a0', '#7a6a8a')); road(ROAD, grad(g, 0, 500, 0, 1900, '#b8b0b8', '#7c7890', '#3c3a5c'));
-    for (let i = 0; i < 260; i++) { const z = .13 * (2.1 / .13) ** r(), x = (r() * 2 - 1) * ROAD * .94, w = 22 * z; line(g, `M${X(x, z) - w} ${Y(z)}L${X(x, z) + w} ${Y(z)}`, 4 * z + 1, x > 60 ? 'rgba(255,226,170,.5)' : 'rgba(50,46,90,.35)'); }
+    for (let i = 0; i < 260; i++) { const z = .13 * (2.1 / .13) ** r(), x = (r() * 2 - 1) * ROAD * .94, w = 22 * z; streak(g, X(x, z) - w * 1.35, Y(z), w * 2.7, 4 * z + 1, x > 60 ? 'rgba(255,226,170,.45)' : 'rgba(50,46,90,.35)'); }
     for (const x of [-215 - 64, -215 + 64, 195 - 64, 195 + 64, -215, 195]) line(g, `M${X(x, .115)} ${Y(.115)}L${X(x, 2.2)} ${Y(2.2)}`, Math.abs(x + 215) < 1 || x === 195 ? 5 : 9, Math.abs(x + 215) < 1 || x === 195 ? '#2c2848' : '#f0e0c8');
     /* where the side streets cross, the street is flat */
     for (const z of [.26, .52, .95]) line(g, `M${X(-ROAD, z)} ${Y(z)}L${X(ROAD, z)} ${Y(z)}`, 16 * z, 'rgba(255,240,210,.55)');

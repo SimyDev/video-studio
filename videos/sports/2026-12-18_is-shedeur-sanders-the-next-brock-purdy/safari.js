@@ -1,5 +1,5 @@
 /* 14. The safari film. One lion in an orange helmet on a rock, and every jeep in the country around him. */
-import { fill, glow, grad, line, oval, poly, put, round, sprite } from './oil.js';
+import { blade, fill, glow, grad, line, oval, poly, puff, put, sprite, tuft } from './oil.js';
 import { helmet, limb } from './hero.js';
 
 /** The lion, sitting up on his rock, looking to the right. 0, 0 is between his front paws. */
@@ -29,14 +29,14 @@ export function prepare(k) {
     fill(g, 'M120 560C260 520 380 420 470 400L640 396C740 420 860 520 1010 560Z', grad(g, 0, 396, 0, 560, '#b8a0c0', '#e8b08a')); fill(g, 'M446 408L470 398L640 394L672 408C650 424 640 412 622 432C600 418 590 436 566 420C544 440 520 418 500 430C484 418 466 424 446 408Z', '#fffaf0');
     fill(g, poly(-80, 548, 1160, 548, 1160, 1920, -80, 1920), grad(g, 0, 548, 0, 1700, '#f6d078', [.12, '#e8b04a'], [.45, '#d8943a'], [1, '#7a4418']));
     for (const [x, y, z] of [[60, 566, .6], [210, 560, .46], [860, 562, .5], [1010, 574, .7], [330, 556, .34], [740, 556, .32]]) { line(g, `M${x} ${y}L${x - 5 * z} ${y - 92 * z}M${x - 4 * z} ${y - 60 * z}L${x - 50 * z} ${y - 110 * z}M${x - 4 * z} ${y - 60 * z}L${x + 46 * z} ${y - 110 * z}`, 12 * z, '#5a3018'); for (let i = 0; i < 12; i++) fill(g, oval(x + (r() - .5) * 190 * z, y - (112 + r() * 26) * z, 46 * z, 15 * z), ['#4a5a24', '#7a7a2c', '#2c3c1c'][i % 3]); }
-    for (let i = 0; i < 700; i++) { const y = 560 + r() ** 1.3 * 1300, z = (y - 480) / 600, x = r() * 1240 - 80; line(g, `M${x} ${y}l${(r() - .5) * 22 * z} ${-12 - 30 * z * r()}`, 2 + 3.4 * z, ['#fff0b0', '#b8702c', '#f2c860', '#8a4e1c'][i % 4]); }
+    for (let i = 0; i < 700; i++) { const y = 560 + r() ** 1.3 * 1300, z = (y - 480) / 600, x = r() * 1240 - 80; tuft(g, x, y, (r() - .5) * 22 * z, 14 + 30 * z * r(), 2 + 3 * z, ['#f4d27c', '#b8702c', '#e8b850', '#a0622a'][i % 4]); }
     /* the tracks that lead to him */
     for (const a of [-.9, -.4, .5, 1.0, 2.2, 2.8, 3.6, 4.2]) for (const o of [-13, 13]) { const X = 540 + Math.cos(a) * 640, Yy = 980 + Math.sin(a) * 560; line(g, `M${540 + Math.cos(a) * 280 + o} ${990 + Math.sin(a) * 120}Q${540 + Math.cos(a) * 460} ${990 + Math.sin(a) * 250} ${X + o * 2} ${Yy}`, 9, 'rgba(120,66,24,.45)'); }
     /* his rock */
     fill(g, oval(560, 1106, 310, 60), 'rgba(90,40,14,.55)'); fill(g, 'M250 1104C262 1010 330 960 420 944L690 936C780 950 846 1010 862 1096C780 1136 330 1140 250 1104Z', grad(g, 260, 940, 860, 1120, '#fff0c8', [.3, '#d8a068'], [.7, '#8a5436'], '#4a2818')); fill(g, 'M420 944L690 936C720 946 700 966 660 970L440 976C410 970 400 954 420 944Z', '#fff6d8'); for (const d of ['M330 1010L380 1120', 'M520 984L500 1124', 'M690 976L730 1120', 'M790 1020L770 1100']) line(g, d, 9, '#5a3020'); });
   s.lion = sprite(k, 560, 470, lion, { size: 1.8, ox: 320, oy: 440, rims: [[-7, -7, '#fffbe0', 1, 2], [7, 6, '#5a1c10', .4, 4]] });
   s.jeeps = [0, 1].map((b) => [2, 3].map((n) => sprite(k, 340, 280, (g) => jeep(g, !!b, n, r), { size: b ? 1.5 : 1.2, ox: 170, oy: 262, rims: b ? [[0, 7, '#f2c060', .7, 3]] : [[-4, -6, '#fffbe0', .8, 1.6]] })));
-  s.near = k.canvas(1320, 800, (g) => { g.translate(120, 0); for (let i = 0; i < 240; i++) { const x = -110 + r() * 1300, l = 120 + r() * 330 * (.45 + Math.abs(x - 540) / 640); line(g, `M${x} 820Q${x + 8} ${800 - l * .6} ${x + (r() - .5) * 130} ${806 - l}`, 9, ['#3a1c0c', '#5a2c10', '#8a4a1a', '#24100a'][i % 4]); } });
+  s.near = k.canvas(1320, 800, (g) => { g.translate(120, 0); for (let i = 0; i < 240; i++) { const x = -110 + r() * 1300, l = 120 + r() * 330 * (.45 + Math.abs(x - 540) / 640); blade(g, x, 820, (r() - .5) * 130, l + 14, 17, ['#3a1c0c', '#5a2c10', '#8a4a1a', '#24100a'][i % 4]); } });
   return s;
 }
 
@@ -46,7 +46,7 @@ export function draw(c, s) {
   const { k, t, u, cue, cam } = c, back = c.L('back'), mid = c.L('mid'), near = c.L('near'), fine = c.L('fine'), big = k.out(t, cue.biggest - .12, .5);
   cam.cy = 900; cam.z = 1.04 - .04 * k.ease(t, c.start - .3, cue.draft); c.view(back, 1, (g) => g.drawImage(s.land, -80, 0, 1240, 1920));
   const roll = (i) => (1 - k.out(t, c.start - .34 + i * .05, .9)), beat = Math.floor(t * 11);
-  for (const [i, [x, y, z, b, n]] of RING.entries()) { const g = b ? near : mid, a = Math.atan2(y - 950, x - 540), o = roll(i) * 130 * z; c.view(g, b ? 1.5 : 1, () => { const X = x + Math.cos(a) * o * 1.6, Yy = y + Math.sin(a) * o * .4 + Math.sin(u * 14 + i) * 1.4 * z; for (let j = 0; j < 4; j++) fill(g, oval(X + (j - 1.5) * 90 * z, Yy - 4 - j * 2, 70 * z, 22 * z), `rgba(255,226,160,${.10 + .4 * roll(i)})`); put(g, s.jeeps[b][n - 2], X, Yy, z); });
+  for (const [i, [x, y, z, b, n]] of RING.entries()) { const g = b ? near : mid, a = Math.atan2(y - 950, x - 540), o = roll(i) * 130 * z; c.view(g, b ? 1.5 : 1, () => { const X = x + Math.cos(a) * o * 1.6, Yy = y + Math.sin(a) * o * .4 + Math.sin(u * 14 + i) * 1.4 * z; for (let j = 0; j < 4; j++) puff(g, X + (j - 1.5) * 90 * z, Yy - 4 - j * 2, 90 * z, 30 * z, '255,226,160', .14 + .5 * roll(i)); put(g, s.jeeps[b][n - 2], X, Yy, z); });
     if (!b) c.view(mid, 1, (q) => { for (let j = 0; j < n; j++) if (k.rng(i * 31 + j * 7 + beat)() < .10 + .34 * big) { const fx = x + (j - (n - 1) / 2) * 74 * z, fy = y - 172 * z; glow(q, fx, fy, 150 * z + 20, '255,250,226', .95); glow(q, fx, fy, 34 * z + 6, '255,255,255', 1); } }); }
   for (const g of [mid, fine]) c.view(g, 1, () => { if (g === mid) glow(g, 570, 780, 420, '255,236,160', .35 + .2 * big); put(g, s.lion, 556, 966, .96 + .06 * big + .05 * k.hit(t, cue.biggest, 5), false, .008 * Math.sin(u * 2)); });
   c.view(near, 2.4, (g) => g.drawImage(s.near, -120, 1240, 1320, 800));

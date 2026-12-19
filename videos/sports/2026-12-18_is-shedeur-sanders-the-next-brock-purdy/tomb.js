@@ -1,5 +1,5 @@
 /* 5. The adventure film. He holds his torch up in an old tomb, and finds out that this has happened before: two quarterbacks are painted on the wall. */
-import { fill, glow, grad, line, oval, poly, put, sprite } from './oil.js';
+import { fill, glow, grad, line, oval, poly, put, sprite, streak } from './oil.js';
 import { GOLD, SILVER, ball, helmet, limb, man } from './hero.js';
 
 /** A quarterback the way they painted kings: flat, from the side, with an outline. Facing right. */
@@ -26,7 +26,7 @@ export function prepare(k) {
     g.save(); g.translate(214, 1112); g.scale(1.74, 1.74); king(g, '#1f3a78', '#0e1c42', SILVER); g.restore(); g.save(); g.translate(866, 1112); g.scale(-1.74, 1.74); king(g, '#b8241f', '#5a0e10', GOLD); g.restore();
     /* what time did to it */
     for (let i = 0; i < 60; i++) { const x = r() * 1200 - 60, y = 60 + r() * 1150, w = 10 + r() * 44; fill(g, poly(x, y, x + w, y - w * .3, x + w * 1.2, y + w * .4, x + w * .3, y + w * .7), i % 3 ? 'rgba(122,74,34,.35)' : 'rgba(250,224,170,.4)'); }
-    fill(g, poly(-80, 1206, 1160, 1206, 1160, 1920, -80, 1920), grad(g, 0, 1206, 0, 1500, '#6a3c1e', '#a8682e', '#5a3018')); for (let i = 0; i < 150; i++) { const x = r() * 1240 - 80, y = 1220 + r() * 640, w = 40 + r() * 130; line(g, `M${x} ${y}q${w * .5} ${-10 - r() * 10} ${w} 0`, 6, i % 2 ? 'rgba(240,180,100,.4)' : 'rgba(50,24,14,.4)'); } });
+    fill(g, poly(-80, 1206, 1160, 1206, 1160, 1920, -80, 1920), grad(g, 0, 1206, 0, 1500, '#6a3c1e', '#a8682e', '#5a3018')); for (let i = 0; i < 150; i++) { const x = r() * 1240 - 80, y = 1220 + r() * 640, w = 40 + r() * 130; const bow = 5 + r() * 5; streak(g, x, y, w * 1.2, 7, i % 2 ? 'rgba(240,180,100,.4)' : 'rgba(50,24,14,.4)', bow); } });
   s.near = k.canvas(1320, 1920, (g) => { g.translate(120, 0); for (const [x, w, m] of [[-120, 190, 1], [1010, 190, -1]]) { fill(g, poly(x, 0, x + w, 0, x + w, 1920, x, 1920), grad(g, m > 0 ? x : x + w, 0, m > 0 ? x + w : x, 0, '#0c0608', '#24120c', [.8, '#4a2614'], [1, '#e08a3a'])); for (let y = 120; y < 1900; y += 170) { line(g, `M${x} ${y}L${x + w} ${y}`, 12, '#0c0608'); for (let i = 0; i < 3; i++) sign(g, (i + y) % 6, x + 40 + i * 58, y + 85, .9, '#6a3418'); } } });
   s.him = sprite(k, 300, 420, (g) => { man(g, { behind: true, arms: [[[-58, -164], [-62, -112]], [[62, -216], [70, -286]]], legs: [[[-22, -60], [-28, 0]], [[22, -60], [30, 0]]] }, { coat: ['#c08a4a', '#5a3418'], leg: ['#8a6a3c', '#4a3018'], belt: '#3a1a0c' }); line(g, 'M-30 -198L34 -112', 9, '#3a1a0c'); fill(g, poly(22, -116, 56, -116, 58, -76, 22, -76), '#5a2c14'); line(g, 'M70 -270L74 -340', 13, '#4a2412'); }, { size: 2.2, ox: 130, oy: 400, rims: [[6, -7, '#ffe09a', 1, 2], [-7, -3, '#ff9a3c', .8, 2]] });
   return s;

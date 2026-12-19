@@ -1,7 +1,7 @@
-/* Prime time in oils. One small hero gets zapped from film to film, and every film is a poster that somebody painted by hand.
+/* Prime time. One small hero gets zapped from film to film, and every film is a cinema poster.
    Every place has a file of its own with prepare(k), which paints once what stays, and draw(c, s), which gives its layers back to front. This
-   file has the camera: while it moves from one film to the next, both are drawn, MOVE joins them, and then the whole thing is painted. */
-import { epic, fill, flat, grad, oil, poly } from './oil.js';
+   file has the camera: while it moves from one film to the next, both are drawn, and MOVE joins them. */
+import { clean, epic, fill, flat, grad, poly } from './oil.js';
 import * as carpet from './carpet.js';
 import * as umbrellas from './umbrellas.js';
 import * as tower from './tower.js';
@@ -51,19 +51,19 @@ const NEAR = {
   post(k, g) { fill(g, poly(350, 0, 730, 0, 730, 1920, 350, 1920), grad(g, 350, 0, 730, 0, '#140806', '#4a2614', '#8a4c22', '#2a120a', '#e05a1c')); const r = k.rng(9); for (let i = 0; i < 46; i++) { const x = 370 + r() * 330, y = r() * 1920; fill(g, poly(x, y, x + 7, y, x + 5, y + 260, x + 1, y + 260), 'rgba(12,4,4,.65)'); } },
 };
 
-/* Two films, and the camera between them. mode 1: across, 2: up or down, 3: through the opening. The alpha is how sharp it has to stay. */
+/* Two films, and the camera between them. mode 1: across, 2: up or down, 3: through the opening. */
 const MOVE = `
 vec4 A(vec2 q){ return at(a,q); } vec4 B(vec2 q){ vec2 o=max(abs(q-vec2(540.,960.))-vec2(540.,960.),0.); return at(b,clamp(q,vec2(1.),vec2(1079.,1919.)))*vec4(vec3(exp(-length(o)/90.)),1.); }
 vec4 pixel(vec2 p){ vec4 c=vec4(0.);
   if(mode<2.5){ bool across=mode<1.5; float size=across?1080.:1920.;
-    for(int i=0;i<14;i++){ float f=(float(i)+h(p+float(i)))/14.-.5, o=clamp(u+vel*f,0.,1.)*size; vec2 q=across?vec2(p.x+dir*o,p.y):vec2(p.x,p.y+dir*o); float s=across?q.x:q.y;
+    for(int i=0;i<32;i++){ float f=(float(i)+h(p+float(i)))/32.-.5, o=clamp(u+vel*f,0.,1.)*size; vec2 q=across?vec2(p.x+dir*o,p.y):vec2(p.x,p.y+dir*o); float s=across?q.x:q.y;
       vec4 col=(dir>0.?s<size:s>=0.)?A(q):B(across?vec2(q.x-dir*size,q.y):vec2(q.x,q.y-dir*size));
       float seam=(across?p.x:p.y)-(dir>0.?size-o:o); vec2 m=across?vec2(seam*.8+540.,p.y):vec2(p.x,seam*.8+960.); if(m.x>0.&&m.x<1080.&&m.y>0.&&m.y<1920.){ vec4 w=at(near,m); col=vec4(over(col.rgb,w),col.a*(1.-w.a)); } c+=col; }
-    c/=14.; }
+    c/=32.; }
   else { vec2 mid=vec2(540.,960.), hc=hole.xy+hole.zw*.5; float far=max(1080./hole.z,1920./hole.w)*1.12;
-    for(int i=0;i<10;i++){ float f=(float(i)+h(p+float(i)))/10.-.5, e=clamp(u+vel*f*.8,0.,1.), z=exp(log(far)*e); vec2 at0=mix(hc,mid,e), q=(p-at0)/z+hc, d=abs(q-hc)-hole.zw*.5;
+    for(int i=0;i<24;i++){ float f=(float(i)+h(p+float(i)))/24.-.5, e=clamp(u+vel*f*.8,0.,1.), z=exp(log(far)*e); vec2 at0=mix(hc,mid,e), q=(p-at0)/z+hc, d=abs(q-hc)-hole.zw*.5;
       float inside=smoothstep(4.,-4.,max(d.x,d.y)*z)*smoothstep(.02,.42,e); vec4 under=A(clamp(q,vec2(0.),vec2(1080.,1920.)))*vec4(vec3(1.-.5*e),1.); c+=mix(under,B((p-at0)/(z/far)+mid),inside); }
-    c/=10.; }
+    c/=24.; }
   return c; }`;
 const io = (u) => { const x = Math.min(1, Math.max(0, u)); return x < .5 ? 8 * x ** 4 : 1 - (-2 * x + 2) ** 4 / 2; };
 
@@ -76,11 +76,11 @@ function tools(k, t, slot, j, mute) {
   const shot = k.shots[j], cam = { z: 1, x: 0, y: 0, cx: 540, cy: 860 }, used = {};
   const L = (name) => k.layer(`${slot}${name}`);
   const gold = (g, h) => grad(g, 0, -h, 0, 0, '#fff6cc', [.45, '#ffd264'], [.64, '#f09a2c'], [1, '#ffd37a']), silver = (g, h) => grad(g, 0, -h, 0, 0, '#ffffff', [.45, '#e6e2d8'], [.64, '#a8a6a6'], [1, '#e8e4da']);
-  /* every letter is painted in the same way: from left to right, in .36 s, with one ragged stroke */
+  /* every letter arrives in the same way: from left to right, in .36 s, behind one straight, slanted edge */
   const write = (name, words, x, y, { at = null, sy = 1, size = 100, fit = 0, font = 'number', align = 'center', color, face = 'gold', hit = null, turn = 0, until = null } = {}) => {
     const q = (at === null ? 1 : k.out(t, at, .36)) * (until === null ? 1 : 1 - k.leave(t, until, .3)); if (mute || q <= 0) return; if (fit) size = Math.min(size, k.fill(words, fit, font)); used[name] = true;
     const g = L(name), w = k.measure(words, { font, size }).width, x0 = align === 'center' ? -w / 2 : align === 'right' ? -w : 0, h = size * .72; g.save(); g.translate(x, y); if (turn) g.rotate(turn); const z = 1 + .07 * (hit === null ? 0 : k.hit(t, hit, 7)); g.scale(z, z * sy);
-    if (q < 1) { const X = x0 - 50 + (w + 130) * q, p = new Path2D(); p.moveTo(x0 - 60, 40); p.lineTo(x0 - 60, -h - 40); for (let i = 0; i <= 8; i++) p.lineTo(X - i * 6 + Math.sin(i * 2.4 + size) * 26, -h - 40 + (h + 80) * i / 8); p.closePath(); g.clip(p); }
+    if (q < 1) { const X = x0 - 10 + (w + 20 + h * .3) * q; g.clip(poly(x0 - 60, 40, x0 - 60, -h - 40, X + 12, -h - 40, X - h * .3 - 12, 40)); }
     k.text(g, words, 0, 0, { font, size, align, color: color ?? (face === 'silver' ? silver(g, h) : face === 'cream' ? '#fff1cf' : gold(g, h)) }); g.restore();
   };
   return { k, t, u: t - shot.start, start: shot.start, end: k.shots[j + 1]?.start ?? k.duration, cue: k.cue, cam, used, L, say: k.say.bind(k), write,
@@ -99,12 +99,12 @@ export function draw(k, t, s) {
     if (!s.made.has(place)) { for (const old of s.made.keys()) if (s.made.size > 3 && !pair.some((n) => ROUTE[shots[n].name][0] === old)) s.made.delete(old); s.made.set(place, place.prepare(k)); }
     const c = tools(k, t, slot, j, j !== i), shown = place.draw(c, s.made.get(place));
     const words = c.used.type ? epic(k, c.L('type'), `${slot}words`, shown.epic ?? {}) : null, notes = c.used.small ? epic(k, c.L('small'), `${slot}notes`, { deep: .024, near: '#5a1a1c', far: '#1c1020', cast: .7, ...(shown.epic ? { to: shown.epic.to } : {}), ...(shown.small ?? {}) }) : null;
-    const scene = flat(k, `${slot}scene`, shown.layers.map((l) => (typeof l === 'string' ? c.L(l) : l)), { fine: shown.fine ? c.L(shown.fine) : null, words, notes, fold: !!way });
-    return { scene, notes, lean: shown.lean ?? .5, finish: { glow: .24, from: .80, vignette: .24, ...(shown.finish ?? {}) } };
+    const scene = flat(k, `${slot}scene`, shown.layers.map((l) => (typeof l === 'string' ? c.L(l) : l)), { words, notes });
+    return { scene, finish: { glow: .24, from: .80, vignette: .24, ...(shown.finish ?? {}) } };
   });
   const a = seen[0], b = seen.at(-1), f = a.finish, h = b.finish, print = { print: 0, paper: .35, grain: .02, vignette: k.mix(f.vignette, h.vignette, u), glow: k.mix(f.glow, h.glow, u), from: k.mix(f.from, h.from, u) };
-  if (!way) return k.finish([oil(k, a.scene, { lean: a.lean, notes: a.notes })], print);
+  if (!way) return k.finish([clean(k, a.scene)], print);
   const out = way === 'out', e = out ? 1 - io(u) : io(u), vel = (io(u + .05) - io(u - .05)) / .1 / (LENGTH[way] * 30) * 1.3, mode = way === 'r' || way === 'l' ? 1 : way === 'u' || way === 'd' ? 2 : 3;
   const joined = k.pass(MOVE, { a: (out ? b : a).scene, b: (out ? a : b).scene, near: s.near[mode < 3 ? what : 'post'], u: e, vel, mode, dir: way === 'r' || way === 'd' ? 1 : -1, hole: mode === 3 ? what : [0, 0, 1, 1] }, { to: 'joined' });
-  k.finish([oil(k, joined, { lean: k.mix(a.lean, b.lean, u) })], print);
+  k.finish([clean(k, joined)], print);
 }

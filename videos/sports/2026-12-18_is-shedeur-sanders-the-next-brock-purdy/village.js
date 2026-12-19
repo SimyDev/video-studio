@@ -1,5 +1,5 @@
 /* 20. Home. It snows, and every house in the street has the same thing on: him. The volcano was on the TV in the first one. */
-import { fill, glow, grad, line, oval, poly, put, round, sprite } from './oil.js';
+import { fill, glow, grad, line, oval, poly, put, round, sprite, streak } from './oil.js';
 import { helmet, man } from './hero.js';
 import { fir } from './cliff.js';
 /** The TV in the near house: the camera comes out of it. */
@@ -25,7 +25,7 @@ export function prepare(k) {
   s.hill = k.canvas(1240, 1920, (g) => { g.translate(80, 0); /* the hill, the street that winds up, the houses */
     fill(g, 'M-80 700C60 620 240 560 420 566C620 560 860 560 1160 660L1160 1920L-80 1920Z', grad(g, 0, 560, 0, 1800, '#a8c4f4', [.2, '#7a9ae0'], [.5, '#4a68b8'], [1, '#141f54'])); for (let i = 0; i < 60; i++) fir(g, r, k, r() * 1240 - 80, 640 + r() * 30 - 40 * Math.sin(r() * 3), 60 + r() * 46, '#101c48', '#c0d4ff', 1);
     const road = [[610, 610, 10], [500, 690, 18], [640, 780, 34], [560, 900, 62], [760, 1060, 110], [700, 1300, 190], [620, 1920, 360]]; for (const [o, c] of [[1.25, '#c0d4fa'], [1, '#5a74c0'], [.7, '#7a96dc']]) { let a = '', b = ''; for (let i = 0; i < road.length - 1; i++) for (let q = 0; q < 1; q += .1) { const e = q * q * (3 - 2 * q), [x0, y0, w0] = road[i], [x1, y1, w1] = road[i + 1], x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * q, w = (w0 + (w1 - w0) * q) * o; a += `${a ? 'L' : 'M'}${x - w} ${y}`; b = `L${x + w} ${y}${b}`; } fill(g, `${a}${b}Z`, c); }
-    for (let i = 0; i < 240; i++) { const y = 640 + r() ** .8 * 1200, z = (y - 560) / 700, x = r() * 1240 - 80; line(g, `M${x} ${y}q${40 * z} ${-10 * z} ${90 * z} 0`, 2 + 6 * z, i % 2 ? 'rgba(230,240,255,.35)' : 'rgba(24,36,96,.25)'); }
+    for (let i = 0; i < 240; i++) { const y = 640 + r() ** .8 * 1200, z = (y - 560) / 700, x = r() * 1240 - 80; streak(g, x, y, 112 * z, 2 + 6 * z, i % 2 ? 'rgba(230,240,255,.35)' : 'rgba(24,36,96,.25)', 5 * z); }
     for (const [i, [x, y, z]] of s.at.entries()) { fill(g, oval(x, y, 230 * z, 26 * z), '#dce8ff'); put(g, houses[(i * 5 + 1) % 6], x, y, z, i % 3 === 1 && i !== 12); if (i % 2) fir(g, r, k, x - 250 * z, y + 10, 260 * z, '#0e1a40', '#b0c8ff', 1); }
     /* the lamps in the street */
     for (const [x, y, z] of [[520, 900, .5], [640, 1010, .7], [560, 720, .3]]) { line(g, `M${x} ${y}L${x} ${y - 230 * z}`, 12 * z, '#0c1434'); fill(g, oval(x, y - 246 * z, 20 * z, 24 * z), '#ffe8a8'); } });

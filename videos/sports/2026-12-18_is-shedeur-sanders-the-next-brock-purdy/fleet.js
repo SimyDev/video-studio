@@ -1,6 +1,6 @@
 /* 7. The sea film. A harbour at sunrise, with a tall ship for every game he started: the wins sail in the sun, and the losses go down. He gets his
    shot from the deck of the nearest one. */
-import { fill, glow, grad, line, oval, poly, put, sprite } from './oil.js';
+import { fill, glow, grad, line, oval, poly, puff, put, sprite } from './oil.js';
 import { SILVER, ball, man } from './hero.js';
 const HZ = 704;
 /* where they are: x, how far down the water, and how large. Every fifth one or so is lost. */
@@ -40,7 +40,7 @@ export function draw(c, s) {
       if (bright > 0) glow(g, X, y - 130 * z, 200 * z, '255,214,130', .30 * bright + .5 * k.hit(t, cue.b113 - .5 + order * .5, 6)); line(g, `M${X - 150 * z} ${y + 8}Q${X} ${y + 16 * z + 6} ${X + 150 * z} ${y + 6}`, 7 * z + 2, 'rgba(236,250,240,.75)'); if (down > .1) for (let j = 0; j < 5; j++) fill(g, oval(X + (j - 2) * 50 * z, y + 4 - Math.abs(Math.sin(t * 7 + j)) * 26 * z, 20 * z, 11 * z), 'rgba(236,250,244,.85)'); } });
   /* his shot */
   const dx = -160, dy = 800 + roll; c.view(act, 1.4, (g) => { g.drawImage(s.deck, dx, dy, 1400, 1300); put(g, s.gun, 700 + 26 * kick, dy + 366, 1.0, false, -.10); });
-  if (t > cue.shot - .02) c.view(act, 1.4, (g) => { const e = t - cue.shot, mx = 540, my = dy + 310; glow(g, mx, my, 460, '255,190,90', Math.min(1, kick * 1.5)); if (e < .16) for (let i = 0; i < 9; i++) { const a = Math.PI + .12 + (i - 4) * .2, l = 200 - Math.abs(i - 4) * 30; fill(g, poly(mx, my - 12, mx + Math.cos(a) * l, my + Math.sin(a) * l, mx, my + 12), i % 2 ? '#ffb030' : '#fff6c0'); } const q = k.rng(40); for (let i = 0; i < 22; i++) { const a = Math.PI + .1 + (q() - .5) * 1.1, v = 130 + q() * 340, d = v * (1 - Math.exp(-e * 3)), z = (26 + q() * 50) * (.6 + e * .9); fill(g, oval(mx + Math.cos(a) * d, my + Math.sin(a) * d - e * 34, z, z * .8), `rgba(${i % 3 ? '255,232,200' : '196,150,150'},${.62 * Math.exp(-e * 1.1)})`); } g.save(); g.translate(mx - e * 1250, my - e * 360 + e * e * 330); g.rotate(-e * 16); if (e < .9) ball(g, 27); g.restore(); });
+  if (t > cue.shot - .02) c.view(act, 1.4, (g) => { const e = t - cue.shot, mx = 540, my = dy + 310; glow(g, mx, my, 460, '255,190,90', Math.min(1, kick * 1.5)); if (e < .16) for (let i = 0; i < 9; i++) { const a = Math.PI + .12 + (i - 4) * .2, l = 200 - Math.abs(i - 4) * 30; fill(g, poly(mx, my - 12, mx + Math.cos(a) * l, my + Math.sin(a) * l, mx, my + 12), i % 2 ? '#ffb030' : '#fff6c0'); } const q = k.rng(40); for (let i = 0; i < 22; i++) { const a = Math.PI + .1 + (q() - .5) * 1.1, v = 130 + q() * 340, d = v * (1 - Math.exp(-e * 3)), z = (26 + q() * 50) * (.6 + e * .9); puff(g, mx + Math.cos(a) * d, my + Math.sin(a) * d - e * 34, z * 1.35, z * 1.1, i % 3 ? '255,232,200' : '196,150,150', .72 * Math.exp(-e * 1.1)); } g.save(); g.translate(mx - e * 1250, my - e * 360 + e * e * 330); g.rotate(-e * 16); if (e < .9) ball(g, 27); g.restore(); });
   for (const g of [act, fine]) c.view(g, 1.4, () => put(g, s.him, 850, dy + 372 - 8 * kick, 1.22));
   /* the rigging */
   c.view(near, 2.3, (g) => { for (let i = 0; i < 7; i++) line(g, `M${1150 - i * 34} -40L${1090 + i * 6} 1300`, 9, '#1a0c14'); for (let y = 60; y < 1240; y += 96) line(g, `M${918 + y * .14} ${y}L1150 ${y + 26}`, 7, '#1a0c14'); });

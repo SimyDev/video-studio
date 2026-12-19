@@ -1,6 +1,6 @@
 /* 1. The premiere, from the frame that was picked. Everyone who was picked before him stands in line on the red carpet, one guest for every
    pick, and all the lights are on the last one. The line runs over the ground of a street that is seen from a crane. */
-import { fill, glow, grad, line, oval, poly, put, sprite } from './oil.js';
+import { box, fill, glow, grad, line, oval, poly, put, sprite } from './oil.js';
 import { limb, star } from './hero.js';
 const HZ = 590, K = 700, MAN = 262, F = 1400, TURNS = 5 * Math.PI, FADE = Math.log(700 / 112) / TURNS;
 /** The middle of the line, a from 0 (him) to 1 (the doors): x, y on screen, and how large things are there. */
@@ -18,9 +18,9 @@ function lady(g, gown, hair, skin) {
 }
 /** A photographer from behind, with the camera up. */
 export function snapper(g, hat) {
-  for (const m of [-1, 1]) fill(g, `M${m * 70} -190C${m * 110} -190 ${m * 150} -206 ${m * 168} -232C${m * 176} -246 ${m * 164} -262 ${m * 148} -266L${m * 60} -312L${m * 34} -270L${m * 40} -200Z`, grad(g, m * 40, -300, m * 160, -200, '#1c1434', '#2a2048'));
+  for (const m of [-1, 1]) { limb(g, m * 88, -172, m * 116, -262, 32, 23, '#2a2048', '#150f28'); limb(g, m * 116, -262, m * 52, -352, 23, 15, '#2a2048', '#1a1230'); fill(g, oval(m * 48, -360, 17, 19), '#2c1c30'); }
   fill(g, 'M-136 0C-140 -118 -116 -180 -64 -204C-30 -216 30 -216 64 -204C116 -180 140 -118 136 0Z', grad(g, -120, -200, 120, 0, '#2c2148', '#150f28', '#0b0818')); line(g, 'M-70 -198C-40 -150 -20 -80 -16 0', 9, '#0b0818');
-  fill(g, oval(0, -258, 44, 54), '#1c1330'); fill(g, poly(-12, -318, 12, -318, 12, -350, -12, -350), '#0d0918'); fill(g, 'M-34 -350L34 -350L40 -392L-40 -392Z', '#0d0918');
+  fill(g, oval(0, -258, 44, 54), '#1c1330'); fill(g, box(-54, -392, 108, 62, 9), '#0d0918'); fill(g, box(-19, -408, 38, 22, 5), '#0d0918'); fill(g, box(-27, -382, 54, 38, 4), grad(g, 0, -382, 0, -344, '#8a6aa8', '#c8384a')); /* what he sees: the carpet, small on his screen */
   if (hat) { fill(g, 'M-78 -276C-40 -294 40 -294 78 -276C72 -260 -72 -260 -78 -276Z', '#1a1230'); fill(g, 'M-46 -280C-46 -334 -20 -332 0 -324C20 -332 46 -334 46 -280Z', '#231942'); } else fill(g, 'M-47 -254C-52 -326 52 -326 47 -254C40 -226 -40 -226 -47 -254Z', '#120c22');
 }
 
