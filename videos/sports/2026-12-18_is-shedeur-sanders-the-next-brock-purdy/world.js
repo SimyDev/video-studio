@@ -26,7 +26,7 @@ import * as village from './village.js';
 /* Where every shot is, and how the camera gets there. Past something near (r, l, u, d), or through an opening in the last place
    (in, with [x, y, w, h] of the opening). `out` is for the end: the last film turns out to be on a TV. */
 const ROUTE = {
-  hook: [carpet], now: [umbrellas, 'in', [486, 606, 108, 108]], slide: [tower, 'u', 'umbrella'], rough: [mansion, 'd', 'dust'], before: [tomb, 'in', mansion.DOOR], brady: [redcoats, 'r', 'column'],
+  hook: [carpet], now: [umbrellas, 'in', carpet.DOORS], slide: [tower, 'u', 'umbrella'], rough: [mansion, 'd', 'dust'], before: [tomb, 'in', mansion.DOOR], brady: [redcoats, 'r', 'column'],
   fleet: [fleet, 'l', 'sail'], purdy: [prison, 'd', 'wave'], five: [hill, 'in', prison.LAST], ring: [ring, 'l', 'tram'], wins: [bamboo, 'r', 'stalk'], peach: [road, 'd', 'leaves'],
   nowhere: [moon, 'u', 'cloud'], biggest: [safari, 'in', moon.EARTH], doubted: [arena, 'l', 'trunk'], tiny: [lab, 'in', arena.GATE], cliff: [cliff, 'r', 'snow'], real: [western, 'd', 'rock'],
   ask: [volcano, 'l', 'post'], tell: [village, 'out', village.TV],

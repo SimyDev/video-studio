@@ -85,6 +85,19 @@ Kinetic and sharp, the sports cell. v1 had paint over everything, also over the 
 - road, safari and mansion: grass in blades instead of blunt strokes. Sand, snow and street marks run out thin
 - western: he holds the ball now, his shadow starts at his feet, the rail that stuck into the frame is gone, and the porch post is whole
 
+### v3, 2026-12-18
+**Asked for:** the text "Shedeur, the next Purdy?" in the very first scene a little lower, for the thumbnails of TikTok and Instagram.
+
+**Changed, only in the first shot (`carpet.js`)**
+- SHEDEUR and THE NEXT PURDY? are 155 px lower, at the same size. SHEDEUR used to start around y 155 and now starts around y 310.
+- The palace, the skyline and the far end of the carpet came down 92 px (`LOW` and `DOWN`), because the title would have covered the lit door. The line of guests is a little closer together. He, 144TH PICK, the photographers, the source and the caption are where they were.
+- The two upper ledges of the palace lost their gold edge and the small pillars between them. They're behind THE NEXT PURDY? now, and looked like a line through it.
+- The camera flies into the same door, at its new height (`DOORS`).
+
+**The crop:** Instagram's grid shows the middle of the video at 3:4. Sources differ on the size: 1080 x 1440 (y 240 to 1680) or 1012 x 1350 (y 285 to 1635). The title fits both. For TikTok's grid no size was found, so it's assumed to be about the same. The sizes are from the summary of a web search, and nobody checked them in the apps or page by page. Some of the pages it found: [Hopper HQ](https://www.hopperhq.com/blog/instagram-reel-size/), [Buffer](https://buffer.com/resources/instagram-image-size/), [Planoly](https://planoly.com/blog/guide-to-instagrams-new-vertical-grid).
+
+**For the house film:** a line at y 285 in `review.py safe`, so that the title of a first shot always stays inside the thumbnail.
+
 ### Look picked for v1
 - **Picked:** A (Prime time in oils). One small hero in an orange helmet gets zapped from film to film, each one a hand-painted cinema poster in thick oil paint, with the light always on him.
 - **The owner's words:** none, only the letter

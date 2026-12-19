@@ -12,4 +12,4 @@ Sports channel, hyper kit, started from `videos/sports/_house-hyper`. Look A, "P
 | `carpet.js`, `bamboo.js`, `cliff.js` | the three places of the frames that were picked |
 | `umbrellas.js`, `tower.js`, `mansion.js`, `tomb.js`, `redcoats.js`, `fleet.js`, `prison.js`, `hill.js`, `ring.js`, `road.js`, `moon.js`, `safari.js`, `arena.js`, `lab.js`, `western.js`, `volcano.js`, `village.js` | the other places, one file each |
 
-A place has `prepare(k)`, which paints once what stays, and `draw(c, s)`, which returns its layers from back to front. To change a move between two places, change its line in `ROUTE`. The opening that the camera flies into belongs to the place it leaves (`DOOR`, `LAST`, `EARTH`, `GATE`) or, at the end, to the place it lands in (`TV`).
+A place has `prepare(k)`, which paints once what stays, and `draw(c, s)`, which returns its layers from back to front. To change a move between two places, change its line in `ROUTE`. The opening that the camera flies into belongs to the place it leaves (`DOORS`, `DOOR`, `LAST`, `EARTH`, `GATE`) or, at the end, to the place it lands in (`TV`).

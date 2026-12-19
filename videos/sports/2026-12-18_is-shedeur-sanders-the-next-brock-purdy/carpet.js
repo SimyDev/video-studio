@@ -2,7 +2,12 @@
    pick, and all the lights are on the last one. The line runs over the ground of a street that is seen from a crane. */
 import { box, fill, glow, grad, line, oval, poly, put, sprite } from './oil.js';
 import { limb, star } from './hero.js';
-const HZ = 590, K = 700, MAN = 262, F = 1400, TURNS = 5 * Math.PI, FADE = Math.log(700 / 112) / TURNS;
+/* The first shot is the thumbnail, and the grids of the apps only show about y 285 to 1635 of it. So the title starts at y 310, and LOW brings the
+   horizon down to make room for it. DOWN is how far the palace and the far end of the carpet come down with it. He stays where he is, at y 1290. */
+const LOW = 110, HZ = 590 + LOW, K = 700 - LOW, MAN = 262, F = 1400, TURNS = 5 * Math.PI, FADE = Math.log(700 / 112) / TURNS;
+const DOWN = 92, TITLE = 155;
+/** The doors of the palace, which are the way to the next film. */
+export const DOORS = [486, 606 + DOWN, 108, 108];
 /** The middle of the line, a from 0 (him) to 1 (the doors): x, y on screen, and how large things are there. */
 const spot = (a) => { const q = a * TURNS, off = K * Math.exp(-FADE * q), wide = 415 * (1 - Math.exp(-q * .9)) * (1 - .55 * a * a); return [540 + 14 * (1 - a) + Math.sin(q) * wide, HZ + off, off / K]; };
 const ground = ([x, y, z]) => [(x - 540) / z, F / z], seen = ([X, D]) => [540 + X * F / D, HZ + K * F / D];
@@ -40,17 +45,17 @@ export function prepare(k) {
     fill(g, poly(-80, 900, -80, 690, 1160, 690, 1160, 900), '#12123a');
     /* the palace */
     const T = (a, b, c, d, col) => fill(g, poly(540 - a, b, 540 + a, b, 540 + c, d, 540 - c, d), col); T(250, 598, 250, 716, grad(g, 290, 0, 790, 0, '#5a2438', '#c9743c', '#ffb65a', '#c9743c', '#5a2438')); T(186, 556, 186, 600, grad(g, 354, 0, 726, 0, '#6b2a3a', '#e89048', '#6b2a3a')); T(120, 526, 120, 560, grad(g, 420, 0, 660, 0, '#7a3040', '#f2a050', '#7a3040'));
-    for (const [a, b] of [[250, 598], [186, 556], [120, 526]]) line(g, `M${540 - a} ${b}L${540 + a} ${b}`, 5, '#ffdf9a'); for (let x = -232; x <= 232; x += 29) if (Math.abs(x) > 70) { line(g, `M${540 + x} 610L${540 + x} 706`, 9, '#3a1630'); line(g, `M${543 + x} 610L${543 + x} 706`, 3, '#ffd68a'); }
-    for (const x of [-96, -64, -32, 32, 64, 96]) line(g, `M${540 + x} 530L${540 + x} 556`, 5, '#4a1c34'); fill(g, 'M478 716L478 640C478 596 602 596 602 640L602 716Z', '#fff6d2'); line(g, 'M478 716L478 640C478 596 602 596 602 640L602 716', 8, '#7a2c34'); line(g, 'M540 606L540 716M510 612L510 716M570 612L570 716', 4, '#e8943c');
+    line(g, 'M290 598L790 598', 5, '#ffdf9a'); /* only this ledge is gold: the two above it are behind the title, and would cross it out */ for (let x = -232; x <= 232; x += 29) if (Math.abs(x) > 70) { line(g, `M${540 + x} 610L${540 + x} 706`, 9, '#3a1630'); line(g, `M${543 + x} 610L${543 + x} 706`, 3, '#ffd68a'); }
+    fill(g, 'M478 716L478 640C478 596 602 596 602 640L602 716Z', '#fff6d2'); line(g, 'M478 716L478 640C478 596 602 596 602 640L602 716', 8, '#7a2c34'); line(g, 'M540 606L540 716M510 612L510 716M570 612L570 716', 4, '#e8943c');
     for (const [x, h, z] of [[60, 250, 1.1], [196, 190, .85], [890, 200, .9], [1010, 270, 1.15], [-20, 180, .8]]) { line(g, `M${x} 716C${x + 6} ${716 - h * .5} ${x - 8} ${716 - h * .8} ${x + 4} ${716 - h}`, 9 * z, '#0c0b26'); for (let i = 0; i < 11; i++) { const a = -Math.PI * (i / 10) * 1.16 + .25, w = 74 * z; line(g, `M${x + 4} ${716 - h}Q${x + 4 + Math.cos(a) * w * .7} ${716 - h + Math.sin(a) * w * .8 - 10} ${x + 4 + Math.cos(a) * w} ${716 - h + Math.sin(a) * w * .42 + 22}`, 7 * z, i % 3 ? '#0c0b26' : '#3a2a4a'); } }
     glow(g, 540, 660, 330, '255,176,84', .62, .6); glow(g, 540, 664, 120, '255,236,180', .8); }, 1);
   s.street = k.canvas(1240, 1360, (g) => { g.translate(80, -600); const q = k.rng(4);
-    fill(g, poly(-80, 700, 1160, 700, 1160, 1960, -80, 1960), grad(g, 0, 700, 0, 1960, '#7a3c4c', [.10, '#3c2458'], [.34, '#231c50'], [.7, '#15133a'], [1, '#0a0a22']));
-    for (let i = 0; i < 420; i++) { const z = q() ** 2.2, y = 706 + z * 1200, w = (30 + q() * 190) * (.2 + z), x = -80 + q() * 1240, warm = Math.exp(-(((x - 540) / 340) ** 2)); line(g, `M${x - w} ${y}L${x + w} ${y}`, 2 + z * 9, q() < .5 ? `rgba(8,8,34,${.14 + q() * .2})` : `rgba(${warm > .4 ? '255,170,96' : '110,120,230'},${(.05 + q() * .13) * (warm > .4 ? 1.5 : 1)})`); }
-    for (const x of [300, 390, 455, 540, 625, 690, 780]) fill(g, poly(x - 12, 712, x + 12, 712, x + 34 + (x - 540) * .25, 1180, x - 34 + (x - 540) * .25, 1180), grad(g, 0, 712, 0, 1180, 'rgba(255,190,104,.42)', 'rgba(255,150,90,0)'));
+    fill(g, poly(-80, 700 + DOWN, 1160, 700 + DOWN, 1160, 1960, -80, 1960), grad(g, 0, 700 + DOWN, 0, 1960, '#7a3c4c', [.10, '#3c2458'], [.34, '#231c50'], [.7, '#15133a'], [1, '#0a0a22']));
+    for (let i = 0; i < 420; i++) { const z = q() ** 2.2, y = 706 + DOWN + z * (1200 - DOWN), w = (30 + q() * 190) * (.2 + z), x = -80 + q() * 1240, warm = Math.exp(-(((x - 540) / 340) ** 2)); line(g, `M${x - w} ${y}L${x + w} ${y}`, 2 + z * 9, q() < .5 ? `rgba(8,8,34,${.14 + q() * .2})` : `rgba(${warm > .4 ? '255,170,96' : '110,120,230'},${(.05 + q() * .13) * (warm > .4 ? 1.5 : 1)})`); }
+    for (const x of [300, 390, 455, 540, 625, 690, 780]) fill(g, poly(x - 12, 712 + DOWN, x + 12, 712 + DOWN, x + 34 + (x - 540) * .25, 1200, x - 34 + (x - 540) * .25, 1200), grad(g, 0, 712 + DOWN, 0, 1200, 'rgba(255,190,104,.42)', 'rgba(255,150,90,0)'));
     /* the carpet, from the doors to below the frame */
     const side = (w) => { const L = [], R = []; for (let i = 0; i <= 600; i++) { const a = ground(spot(i / 600)), b = ground(spot(Math.min(1, i / 600 + .001))), c = i === 600 ? ground(spot(.999)) : a, d = i === 600 ? a : b, len = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1, nx = -(d[1] - c[1]) / len, ny = (d[0] - c[0]) / len; L.push(seen([a[0] + nx * w, a[1] + ny * w])); R.push(seen([a[0] - nx * w, a[1] - ny * w])); } return [L, R]; };
-    const band = (w, color) => { const [L, R] = side(w); for (let i = 599; i >= 0; i--) { const y = (L[i][1] + R[i][1]) / 2, f = k.sat((y - 700) / 560); g.fillStyle = color(f); g.beginPath(); g.moveTo(...L[i + 1]); g.lineTo(...R[i + 1]); g.lineTo(R[i][0], R[i][1] + 1.5); g.lineTo(L[i][0], L[i][1] + 1.5); g.fill(); } };
+    const band = (w, color) => { const [L, R] = side(w); for (let i = 599; i >= 0; i--) { const y = (L[i][1] + R[i][1]) / 2, f = k.sat((y - 700 - DOWN) / (560 - DOWN)); g.fillStyle = color(f); g.beginPath(); g.moveTo(...L[i + 1]); g.lineTo(...R[i + 1]); g.lineTo(R[i][0], R[i][1] + 1.5); g.lineTo(L[i][0], L[i][1] + 1.5); g.fill(); } };
     const run0 = (w, c0) => fill(g, poly(554 - w, 1284, 554 + w, 1284, 554 + w * 2.0, 1960, 554 - w * 2.0, 1960), c0);
     g.save(); g.translate(0, 10); band(196, () => 'rgba(6,4,24,.55)'); g.restore(); band(182, (f) => k.blend('#ffcf7a', '#b5702c', f)); run0(184, grad(g, 0, 1284, 0, 1960, '#c07a30', '#3a1a1c')); band(160, (f) => k.blend('#ff5a3a', '#b01626', k.sat(f * 1.5))); run0(160, grad(g, 0, 1284, 0, 1960, '#b81828', '#8a1224', '#34081a')); band(70, (f) => k.blend('#ff8a58', '#cc2430', k.sat(f * 1.6)));
     for (let i = 0; i < 260; i++) { const y = 1290 + q() * 600, w = 160 + (y - 1284) * .24, x = 554 + (q() * 2 - 1) * w; line(g, `M${x} ${y}l${(x - 554) * .05} ${20 + q() * 46}`, 5, q() < .5 ? 'rgba(255,90,70,.16)' : 'rgba(60,4,20,.22)'); } }, 1);
@@ -61,7 +66,7 @@ export function prepare(k) {
   return s;
 }
 
-const SKY = `vec4 pixel(vec2 p){ float y=p.y/720.; vec3 c=mix(vec3(.030,.040,.150),vec3(.110,.100,.360),smoothstep(0.,.62,y)); c=mix(c,vec3(.46,.17,.40),smoothstep(.50,.92,y)); c=mix(c,vec3(1.,.50,.26),exp(-length((p-vec2(540.,690.))*vec2(.62,1.))/250.)*.85);
+const SKY = `vec4 pixel(vec2 p){ p.y-=${DOWN}.; float y=p.y/720.; vec3 c=mix(vec3(.030,.040,.150),vec3(.110,.100,.360),smoothstep(0.,.62,y)); c=mix(c,vec3(.46,.17,.40),smoothstep(.50,.92,y)); c=mix(c,vec3(1.,.50,.26),exp(-length((p-vec2(540.,690.))*vec2(.62,1.))/250.)*.85);
   float f=fb(vec2(p.x*.0032+t*.02,p.y*.0075)), g=fb(vec2(p.x*.0066-t*.015+9.,p.y*.015+4.)); c=mix(c,mix(vec3(.20,.17,.50),vec3(.92,.42,.42),smoothstep(.2,.95,y)),smoothstep(.46,.78,f*.7+g*.35)*.62);
   for(int i=0;i<6;i++){ float u=float(i), side=i<3?-1.:1.; vec2 a=vec2(540.+side*(90.+u*26.),700.); float w=side*(.16+.20*mod(u,3.))+sin(t*.9+u*2.1)*.07; vec2 d=vec2(sin(w),-cos(w)), q=p-a; float l=dot(q,d), v=abs(dot(q,vec2(-d.y,d.x))), wide=9.+l*.085; float b=smoothstep(wide,wide*.35,v)*step(0.,l)*exp(-l/1050.); c+=vec3(1.,.86,.60)*b*(.40+.25*f); }
   return vec4(c,1.); }`;
@@ -69,8 +74,8 @@ const MEN = [[26, 1480, .92, 0, 0], [1062, 1440, .88, 1, 1], [196, 1790, 1.02, 1
 
 export function draw(c, s) {
   const { k, t, u, cue, cam } = c, snap = k.hit(t, cue.pick, 4), far = c.L('far'), mid = c.L('mid'), near = c.L('near'), fine = c.L('fine'), him = [554, 1290];
-  cam.cy = 660; cam.z = 1 + .016 * u + .012 * k.out(t, cue.pick, .6);
-  c.view(far, 1, (g) => g.drawImage(s.town, -80, 0, s.town.w, s.town.h));
+  cam.cy = 660 + DOWN; cam.z = 1 + .016 * u + .012 * k.out(t, cue.pick, .6);
+  c.view(far, 1, (g) => g.drawImage(s.town, -80, DOWN, s.town.w, s.town.h));
   c.view(mid, 1, (g) => { g.drawImage(s.street, -80, 600, s.street.w, s.street.h);
     /* the guests, the farthest one first. When he is named, the light runs down the line to him */
     const wave = k.ease(t, cue.went - .1, cue.pick + .05), n = s.line.length; for (let i = n - 1; i >= 0; i--) { const [x, y, z, flip, who, q] = s.line[i]; shade2(g, x, y, z); const lit = Math.exp(-(((i / n - (1 - wave)) / .07) ** 2)) * (wave > 0 && wave < 1 ? 1 : 0); put(g, s.cast[who], x, y + Math.sin(u * 2 + q * 9) * z * 1.5 - lit * 16 * z, z * MAN / 262, flip); if (lit > .15) glow(g, x, y - 130 * z, 110 * z + 20, '255,236,190', lit * .5); }
@@ -85,8 +90,8 @@ export function draw(c, s) {
     const beat = Math.floor(u * 6); for (const [i, [x, y, z]] of MEN.entries()) { const on = i < 2 && u < .7 ? 1 : k.rng(i * 37 + beat + 2)() < .42 + .5 * snap ? .9 : 0; if (on) flash(x, y - 372 * z, on, i < 2 ? 1.05 : .72); }
     const q = k.rng(beat + 5); for (let i = 0; i < 9; i++) { const a = q() < .5, x = a ? q() * 130 : 960 + q() * 110, y = 840 + q() * 330; glow(g, x, y, 60, '214,222,255', .9); glow(g, x, y, 16, '255,255,255', 1); } });
 
-  c.title('SHEDEUR', 514, 392, { fit: 872, size: 900, sy: 1.05 }); c.note('THE NEXT PURDY?', 514, 506, { size: 108, fit: 560 });
+  c.title('SHEDEUR', 514, 392 + TITLE, { fit: 872, size: 900, sy: 1.05 }); c.note('THE NEXT PURDY?', 514, 506 + TITLE, { size: 108, fit: 560 });
   c.note(c.say('{}TH PICK', s.pick), him[0], 1384, { size: 128, sy: .66, face: 'gold', hit: cue.pick });
-  return { layers: [c.P('carpet sky', SKY), 'far', 'mid', 'near'], fine: 'fine', lean: 1.9, epic: { to: [540, 900], deep: .075 }, small: { deep: .022, near: '#5a0f1c', far: '#2a0818' }, finish: { glow: .26, from: .74, vignette: .22 } };
+  return { layers: [c.P('carpet sky', SKY), 'far', 'mid', 'near'], fine: 'fine', lean: 1.9, epic: { to: [540, 900 + TITLE], deep: .075 }, small: { deep: .022, near: '#5a0f1c', far: '#2a0818' }, finish: { glow: .26, from: .74, vignette: .22 } };
 }
 const shade2 = (g, x, y, z) => { g.save(); g.globalAlpha = .5; fill(g, oval(x, y, 58 * z, 11 * z), '#14061c'); g.restore(); };
