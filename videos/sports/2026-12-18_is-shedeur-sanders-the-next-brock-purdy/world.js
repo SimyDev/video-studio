@@ -1,9 +1,9 @@
 /* Prime time. One small hero gets zapped from film to film, and every film is a cinema poster.
    Every place has a file of its own with prepare(k), which paints once what stays, and draw(c, s), which gives its layers back to front. This
    file has the camera: while it moves from one film to the next, both are drawn, and MOVE joins them. */
-import { clean, epic, fill, flat, grad, poly } from './oil.js';
+import { clean, epic, fill, flat, grad, line, poly } from './oil.js';
 import * as carpet from './carpet.js';
-import * as umbrellas from './umbrellas.js';
+import * as wheel from './wheel.js';
 import * as tower from './tower.js';
 import * as mansion from './mansion.js';
 import * as tomb from './tomb.js';
@@ -26,7 +26,7 @@ import * as village from './village.js';
 /* Where every shot is, and how the camera gets there. Past something near (r, l, u, d), or through an opening in the last place
    (in, with [x, y, w, h] of the opening). `out` is for the end: the last film turns out to be on a TV. */
 const ROUTE = {
-  hook: [carpet], now: [umbrellas, 'in', carpet.DOORS], slide: [tower, 'u', 'umbrella'], rough: [mansion, 'd', 'dust'], before: [tomb, 'in', mansion.DOOR], brady: [redcoats, 'r', 'column'],
+  hook: [carpet], now: [wheel, 'in', carpet.DOORS], slide: [tower, 'u', 'balloons'], rough: [mansion, 'd', 'dust'], before: [tomb, 'in', mansion.DOOR], brady: [redcoats, 'r', 'column'],
   fleet: [fleet, 'l', 'sail'], purdy: [prison, 'd', 'wave'], five: [hill, 'in', prison.LAST], ring: [ring, 'l', 'tram'], wins: [bamboo, 'r', 'stalk'], peach: [road, 'd', 'leaves'],
   nowhere: [moon, 'u', 'cloud'], biggest: [safari, 'in', moon.EARTH], doubted: [arena, 'l', 'trunk'], tiny: [lab, 'in', arena.GATE], cliff: [cliff, 'r', 'snow'], real: [western, 'd', 'rock'],
   ask: [volcano, 'l', 'post'], tell: [village, 'out', village.TV],
@@ -36,7 +36,7 @@ const LENGTH = { r: .72, l: .72, u: .8, d: .8, in: .88, out: 1.1 };
 /* What the camera brushes past, in the middle of a sheet of 1080 x 1920 (or on its side, for up and down). */
 const ragged = (k, g, seed, y0, y1, rough = 40) => { const r = k.rng(seed); let a = `M0 ${y0}`, b = ''; for (let x = 0; x <= 1080; x += 45) a += `L${x} ${y0 + (r() - .5) * rough * 2}`; for (let x = 1080; x >= 0; x -= 45) b += `L${x} ${y1 + (r() - .5) * rough * 2}`; return `${a}${b}Z`; };
 const NEAR = {
-  umbrella(k, g) { fill(g, 'M-60 1120C40 640 1040 640 1140 1120C1060 1060 960 1060 900 1140C820 1060 720 1060 640 1150C600 1080 480 1080 440 1150C360 1060 260 1060 180 1140C120 1060 20 1060 -60 1120Z', grad(g, 0, 740, 0, 1150, '#3a4a70', '#131a34', '#070a18')); for (const x of [180, 440, 640, 900]) fill(g, `M540 752L${x - 5} 1142L${x + 5} 1142Z`, '#54709c'); },
+  balloons(k, g) { const r = k.rng(14), tints = [['#ffc2cc', '#f0688a', '#8e2456'], ['#b8f6e6', '#2fb0ac', '#0e4c62'], ['#fffaf0', '#f4d9a8', '#a8744c'], ['#ffb49a', '#e2443c', '#7c1430'], ['#fff6c8', '#ffc23e', '#b8640f']]; for (let j = 0; j < 4; j++) for (let i = 0; i < 8; i++) { const x = -40 + i * 166 + (j % 2) * 83 + (r() - .5) * 40, y = 790 + j * 112 + (r() - .5) * 60; line(g, `M${x} ${y + 100}Q${x + 20} ${y + 260} ${x - 10} ${y + 420}`, 4, '#fff0d0'); wheel.balloon(g, x, y, 92 + r() * 22, tints[(i * 2 + j * 3) % 5]); } },
   dust(k, g) { fill(g, ragged(k, g, 3, 660, 1260, 70), grad(g, 0, 600, 0, 1300, '#8a5a3e', '#3a2230', '#170e1c')); const r = k.rng(5); for (let i = 0; i < 90; i++) { const x = r() * 1080, y = 600 + r() * 720, q = 14 + r() * 60; fill(g, poly(x, y, x + q, y - q * .4, x + q * 1.3, y + q * .5, x + q * .3, y + q * .8), ['#c98a5a', '#54384a', '#241626', '#e8b47a'][i % 4]); } },
   column(k, g) { fill(g, poly(300, 0, 780, 0, 780, 1920, 300, 1920), grad(g, 300, 0, 780, 0, '#1a0c08', '#6a3c1c', '#c98a44', '#3a1c0e', '#120806')); for (let y = 60; y < 1920; y += 150) { fill(g, poly(300, y, 780, y, 780, y + 10, 300, y + 10), '#1a0c08'); for (let x = 340; x < 760; x += 70) fill(g, poly(x, y + 40, x + 34, y + 40, x + 17, y + 100), x % 140 ? '#8a2c1c' : '#1f4a5a'); } },
   sail(k, g) { fill(g, 'M260 -20C420 400 440 1400 280 1940L820 1940C700 1400 700 500 840 -20Z', grad(g, 260, 0, 840, 0, '#8a6a50', '#f2dcb0', '#fff2d0', '#c99a6a', '#54382e')); for (const x of [420, 560, 690]) fill(g, poly(x, -20, x + 8, -20, x + 4, 1940, x - 4, 1940), 'rgba(90,50,30,.4)'); },

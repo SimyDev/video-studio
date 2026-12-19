@@ -10,6 +10,7 @@ Sports channel, hyper kit, started from `videos/sports/_house-hyper`. Look A, "P
 | `oil.js` | the shapes, light, smoke, grass and sprites that every place is drawn with, the big gold letters (`epic`), and the last pass that keeps every edge crisp (`clean`). It has its name from v1, which painted every frame in oils here |
 | `hero.js` | the people: helmets, the football, and `man()`, which draws anybody from a pose and a costume |
 | `carpet.js`, `bamboo.js`, `cliff.js` | the three places of the frames that were picked |
-| `umbrellas.js`, `tower.js`, `mansion.js`, `tomb.js`, `redcoats.js`, `fleet.js`, `prison.js`, `hill.js`, `ring.js`, `road.js`, `moon.js`, `safari.js`, `arena.js`, `lab.js`, `western.js`, `volcano.js`, `village.js` | the other places, one file each |
+| `wheel.js`, `tower.js`, `mansion.js`, `tomb.js`, `redcoats.js`, `fleet.js`, `prison.js`, `hill.js`, `ring.js`, `road.js`, `moon.js`, `safari.js`, `arena.js`, `lab.js`, `western.js`, `volcano.js`, `village.js` | the other places, one file each |
+| `umbrellas.js` | not used since v4: the rain musical that `wheel.js` replaced |
 
 A place has `prepare(k)`, which paints once what stays, and `draw(c, s)`, which returns its layers from back to front. To change a move between two places, change its line in `ROUTE`. The opening that the camera flies into belongs to the place it leaves (`DOORS`, `DOOR`, `LAST`, `EARTH`, `GATE`) or, at the end, to the place it lands in (`TV`).

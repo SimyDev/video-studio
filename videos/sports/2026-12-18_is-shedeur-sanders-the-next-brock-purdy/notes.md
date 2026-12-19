@@ -15,7 +15,7 @@ Kinetic and sharp, the sports cell. v1 had paint over everything, also over the 
 | Base unit | .36 s. Letters take 1, a camera move takes 2 (.72 to .88 s), the last pull-out takes 3 (1.1 s) |
 | Transitions | the camera always travels: past something near (a column, a sail, a cable car, a stalk), down or up through something (a wave, leaves, a cloud), or into an opening (the theatre door, the mansion's door, the last cell, the earth, the gate). No cuts and no fades |
 | Letters | always arrive from left to right, behind one straight, slanted edge (in v1 one ragged brush stroke), in gold or cream. Silver only in the silent film. Once they are there, they stay still |
-| What moves first | the thing that is the number (umbrellas, bats, cable cars, peach stands), then the letters on the word |
+| What moves first | the thing that is the number (lamps on the wheel, bats, cable cars, peach stands), then the letters on the word |
 | What stays still | the ground, the horizon and the big shapes. Only weather, light and a slow push keep them alive |
 | The one surprise | the volcano film turns out to be on a TV in a snowy street, and every house is watching him |
 
@@ -97,6 +97,20 @@ Kinetic and sharp, the sports cell. v1 had paint over everything, also over the 
 **The crop:** Instagram's grid shows the middle of the video at 3:4. Sources differ on the size: 1080 x 1440 (y 240 to 1680) or 1012 x 1350 (y 285 to 1635). The title fits both. For TikTok's grid no size was found, so it's assumed to be about the same. The sizes are from the summary of a web search, and nobody checked them in the apps or page by page. Some of the pages it found: [Hopper HQ](https://www.hopperhq.com/blog/instagram-reel-size/), [Buffer](https://buffer.com/resources/instagram-image-size/), [Planoly](https://planoly.com/blog/guide-to-instagrams-new-vertical-grid).
 
 **For the house film:** a line at y 285 in `review.py safe`, so that the title of a first shot always stays inside the thumbnail.
+
+### v4, 2026-12-18
+**Asked for:** "I'm not a fan of the scene at the six second mark can we replace that with something else?"
+
+**Changed, only the shot `now` (4.2 to 8.5 s)**
+- The rain musical from above is gone. The new place is a fairground at blue hour, under a giant wheel (`wheel.js`). No reason was given, so this is a guess at why it didn't work: from straight above he was hard to recognise, and umbrellas have nothing to do with passing.
+- **The data in it:** the rim has 100 lamps. He throws, and 81 of them come on, clockwise from the top, until the voice says "81". The other 19 stay dark. One ball is drawn for every three lamps, because 81 balls looked like a swarm.
+- 81% comes on the sign in the middle of the wheel, on the word, where a painted football was. OF PASSES and LAST 2 STARTS come below it. He jumps when the number lands.
+- He is seen from the side, with the orange helmet, in a striped blazer.
+- The camera still flies in through the theatre door. On its way up to the skyscraper it now passes balloons instead of an umbrella (`NEAR.balloons` in `world.js`).
+
+**The same:** the other 19 shots, the words, the timing, the stats, the captions and all the sounds. The run of pops now goes with the lamps.
+
+**Left in the folder:** `umbrellas.js`, which nothing uses any more.
 
 ### Look picked for v1
 - **Picked:** A (Prime time in oils). One small hero in an orange helmet gets zapped from film to film, each one a hand-painted cinema poster in thick oil paint, with the light always on him.

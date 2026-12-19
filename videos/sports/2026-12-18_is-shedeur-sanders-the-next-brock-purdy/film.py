@@ -1,4 +1,4 @@
-"""Is Shedeur Sanders the next Brock Purdy? v3, "Prime time": one small hero in an orange helmet gets zapped from film to film.
+"""Is Shedeur Sanders the next Brock Purdy? v4, "Prime time": one small hero in an orange helmet gets zapped from film to film.
 Words, shots, cues and sounds live here. The picture is in world.js (the letters and the camera) and in a file for every place."""
 from kit import Shot, run
 from voice import Voice
@@ -41,7 +41,7 @@ SHOTS = [Shot(name, AT[name]) for name, _ in V.script]
 # Where the camera is in every shot. Every line is another film, and no place comes back.
 PLACES = {
     'hook': 'red carpet under searchlights',
-    'now': 'musical in the rain, a street of umbrellas from above',
+    'now': 'fairground at blue hour, under a giant wheel',
     'slide': 'disaster film, a skyscraper that tips over',
     'rough': 'haunted mansion on a hill',
     'before': 'painted tomb by torchlight',
