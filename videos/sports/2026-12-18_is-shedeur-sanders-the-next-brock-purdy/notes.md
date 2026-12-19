@@ -66,3 +66,12 @@ Kinetic and sharp, the sports cell. Everything is paint, also the moves.
 **Fixed after the review sheets:** his head was behind the letters on the tower, a branch covered him at the mansion, 11-3 had the same layout as 199TH, the flag with PICK 262 stood outside the safe area, the lion's mane looked like a scarf, he couldn't be seen in the flask, REAL? came too late to read, and wide brush strokes left bits of gold around the letters.
 
 **For the house film:** `ROUTE` and `MOVE` in `world.js` (a camera that travels from any place to the next), and painting a place only when the camera gets there.
+
+### Look picked for v1
+- **Picked:** A (Prime time in oils). One small hero in an orange helmet gets zapped from film to film, each one a hand-painted cinema poster in thick oil paint, with the light always on him.
+- **The owner's words:** none, only the letter
+- **The places:** Red carpet, searchlights, flashing bulbs → Disaster film, a skyscraper tipping over → Haunted mansion on a hill, lightning → Silent film, redcoats marching in snow → Prison island in fog, a lone swimmer → Kung fu film, sunlit bamboo forest → Road movie, red dirt road, peach stands → Safari film, jeeps all around one lion → Cliffhanger, a bus half over the edge → Snowy street, a TV glowing in each house
+- **The storyboards were:** A Prime time in oils, B Prime time in ink. They're in `looks/v1-2/`
+- **Picked from these ideas:** A Fool's gold, B Prime time, C Wind-up toy, D The big drop, E The last planet, F Cape in public. The owner chose B
+- **Ideas turned down before:** Left at the pound, Check the watch, The last berth, Waiting for the call, The deepest pick, Bottom of the bill. No reason given
+- **Turned down before:** A Left at the pound, B Waiting for the call (`looks/v1-1/`). No reason given
