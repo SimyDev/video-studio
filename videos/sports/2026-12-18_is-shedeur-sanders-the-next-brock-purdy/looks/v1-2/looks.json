@@ -1,0 +1,67 @@
+{
+  "moments": [
+    {
+      "says": "The most famous player in his draft class went 144th overall.",
+      "caption": "The most famous player",
+      "lit": "famous",
+      "stats": ["shedeur_draft_pick"]
+    },
+    {
+      "says": "Two starts, two wins, three touchdowns, zero interceptions.",
+      "caption": "Two starts, two wins,",
+      "lit": "wins",
+      "stats": ["shedeur_last2_starts", "shedeur_last2_wins", "shedeur_last2_td", "shedeur_last2_int"]
+    },
+    {
+      "says": "The Browns are 8 and 5, holding down the last AFC spot by one game. Four games left,",
+      "caption": "The Browns are 8 and 5,",
+      "lit": "8",
+      "stats": ["browns_wins", "browns_losses", "browns_games_left"]
+    }
+  ],
+  "not_stats": {},
+  "looks": {
+    "a": {
+      "name": "Prime time in oils",
+      "idea": "One small hero in an orange helmet gets zapped from film to film, each one a hand-painted cinema poster in thick oil paint, with the light always on him.",
+      "places": [
+        "Red carpet, searchlights, flashing bulbs",
+        "Disaster film, a skyscraper tipping over",
+        "Haunted mansion on a hill, lightning",
+        "Silent film, redcoats marching in snow",
+        "Prison island in fog, a lone swimmer",
+        "Kung fu film, sunlit bamboo forest",
+        "Road movie, red dirt road, peach stands",
+        "Safari film, jeeps all around one lion",
+        "Cliffhanger, a bus half over the edge",
+        "Snowy street, a TV glowing in each house"
+      ],
+      "frames": [
+        "Red carpet, searchlights, flashing bulbs",
+        "Kung fu film, sunlit bamboo forest",
+        "Cliffhanger, a bus half over the edge"
+      ]
+    },
+    "b": {
+      "name": "Prime time in ink",
+      "idea": "The same small hero gets zapped from film to film in a clear-line comic: thin ink, hatching and bright flat colour, seen from dizzying angles.",
+      "places": [
+        "Red carpet, searchlights, flashing bulbs",
+        "Disaster film, a skyscraper tipping over",
+        "Haunted mansion on a hill, lightning",
+        "Silent film, redcoats marching in snow",
+        "Prison island in fog, a lone swimmer",
+        "Kung fu film, sunlit bamboo forest",
+        "Road movie, red dirt road, peach stands",
+        "Safari film, jeeps all around one lion",
+        "Cliffhanger, a bus half over the edge",
+        "Snowy street, a TV glowing in each house"
+      ],
+      "frames": [
+        "Red carpet, searchlights, flashing bulbs",
+        "Kung fu film, sunlit bamboo forest",
+        "Cliffhanger, a bus half over the edge"
+      ]
+    }
+  }
+}
