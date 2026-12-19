@@ -1,0 +1,68 @@
+# Notes: 2026-12-18_is-shedeur-sanders-the-next-brock-purdy
+
+**House film:** `videos/sports/_house-hyper`
+
+**Look:** A, "Prime time in oils", from `looks/v1-2`. Frames a-1 (carpet), a-2 (bamboo) and a-3 (cliff) decide how everything is drawn.
+
+**The idea in one sentence:** the most famous player of his draft is the star of every film on TV, so one small hero in an orange helmet gets zapped from poster to poster, and the light is always on him.
+
+## Motion direction
+Kinetic and sharp, the sports cell. Everything is paint, also the moves.
+
+| | |
+|---|---|
+| Easing | quartic in and out for the camera, a fast start with a soft landing (`k.out`) for what arrives. No third curve |
+| Base unit | .36 s. Letters take 1, a camera move takes 2 (.72 to .88 s), the last pull-out takes 3 (1.1 s) |
+| Transitions | the camera always travels: past something near (a column, a sail, a cable car, a stalk), down or up through something (a wave, leaves, a cloud), or into an opening (the theatre door, the mansion's door, the last cell, the earth, the gate). No cuts and no fades |
+| Letters | always painted from left to right with one ragged stroke, in gold or cream. Silver only in the silent film. Once they are there, they stay still |
+| What moves first | the thing that is the number (umbrellas, bats, cable cars, peach stands), then the letters on the word |
+| What stays still | the ground, the horizon and the big shapes. Only weather, light and a slow push keep them alive |
+| The one surprise | the volcano film turns out to be on a TV in a snowy street, and every house is watching him |
+
+## Versions
+
+### v1, 2026-12-18
+20 shots, 68.3 s, 20 places. The whole recording is used and nothing was cut.
+
+| Shot | Place | The data in it |
+|---|---|---|
+| hook | red carpet | SHEDEUR, THE NEXT PURDY?, 144TH PICK, from the first frame. Everyone picked before him stands in line on the carpet |
+| now | rain musical from above | 100 people, and 81 of them open a gold umbrella |
+| slide | skyscraper that tips over | TOP 5 PICK on the roof, 5TH ROUND at the bottom |
+| rough | haunted mansion | a lit pane for each of the 7 touchdowns, a bat with a football for each of the 10 interceptions |
+| before | painted tomb | a silver and a gold helmet on the wall: it has been seen before |
+| brady | silent film | the redcoats who went before him, and Brady last, in blue |
+| fleet | tall ships at sunrise | 14 ships: 11 in the sun and 3 that go down |
+| purdy | prison island | 262 cells, and only the last one is lit |
+| five | street with cable cars | a car for each of the 5 wins |
+| ring | boxing ring | his turn under the lamp, and an empty stool |
+| wins | bamboo forest | 2 opponents, 3 footballs |
+| peach | red dirt road | 16 peach stands, and a pass to each |
+| nowhere | the moon | PICK 199 and PICK 262 on two flags, and rows of empty cinema seats |
+| biggest | safari | one lion, all the jeeps, PICK 144 |
+| doubted | Roman arena | a full house, and every thumb goes down |
+| tiny | mad scientist's lab | 2 test tubes, and he shrinks in the flask |
+| cliff | bus over the edge | 8 lit panes and 5 broken ones, and 4 piers for the 4 games left |
+| real | western at noon | the 4 opponents at the end of the street |
+| ask | volcano | it goes off on "hot" |
+| tell | snowy street | he is on the TV in every house |
+
+**The route:** all 10 approved places are in it, in their order. Ten were added so that nearly every line has a place of its own: the rain musical, the tomb, the tall ships, the cable cars, the boxing ring, the moon, the arena, the lab, the western and the volcano. No place comes back.
+
+**Where it leaves the scene list**
+- No cards, bars or ranking table: the numbers are things in the places.
+- Row 10 shows UP BY 1 GAME, without a table of the other teams.
+- Row 11's "Next: @ Giants, Dec 20" isn't shown. It isn't said, and there's no stat for it.
+- The 81% says "last 2 starts", without the week numbers.
+- The transcript's "Brown's record" stays like that in the captions. The painted letters say BROWNS RECORD.
+
+**Timing:** five shots start a word late (rough, purdy, ring, tiny, ask), so that the last words of the line before them can be read.
+
+**Stats:** the check is off. Added `shedeur_projected_high` (from the label in the script's own stats, AP) and `purdy_took_over_week` (only said, source "Voiceover"). Voice and screen agree on every number.
+**Only said, no source file:** week 13 for both players, "most famous player" and "biggest name", and the injuries of Brady's starter and of Watson.
+
+**Voice timing:** three words that the recognizer had split ("Shedeur-sanders", "11-3." and "5-0.") were joined in `voice/take.words.json`, with their recorded times.
+
+**Fixed after the review sheets:** his head was behind the letters on the tower, a branch covered him at the mansion, 11-3 had the same layout as 199TH, the flag with PICK 262 stood outside the safe area, the lion's mane looked like a scarf, he couldn't be seen in the flask, REAL? came too late to read, and wide brush strokes left bits of gold around the letters.
+
+**For the house film:** `ROUTE` and `MOVE` in `world.js` (a camera that travels from any place to the next), and painting a place only when the camera gets there.

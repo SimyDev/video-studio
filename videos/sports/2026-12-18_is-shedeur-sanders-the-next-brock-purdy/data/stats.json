@@ -20,6 +20,22 @@
     "path": "/shedeur_draft_round/value"
    }
   },
+  "shedeur_projected_high": {
+   "value": 5,
+   "label": "Draft projection: as high as a top 5 pick, per AP",
+   "source": "AP via PBS NewsHour",
+   "as_of": "2025-04-28",
+   "file": "script-stats.json",
+   "at": {
+    "path": "/shedeur_draft_round/label"
+   }
+  },
+  "purdy_took_over_week": {
+   "value": 13,
+   "label": "Week Purdy took over, 2022 (same week as Sanders in 2026)",
+   "source": "Voiceover",
+   "as_of": "2026-12-18"
+  },
   "shedeur_2025_td": {
    "value": 7,
    "label": "Passing TDs, 2025 regular season",
